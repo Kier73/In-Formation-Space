@@ -1,0 +1,197 @@
+{
+  "content_digest": "4db1a75000a5d93fe2a341c2bf78767cf8555ac0386227fc015c367f1eb59c19",
+  "crash_recovery": {
+    "commit_marker_present": true,
+    "operation_count": 1,
+    "publication_status_after_resume": "published",
+    "retry_created_new_effect": false,
+    "source_revision_after_crash": 1,
+    "source_revision_after_replay": 1,
+    "source_value_after_crash": 1,
+    "source_value_after_replay": 1,
+    "worker_exit_code": 73
+  },
+  "format": "in-formation.dcp003.report/0.1",
+  "interpretation_limits": [
+    "The source, transition, observers, intentions, and predicted outcomes are supplied finite fixture values; no external law or physical sensor is inferred.",
+    "Ground version, source state revision, and Intention revision are separate identity dimensions.",
+    "A historical snapshot can remain valid after the live source advances; a current-state intention requires an exact current source pin.",
+    "A timeout, dispatch failure, receiver rejection, missing return, or evidence refusal is not a negative measurement or model-mismatch candidate.",
+    "A model-mismatch proposal remains proposed until explicit supported validation and activation in the existing hypothesis-revision bridge.",
+    "Crash recovery covers one single-writer local effect owner that atomically persists source state and its idempotent operation receipt; it is not distributed consensus or arbitrary external-effect exactly-once execution.",
+    "Content digests detect inconsistency against supplied bytes; they do not authenticate identity, authority, freshness, or anti-rollback.",
+    "The experiment models delayed delivery and a hard process stop at committed-before-publication; it does not implement a network transport or real asynchronous worker service."
+  ],
+  "invariants": {
+    "changed_query_contract_refused": true,
+    "crash_does_not_repeat_committed_effect": true,
+    "event_receipt_chains_verify": true,
+    "fresh_measurement_admitted": true,
+    "ground_version_separate_from_state_revision": true,
+    "historical_snapshot_survives_later_source_state": true,
+    "intent_revision_mismatch_refused": true,
+    "stale_current_measurement_refused": true,
+    "unpredicted_value_is_model_mismatch": true
+  },
+  "scenario": {
+    "delayed_receipt_after_source_transition": {
+      "reason": "source revision changed",
+      "status": "unresolved"
+    },
+    "fresh_receipt": {
+      "evidence_ref": "encounter:attempt-fresh-r2",
+      "intention_id": "task-7",
+      "intention_revision": 1,
+      "source_pin": {
+        "ground_version": "ground-v1",
+        "source_id": "source-A",
+        "state_digest": "a58f71669f89b9b573c02ce325c1e57048d5654c87218ef43549e27c0d4bdd88",
+        "state_revision": 2
+      },
+      "status": "query_determined",
+      "value": 2
+    },
+    "initial_pin": {
+      "ground_version": "ground-v1",
+      "source_id": "source-A",
+      "state_digest": "55f2f9faf5e83fb752d074e5bcf9b9236c0811c5eb2de502123bbc7de02ffbf1",
+      "state_revision": 0
+    },
+    "old_intention_receipt_against_revised_intention": {
+      "reason": "intention revision changed",
+      "status": "unresolved"
+    },
+    "path_event_chain_valid": true,
+    "same_receipt_against_new_intention": {
+      "reason": "intention revision changed",
+      "status": "unresolved"
+    },
+    "snapshot_result_after_source_advanced": {
+      "evidence_ref": "encounter:attempt-snapshot-r0",
+      "intention_id": "task-7",
+      "intention_revision": 0,
+      "source_pin": {
+        "ground_version": "ground-v1",
+        "source_id": "source-A",
+        "state_digest": "55f2f9faf5e83fb752d074e5bcf9b9236c0811c5eb2de502123bbc7de02ffbf1",
+        "state_revision": 0
+      },
+      "status": "query_determined",
+      "value": 0
+    },
+    "source_final_pin": {
+      "ground_version": "ground-v1",
+      "source_id": "source-A",
+      "state_digest": "a58f71669f89b9b573c02ce325c1e57048d5654c87218ef43549e27c0d4bdd88",
+      "state_revision": 2
+    },
+    "unpredicted_value": {
+      "attempt": {
+        "attempt_id": "attempt-model-mismatch",
+        "events": [
+          {
+            "details": {
+              "intention_revision": 3,
+              "requested_pin": {
+                "ground_version": "ground-v1",
+                "source_id": "source-A",
+                "state_digest": "a58f71669f89b9b573c02ce325c1e57048d5654c87218ef43549e27c0d4bdd88",
+                "state_revision": 2
+              }
+            },
+            "event_digest": "ee195fd78f03fea433767280743da7687e1c7b2199ff8c22c818b0ae2690ad09",
+            "evidence_ref": null,
+            "previous_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+            "sequence": 0,
+            "stage": "planned"
+          },
+          {
+            "details": {
+              "request_id": "attempt-model-mismatch"
+            },
+            "event_digest": "a4422a339b9cf35e1d2aac6ac9ef9c2db9edd804b3b0cfea48ec99744ca96c11",
+            "evidence_ref": null,
+            "previous_digest": "ee195fd78f03fea433767280743da7687e1c7b2199ff8c22c818b0ae2690ad09",
+            "sequence": 1,
+            "stage": "dispatched"
+          },
+          {
+            "details": {
+              "receiver": "receiver-A"
+            },
+            "event_digest": "452d9f3ffdf793baec369b6d24270d0fba605dbec2365ef42972e3f346430cd2",
+            "evidence_ref": null,
+            "previous_digest": "a4422a339b9cf35e1d2aac6ac9ef9c2db9edd804b3b0cfea48ec99744ca96c11",
+            "sequence": 2,
+            "stage": "admitted"
+          },
+          {
+            "details": {
+              "canonicalization": "canonical-json-v1",
+              "encounter_id": "attempt-model-mismatch",
+              "payload_digest": "f9ca7104a8d0915c176908360642e73dae45719b57e92e2cc5bdb5d9e3a9bcb9",
+              "source_pin": {
+                "ground_version": "ground-v1",
+                "source_id": "source-A",
+                "state_digest": "a58f71669f89b9b573c02ce325c1e57048d5654c87218ef43549e27c0d4bdd88",
+                "state_revision": 2
+              }
+            },
+            "event_digest": "4d11eefc7e897ef2ffd0b4c1783abb2ac9f0bf4ff1fea223206102b5f64c7c4d",
+            "evidence_ref": "encounter:attempt-model-mismatch",
+            "previous_digest": "452d9f3ffdf793baec369b6d24270d0fba605dbec2365ef42972e3f346430cd2",
+            "sequence": 3,
+            "stage": "returned"
+          },
+          {
+            "details": {
+              "authority": "fixture-source-owner",
+              "receipt_digest": "c68fb5bb7c9c8ab5a2c0b1308858c515d762cc92c100020ff31bbb29f2c29d97"
+            },
+            "event_digest": "e20d8a78f2eb92df5a4c80eed2ada248c3456e80022da4d445c9f8968ece0398",
+            "evidence_ref": "authorization:attempt-model-mismatch",
+            "previous_digest": "4d11eefc7e897ef2ffd0b4c1783abb2ac9f0bf4ff1fea223206102b5f64c7c4d",
+            "sequence": 4,
+            "stage": "evidence_authorized"
+          },
+          {
+            "details": {
+              "receipt_digest": "c68fb5bb7c9c8ab5a2c0b1308858c515d762cc92c100020ff31bbb29f2c29d97",
+              "value": 2
+            },
+            "event_digest": "528079b491b4c51fbe773785586bac9c1f51bfb32ac3ec042450fb9250eebfd9",
+            "evidence_ref": "interpretation:attempt-model-mismatch",
+            "previous_digest": "e20d8a78f2eb92df5a4c80eed2ada248c3456e80022da4d445c9f8968ece0398",
+            "sequence": 5,
+            "stage": "interpreted"
+          },
+          {
+            "details": {
+              "reason": "interpreted observation value was not predicted by the policy",
+              "status": "unresolved"
+            },
+            "event_digest": "c642d4d6a504bc2746e30a0c577dfb67f2c9ca37d7275968e8361178e741d6e2",
+            "evidence_ref": null,
+            "previous_digest": "528079b491b4c51fbe773785586bac9c1f51bfb32ac3ec042450fb9250eebfd9",
+            "sequence": 6,
+            "stage": "unresolved"
+          }
+        ],
+        "status": "unresolved"
+      },
+      "path_status": "unresolved",
+      "receipt_value": 2,
+      "resolution": {
+        "reason": "interpreted observation value was not predicted by the policy",
+        "status": "unresolved"
+      }
+    }
+  },
+  "scope": {
+    "effect_owner": "single-writer atomic local JSON store",
+    "ground": "one finite source with Z/4Z value and deterministic increment intervention",
+    "ground_version": "ground-v1",
+    "intention_revision": "separate monotone query-contract revision",
+    "state_revision": "monotone integer incremented by every committed intervention"
+  }
+}
