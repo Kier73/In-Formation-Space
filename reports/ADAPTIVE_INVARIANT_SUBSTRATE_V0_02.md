@@ -382,7 +382,31 @@ The pool need not maximize diversity. It needs enough diversity to expose useful
 - Self-modeling is bounded; reflection does not remove undecidability or guarantee complete self-knowledge.
 - A symbolic coordinate or closed-form jump is useful only when the law is admitted and the cost of discovery, verification, and fallback is accounted for.
 
-## 15. Source and adaptation notes
+## 15. Illustrative application hypothesis: factor structure in integers
+
+The v0.01 factorization example remains a useful *candidate domain*, not a result. The task must be stated precisely—for example, produce a nontrivial factorization of a composite integer with a verifiable certificate, under a declared input distribution and resource budget.
+
+Possible chart families include:
+
+- **Positional:** base-\(b\) digit and carry structure.
+- **Residue:** reductions and channels modulo selected moduli.
+- **Spectral:** additive characters and periodic correlations over declared finite domains.
+- **Multiplicative:** unit groups, orders, and characters where the modulus and coprimality domain make those objects well-defined.
+
+The original proposal was to probe regions where these views disagree—for example, when a value appears unstructured in one chart but exhibits a sparse or periodic relation in another. Under v0.02 this disagreement only generates candidate measurements. A candidate must then show that it helps the declared factorization task, not merely that it yields a different partition or compresses the training sample.
+
+A discriminating experiment should:
+
+1. Pin the integer domain, modulus family, input distribution, and factorization success criterion before chart search.
+2. Compare each candidate against strong established baselines at matched input sizes and resource limits.
+3. Keep discovery, measurement, factor extraction, and certificate verification costs separate.
+4. Use held-out composite families and adversarial controls to detect memorized instances, distribution leakage, and chart-specific artifacts.
+5. Verify every proposed factorization independently and report unresolved cases as `unknown` or `budget_exhausted`.
+6. Record whether a chart was derived from the same source data used to score it; do not count two related charts as independent corroboration.
+
+No claim is made here that the proposed chart composition beats established factorization methods, that Dirichlet characters expose a general shortcut, or that a compressible representation implies a factorization algorithm. This application is an open experimental direction.
+
+## 16. Source and adaptation notes
 
 This revision preserves the original v0.01 motivation and four structural themes, but replaces its unqualified “substrate/signature/round-trip/score” language with contracts already used in the active Virtual Layer work.
 
