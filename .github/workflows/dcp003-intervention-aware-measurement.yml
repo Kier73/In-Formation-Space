@@ -1,0 +1,30 @@
+name: DCP-003 intervention-aware measurement
+
+on:
+  push:
+    paths:
+      - "experiments/intervention-aware-asynchronous-measurement/**"
+      - "bridges/hypothesis-revision/**"
+      - ".github/workflows/dcp003-intervention-aware-measurement.yml"
+  pull_request:
+    paths:
+      - "experiments/intervention-aware-asynchronous-measurement/**"
+      - "bridges/hypothesis-revision/**"
+      - ".github/workflows/dcp003-intervention-aware-measurement.yml"
+
+jobs:
+  finite-conformance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run finite and cross-bridge tests
+        run: python -m unittest discover -s experiments/intervention-aware-asynchronous-measurement -p 'test_*.py' -v
+      - name: Rebuild deterministic result
+        run: python experiments/intervention-aware-asynchronous-measurement/experiment.py --output /tmp/dcp003-results.json
+      - name: Independently audit result
+        run: python experiments/intervention-aware-asynchronous-measurement/audit_report.py /tmp/dcp003-results.json
+      - name: Compile experiment sources
+        run: python -m py_compile experiments/intervention-aware-asynchronous-measurement/experiment.py experiments/intervention-aware-asynchronous-measurement/audit_report.py experiments/intervention-aware-asynchronous-measurement/test_experiment.py
