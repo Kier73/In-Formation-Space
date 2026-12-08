@@ -89,6 +89,10 @@ jobs:
         run: |
           python -m unittest discover \
             -s experiments/pixel_multifield/affordance_replay -p 'test_*.py' -v
+      - name: Run PIX-005 action lifecycle and effect reconciliation
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield/action_lifecycle -p 'test_*.py' -v
       - name: Run full 1,152-scene experiment and browser capture
         run: |
           python experiments/pixel_multifield/multifield_visual.py \
