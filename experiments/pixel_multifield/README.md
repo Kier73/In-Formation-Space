@@ -31,6 +31,8 @@ OPENBLAS_NUM_THREADS=1 python -m unittest discover \
 
 The workflow checks out pinned upstream revisions, installs actual Structural-Vision, V.I.P, and FileVisor packages, imports pinned VL-64 modules directly, runs cross-repository conformance tests, executes the full experiment, and retains complete JSON results and PNG captures as a workflow artifact.
 
+The unpacker applies one explicit, validated source correction to the bundled FileVisor test: the observer reports cumulative transferred bytes, so the assertion compares the sum of byte lengths rather than the number of frame requests.
+
 ## Pinned upstream revisions
 
 | Repository | Revision | Reused capability |
