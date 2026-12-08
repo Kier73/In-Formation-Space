@@ -101,6 +101,11 @@ class PixelTokenDynamicsTests(unittest.TestCase):
         self.assertTrue(gates["gate5_provenance"])
 
     def test_intervention_witnesses(self):
+        observed = self.results["intention_sufficiency"]
+        self.assertTrue(observed["same_raster_different_velocity"])
+        self.assertTrue(observed["tick_produces_different_future_rasters"])
+        self.assertTrue(observed["same_raster_hidden_target_vs_absent"])
+        self.assertTrue(observed["reveal_produces_different_future_rasters"])
         witnesses = _build_intervention_witnesses()
         velocity = witnesses["velocity_twins"]
         self.assertTrue(velocity["same_current_raster"])
