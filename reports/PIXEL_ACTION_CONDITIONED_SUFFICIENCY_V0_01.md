@@ -16,9 +16,8 @@ A tiny offline page has a visible button labelled **Stage action** and a blank o
 
 The six declared controller states are:
 
-- `initial-red`, `initial-blue`, `staged-red`, `staged-blue` are all visually and structurally identical
-- `staged-red`, `staged-blue`
-- `result-red`, `result-blue`
+- `initial-red`, `initial-blue`, `staged-red`, and `staged-blue` are all visually and structurally identical
+- `result-red` and `result-blue` are visibly distinct final states
 
 The same action alphabet is applied to every state:
 
