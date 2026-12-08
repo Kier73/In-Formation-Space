@@ -18,6 +18,7 @@ class MemoryContractError(ValueError):
 class PixelToken:
     sequence: int
     source_pin: SourcePin
+    ground_version: str
     evidence_ref: str
     frame_index: int
     frame_digest: str
@@ -34,6 +35,8 @@ class PixelToken:
             raise ValueError("frame_index must be a non-negative integer")
         if not isinstance(self.source_pin, SourcePin):
             raise TypeError("source_pin must be a SourcePin")
+        if not isinstance(self.ground_version, str) or not self.ground_version:
+            raise ValueError("ground_version must be non-empty")
         for name in ("evidence_ref", "entity_id", "intention_id"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value:
@@ -57,6 +60,7 @@ class PixelToken:
 class CacheEntry:
     sequence: int
     source_pin: SourcePin
+    ground_version: str
     evidence_ref: str
     frame_index: int
     frame_digest: str
@@ -109,7 +113,7 @@ class RollingSensoryCache:
             raise MemoryContractError("one token exceeds rolling-cache byte budget")
         feature_digest = digest(dict(token.features))
         entry = CacheEntry(
-            token.sequence, token.source_pin, token.evidence_ref,
+            token.sequence, token.source_pin, token.ground_version, token.evidence_ref,
             token.frame_index, token.frame_digest, token.payload,
             dict(token.features), feature_digest,
         )
@@ -167,6 +171,7 @@ class StructuralClaim:
     value: Any
     frame_index: int
     source_pin: SourcePin
+    ground_version: str
     evidence_ref: str
     frame_digest: str
     intention_id: str
@@ -179,7 +184,7 @@ class StructuralClaim:
     @staticmethod
     def _body(
         entity_id, predicate, value, frame_index, source_pin,
-        evidence_ref, frame_digest, intention_id, intention_revision,
+        ground_version, evidence_ref, frame_digest, intention_id, intention_revision,
         specialist_id, confidence, modality,
     ):
         return {
@@ -189,6 +194,7 @@ class StructuralClaim:
             "value": value,
             "frame_index": frame_index,
             "source_pin": source_pin.to_dict(),
+            "ground_version": ground_version,
             "evidence_ref": evidence_ref,
             "frame_digest": frame_digest,
             "intention_id": intention_id,
@@ -207,6 +213,7 @@ class StructuralClaim:
         value: Any,
         frame_index: int,
         source_pin: SourcePin,
+        ground_version: str,
         evidence_ref: str,
         frame_digest: str,
         intention_id: str,
@@ -217,18 +224,18 @@ class StructuralClaim:
     ) -> "StructuralClaim":
         body = cls._body(
             entity_id, predicate, value, frame_index, source_pin,
-            evidence_ref, frame_digest, intention_id, intention_revision,
-            specialist_id, confidence, modality,
+            ground_version, evidence_ref, frame_digest, intention_id,
+            intention_revision, specialist_id, confidence, modality,
         )
         return cls(
             entity_id, predicate, value, frame_index, source_pin,
-            evidence_ref, frame_digest, intention_id, intention_revision,
-            specialist_id, confidence, modality, digest(body),
+            ground_version, evidence_ref, frame_digest, intention_id,
+            intention_revision, specialist_id, confidence, modality, digest(body),
         )
 
     def verify(self) -> bool:
         if not all(isinstance(x, str) and x for x in (
-            self.entity_id, self.predicate, self.evidence_ref,
+            self.entity_id, self.predicate, self.ground_version, self.evidence_ref,
             self.intention_id, self.specialist_id, self.modality,
         )):
             return False
@@ -254,9 +261,9 @@ class StructuralClaim:
             return False
         body = self._body(
             self.entity_id, self.predicate, self.value, self.frame_index,
-            self.source_pin, self.evidence_ref, self.frame_digest,
-            self.intention_id, self.intention_revision, self.specialist_id,
-            self.confidence, self.modality,
+            self.source_pin, self.ground_version, self.evidence_ref,
+            self.frame_digest, self.intention_id, self.intention_revision,
+            self.specialist_id, self.confidence, self.modality,
         )
         return self.claim_digest == digest(body)
 
@@ -264,9 +271,9 @@ class StructuralClaim:
         return {
             **self._body(
                 self.entity_id, self.predicate, self.value, self.frame_index,
-                self.source_pin, self.evidence_ref, self.frame_digest,
-                self.intention_id, self.intention_revision, self.specialist_id,
-                self.confidence, self.modality,
+                self.source_pin, self.ground_version, self.evidence_ref,
+                self.frame_digest, self.intention_id, self.intention_revision,
+                self.specialist_id, self.confidence, self.modality,
             ),
             "claim_digest": self.claim_digest,
         }
@@ -323,6 +330,7 @@ class StructuralMemory:
     def _same_lineage(episode: Mapping[str, Any], claim: StructuralClaim) -> bool:
         return (
             episode["source_pin"] == claim.source_pin.to_dict()
+            and episode["ground_version"] == claim.ground_version
             and episode["intention_id"] == claim.intention_id
             and episode["intention_revision"] == claim.intention_revision
         )
@@ -446,6 +454,7 @@ class StructuralMemory:
             "start_frame": claim.frame_index,
             "end_frame": claim.frame_index,
             "source_pin": claim.source_pin.to_dict(),
+            "ground_version": claim.ground_version,
             "intention_id": claim.intention_id,
             "intention_revision": claim.intention_revision,
             "support_ranges": {},
@@ -486,7 +495,10 @@ class StructuralMemory:
                 for right in episodes[i + 1:]:
                     if left["value_digest"] == right["value_digest"]:
                         continue
-                    if left["source_pin"] != right["source_pin"]:
+                    if (
+                        left["source_pin"] != right["source_pin"]
+                        or left["ground_version"] != right["ground_version"]
+                    ):
                         continue
                     if (
                         left["intention_id"] != right["intention_id"]
@@ -597,6 +609,7 @@ class ActiveVisionInterpreter:
                 value=value,
                 frame_index=token.frame_index,
                 source_pin=token.source_pin,
+                ground_version=token.ground_version,
                 evidence_ref=token.evidence_ref,
                 frame_digest=token.frame_digest,
                 intention_id=token.intention_id,
