@@ -25,8 +25,8 @@ jobs:
       PIXEL_REQUIRE_CROSS_REPO: "1"
       PIXEL_CHROMIUM_EXECUTABLE: bundled
       OPENBLAS_NUM_THREADS: "1"
-      VL64_ROOT: ${{ github.workspace }}/deps/VL-64
-      PYTHONPATH: ${{ github.workspace }}/deps/VL-64:${{ github.workspace }}/deps/VL-64/src
+      VL64_ROOT: "${{ github.workspace }}/deps/VL-64"
+      PYTHONPATH: "${{ github.workspace }}/deps/VL-64:${{ github.workspace }}/deps/VL-64/src"
     steps:
       - name: Checkout In-Formation-Space
         uses: actions/checkout@v4
@@ -79,13 +79,16 @@ jobs:
         run: |
           python -m unittest discover \
             -s experiments/pixel_multifield -p 'test_*.py' -v
-
       - name: Run PIX-003 action-conditioned visual sufficiency
         env:
           PIXEL_ACTION_OUTPUT_DIR: /tmp/pixel-action-conditioned
         run: |
           python -m unittest discover \
             -s experiments/pixel_multifield/action_conditioned -p 'test_*.py' -v
+      - name: Run PIX-004 affordance formation and crash recovery
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield/affordance_replay -p 'test_*.py' -v
       - name: Run full 1,152-scene experiment and browser capture
         run: |
           python experiments/pixel_multifield/multifield_visual.py \
