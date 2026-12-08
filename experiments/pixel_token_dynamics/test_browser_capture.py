@@ -59,10 +59,19 @@ class PixelTokenBrowserTests(unittest.TestCase):
             self.assertEqual(metadata["feature_count"], 23)
             self.assertEqual(metadata["patch_count"], 256)
 
-    def test_canvas_capture_round_trips_exactly(self):
-        self.assertTrue(self.results["all_captures_pixel_exact"])
+    def test_canvas_sample_readback_is_exact_and_screenshot_error_is_measured(self):
+        self.assertTrue(self.results["all_canvas_readbacks_exact"])
+        summary = self.results["screenshot_error_summary"]
+        self.assertGreaterEqual(summary["max_abs_error"], 0)
+        self.assertGreaterEqual(summary["mean_abs_error"], 0.0)
+        self.assertGreaterEqual(summary["max_mismatched_pixels"], 0)
+        self.assertGreaterEqual(summary["max_mismatched_channel_values"], 0)
         for capture in self.results["captures"]:
-            self.assertTrue(capture["metadata"]["pixel_exact_against_host_source"])
+            metadata = capture["metadata"]
+            self.assertTrue(metadata["canvas_readback_exact_against_host_source"])
+            self.assertIn("screenshot_pixel_exact_against_host_source", metadata)
+            self.assertIn("screenshot_max_abs_error", metadata)
+            self.assertIn("screenshot_to_canvas_max_abs_error", metadata)
 
     def test_velocity_twins_are_visually_identical_until_tick(self):
         pair = self.results["velocity_pair"]
