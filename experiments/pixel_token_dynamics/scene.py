@@ -117,6 +117,7 @@ def generate_scene(gsm_geometry, gsm_interaction) -> tuple[list[SceneFrame], dic
         target_velocity: tuple[float, float] = (1.0, 0.0),
         target_present: bool = True,
         full_occlusion: bool = False,
+        reveal_occluder: bool = False,
     ) -> SceneFrame:
         phase_mode = ((index // 6) % 4) if phase_override is None else phase_override
         phase_offset = 2 * math.pi * ((index % 6) / 6.0)
@@ -181,6 +182,8 @@ def generate_scene(gsm_geometry, gsm_interaction) -> tuple[list[SceneFrame], dic
         if full_occlusion:
             occ_alpha = 1.0
             occ_mask = (np.abs(xx - target_x) <= 14) & (np.abs(yy - target_y) <= 14)
+        if reveal_occluder:
+            occ_alpha = 0.0
         occ_color = np.stack((
             79.0 + 18.0 * np.sin(yy / 4.0),
             42.0 + 9.0 * np.cos(xx / 5.0),
@@ -272,6 +275,20 @@ def generate_scene(gsm_geometry, gsm_interaction) -> tuple[list[SceneFrame], dic
     twin_positive = render(
         10, target_position=twin_position, target_velocity=(1.0, 0.0)
     )
+    twin_negative_next = render(
+        11, target_position=(65.0, 64.0), target_velocity=(-1.0, 0.0)
+    )
+    twin_positive_next = render(
+        11, target_position=(67.0, 64.0), target_velocity=(1.0, 0.0)
+    )
+    hidden_revealed = render(
+        hidden_index + 1, target_present=True, reveal_occluder=True,
+        target_position=(66.0, 64.0),
+    )
+    absent_revealed = render(
+        hidden_index + 1, target_present=False, reveal_occluder=True,
+        target_position=(66.0, 64.0),
+    )
 
     oracle = {
         "geometry": {
@@ -287,6 +304,8 @@ def generate_scene(gsm_geometry, gsm_interaction) -> tuple[list[SceneFrame], dic
         "hidden_target_state": hidden_state,
         "absent_target_state": absent_state,
         "velocity_twins": (twin_negative, twin_positive),
+        "velocity_future": (twin_negative_next, twin_positive_next),
+        "reveal_future": (hidden_revealed, absent_revealed),
     }
     return frames, oracle
 
