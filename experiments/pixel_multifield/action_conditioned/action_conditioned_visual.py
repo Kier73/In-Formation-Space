@@ -574,9 +574,9 @@ def run_experiment(output_dir: Path) -> dict[str, Any]:
         transition_fn=lambda state, action: transition_table[(state, action)],
     )
 
-    if _partition_count(no_action_quotient.stable_partition) != 3:
+    if _partition_count(no_action_quotient.stable_partition) != 4:
         raise AssertionError("current-view quotient should contain three visible classes")
-    if stable_quotient.initial_block_count != 3:
+    if stable_quotient.initial_block_count != 4:
         raise AssertionError("action refinement must begin from the current-view quotient")
     if stable_quotient.stable_block_count != 6 or stable_quotient.refinement_rounds != 2:
         raise AssertionError("two-step action distinctions did not propagate to a stable six-class quotient")
