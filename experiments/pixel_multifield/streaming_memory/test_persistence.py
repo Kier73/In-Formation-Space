@@ -103,6 +103,11 @@ class StructuralMemoryCheckpointTests(unittest.TestCase):
             [item["source_pin"]["revision"] for item in restored.evidence_for_episode(episode)],
             [0, 1, 2, 3, 4],
         )
+        # The restored fact index remains writable and extends this episode.
+        restored.ingest(make_claim(5, 5))
+        extended = restored.query("object-17", "surface.colour")[0]
+        self.assertEqual((extended["start_frame"], extended["end_frame"]), (0, 5))
+        self.assertEqual(extended["support_count"], 6)
         snapshot = self.ledger.read_committed_result(receipt["operation_id"]).decode()
         self.assertNotIn("payload", snapshot)
         self.assertEqual(receipt["status"], "committed")
