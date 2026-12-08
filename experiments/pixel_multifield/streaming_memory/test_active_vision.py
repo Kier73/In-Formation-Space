@@ -17,8 +17,11 @@ from active_vision import (
 )
 
 
-def source_pin():
-    return SourcePin("cache-source", 0, digest({"source": "cache-source", "revision": 0}))
+def source_pin(revision=0):
+    return SourcePin(
+        "cache-source", revision,
+        digest({"source": "cache-source", "revision": revision}),
+    )
 
 
 def token(
@@ -29,10 +32,11 @@ def token(
     payload=b"\x01\x02\x03",
     entity="entity-1",
     ground="pixel-ground-v1",
+    source_revision=0,
 ):
     return PixelToken(
         sequence=sequence,
-        source_pin=source_pin(),
+        source_pin=source_pin(source_revision),
         ground_version=ground,
         evidence_ref="external-fixture://source/frame/" + str(sequence),
         frame_index=sequence if frame is None else frame,
@@ -121,6 +125,34 @@ class PooledStructuralMemoryTests(unittest.TestCase):
         self.assertEqual(rows[0]["support_count"], 100)
         self.assertEqual(rows[0]["support_ranges"], {"colour": [[0, 99]]})
         self.assertLess(memory.payload_bytes(), 3000)
+
+    def test_same_fact_compacts_across_source_revisions_and_keeps_each_external_pin(self):
+        memory = StructuralMemory()
+        interpreter = ActiveVisionInterpreter(
+            cache=RollingSensoryCache(2),
+            memory=memory,
+            specialists=(default_specialists()[0],),
+        )
+        for i in range(3):
+            interpreter.process(token(
+                i, source_revision=i, features={"colour": "red"}
+            ))
+        rows = memory.query("entity-1", "surface.colour")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["start_frame"], 0)
+        self.assertEqual(rows[0]["end_frame"], 2)
+        self.assertEqual(
+            [item["source_pin"]["revision"] for item in rows[0]["evidence_manifest"]],
+            [0, 1, 2],
+        )
+        self.assertEqual(
+            [item["evidence_ref"] for item in rows[0]["evidence_manifest"]],
+            [
+                "external-fixture://source/frame/0",
+                "external-fixture://source/frame/1",
+                "external-fixture://source/frame/2",
+            ],
+        )
 
     def test_external_evidence_is_referenced_not_copied_into_long_term_memory(self):
         memory = StructuralMemory()
