@@ -28,10 +28,12 @@ def token(
     features=None,
     payload=b"\x01\x02\x03",
     entity="entity-1",
+    ground="pixel-ground-v1",
 ):
     return PixelToken(
         sequence=sequence,
         source_pin=source_pin(),
+        ground_version=ground,
         evidence_ref="external-fixture://source/frame/" + str(sequence),
         frame_index=sequence if frame is None else frame,
         frame_digest=digest({"sequence": sequence, "payload": payload.hex()}),
@@ -134,6 +136,23 @@ class PooledStructuralMemoryTests(unittest.TestCase):
         self.assertNotIn(payload.hex(), encoded)
         self.assertIn("external-fixture://source/frame/0", encoded)
         self.assertEqual(interpreter.metrics()["structural_memory"]["raw_sensory_payload_bytes"], 0)
+
+    def test_identical_values_from_different_grounds_do_not_compact_together(self):
+        memory = StructuralMemory()
+        interpreter = ActiveVisionInterpreter(
+            cache=RollingSensoryCache(4),
+            memory=memory,
+            specialists=(default_specialists()[0],),
+        )
+        interpreter.process(token(0, frame=7, ground="ground-alpha", features={"colour": "red"}))
+        interpreter.process(token(1, frame=7, ground="ground-beta", features={"colour": "red"}))
+        episodes = memory.query("entity-1", "surface.colour", frame_index=7)
+        self.assertEqual(len(episodes), 2)
+        self.assertEqual(
+            {episode["ground_version"] for episode in episodes},
+            {"ground-alpha", "ground-beta"},
+        )
+        self.assertEqual(memory.conflict_count, 0)
 
     def test_conflicting_specialists_are_retained_not_majority_voted(self):
         rules = (
