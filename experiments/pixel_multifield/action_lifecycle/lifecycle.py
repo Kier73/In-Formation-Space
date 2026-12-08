@@ -200,6 +200,12 @@ def reduce_action_event(trace: ActionTrace, event: Mapping[str, Any]) -> ActionT
             or receipt.before_revision != candidate_stamp.source_revision
         ):
             raise ActionLifecycleError("effect receipt does not continue admitted source pin")
+        if trace.effect_receipt is not None:
+            previous = EffectReceipt.from_dict(trace.effect_receipt)
+            if receipt.owner_id != previous.owner_id:
+                raise ActionLifecycleError("effect owner changed during one operation")
+            if receipt.after_revision < previous.after_revision:
+                raise ActionLifecycleError("effect receipt regressed the committed source revision")
         expected = effect_kinds[kind]
         if expected is not None and receipt.outcome != expected:
             raise ActionLifecycleError("effect event kind contradicts receipt outcome")
