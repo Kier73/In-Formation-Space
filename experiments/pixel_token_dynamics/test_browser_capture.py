@@ -1,4 +1,4 @@
-"""PIX-003 integration checks; run_browser_experiment.py writes browser_results.json."""
+"""PIX-003 headless Chromium integration checks."""
 from __future__ import annotations
 
 import json
@@ -38,20 +38,26 @@ class PixelTokenBrowserTests(unittest.TestCase):
             receipt = FileVisorReceipt(**capture["filevisor_receipt"])
             self.assertTrue(receipt.verify())
             self.assertEqual(receipt.evidence_scope, "complete-object")
+            self.assertEqual(receipt.resources["requests"], 1)
+            self.assertEqual(receipt.resources["bytes_read"], capture["metadata"]["png_bytes"])
+            self.assertEqual(receipt.resources["bytes_transferred"], capture["metadata"]["png_bytes"])
             vl = capture["vl64_ground"]
             self.assertEqual(vl["kind"], "png")
             self.assertTrue(vl["header_only"])
             self.assertEqual((vl["width"], vl["height"]), (128, 128))
             self.assertEqual(vl["decode_scope"], "PNG-IHDR-not-verified-image-decode")
+            self.assertEqual(len(vl["ground_digest"]), 64)
+            self.assertEqual(len(vl["observation_digest"]), 64)
 
     def test_structural_vision_receipts_are_verified(self):
         self.assertTrue(self.results["all_structural_vision_receipts_verified"])
         for capture in self.results["captures"]:
-            self.assertTrue(capture["metadata"]["structural_vision_receipt_verified"])
-            self.assertEqual(capture["metadata"]["dimensions"], [128, 128])
-            self.assertEqual(len(capture["metadata"]["structural_vision_receipt_digest"]), 64)
-            self.assertEqual(capture["metadata"]["feature_count"], 23)
-            self.assertEqual(capture["metadata"]["patch_count"], 256)
+            metadata = capture["metadata"]
+            self.assertTrue(metadata["structural_vision_receipt_verified"])
+            self.assertEqual(metadata["dimensions"], [128, 128])
+            self.assertEqual(len(metadata["structural_vision_receipt_digest"]), 64)
+            self.assertEqual(metadata["feature_count"], 23)
+            self.assertEqual(metadata["patch_count"], 256)
 
     def test_canvas_capture_round_trips_exactly(self):
         self.assertTrue(self.results["all_captures_pixel_exact"])
@@ -66,6 +72,10 @@ class PixelTokenBrowserTests(unittest.TestCase):
         self.assertTrue(pair["different_future_rgba"])
         self.assertTrue(pair["same_future_dom"])
         self.assertTrue(pair["same_future_accessibility"])
+        self.assertTrue(pair["left_initial_pixel_exact"])
+        self.assertTrue(pair["right_initial_pixel_exact"])
+        self.assertTrue(pair["left_future_pixel_exact"])
+        self.assertTrue(pair["right_future_pixel_exact"])
         self.assertEqual(pair["action"], "tick")
 
     def test_occlusion_twins_are_visually_identical_until_reveal(self):
@@ -76,12 +86,20 @@ class PixelTokenBrowserTests(unittest.TestCase):
         self.assertTrue(pair["different_future_rgba"])
         self.assertTrue(pair["same_future_dom"])
         self.assertTrue(pair["same_future_accessibility"])
+        self.assertTrue(pair["left_initial_pixel_exact"])
+        self.assertTrue(pair["right_initial_pixel_exact"])
+        self.assertTrue(pair["left_future_pixel_exact"])
+        self.assertTrue(pair["right_future_pixel_exact"])
         self.assertEqual(pair["action"], "reveal")
 
     def test_successor_state_is_host_held_not_embedded_in_page(self):
         boundary = self.results["interpretation_boundary"]
         self.assertIn("not embedded in the page DOM or script", boundary)
-        self.assertEqual(self.results["html_sha256"], self.results["captures"][0]["metadata"]["html_sha256"])
+        self.assertEqual(
+            self.results["html_sha256"],
+            self.results["captures"][0]["metadata"]["html_sha256"],
+        )
+        self.assertEqual(len(self.results["html_sha256"]), 64)
 
 
 if __name__ == "__main__":
