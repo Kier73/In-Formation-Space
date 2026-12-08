@@ -1,0 +1,107 @@
+name: PIX-002 chromatic and temporal visual Grounds
+
+on:
+  pull_request:
+    paths:
+      - 'experiments/pixel_token_dynamics/**'
+      - 'reports/PIXEL_TOKEN_DYNAMICS_V0_02.md'
+      - '.github/workflows/pixel-token-dynamics.yml'
+      - 'experiments/vl-machine/gsm/address_attention/**'
+  push:
+    branches: [main]
+    paths:
+      - 'experiments/pixel_token_dynamics/**'
+      - 'reports/PIXEL_TOKEN_DYNAMICS_V0_02.md'
+      - '.github/workflows/pixel-token-dynamics.yml'
+      - 'experiments/vl-machine/gsm/address_attention/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chromatic-dynamics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - name: Check out In-Formation-Space
+        uses: actions/checkout@v4
+
+      - name: Check out pinned Structural-Vision
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/Structural-Vision
+          ref: bbf236e870e2a857082f276fd79ff1966aa3c65a
+          path: deps/Structural-Vision
+          persist-credentials: false
+
+      - name: Check out pinned V.I.P
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/V.I.P
+          ref: 797a56f83a38387efb5417b2e99b53aaf7554e5a
+          path: deps/V.I.P
+          persist-credentials: false
+
+      - name: Check out pinned FileVisor
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/FileVisor
+          ref: 27064b36f96ab363adb40b50ba02d324a0febfb7
+          path: deps/FileVisor
+          persist-credentials: false
+
+      - name: Check out pinned VL-64
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/VL-64
+          ref: e3242bcf5cb51bd54b3b195f4b2148128169380d
+          path: deps/VL-64
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install numerical runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy==2.3.5
+
+      - name: Bind pinned source trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "VL64_ROOT=$GITHUB_WORKSPACE/deps/VL-64" >> "$GITHUB_ENV"
+          echo "PYTHONPATH=$GITHUB_WORKSPACE/experiments/vl-machine/gsm/address_attention:$GITHUB_WORKSPACE/deps/Structural-Vision/src:$GITHUB_WORKSPACE/deps/V.I.P/src:$GITHUB_WORKSPACE/deps/FileVisor/src:$GITHUB_WORKSPACE/deps/VL-64/src:$GITHUB_WORKSPACE/deps/VL-64/experiments/byte_fabric" >> "$GITHUB_ENV"
+
+      - name: Verify pinned repository revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C deps/Structural-Vision rev-parse HEAD)" = "bbf236e870e2a857082f276fd79ff1966aa3c65a"
+          test "$(git -C deps/V.I.P rev-parse HEAD)" = "797a56f83a38387efb5417b2e99b53aaf7554e5a"
+          test "$(git -C deps/FileVisor rev-parse HEAD)" = "27064b36f96ab363adb40b50ba02d324a0febfb7"
+          test "$(git -C deps/VL-64 rev-parse HEAD)" = "e3242bcf5cb51bd54b3b195f4b2148128169380d"
+
+      - name: Verify existing GSM geometry and interaction operators
+        working-directory: experiments/vl-machine/gsm/address_attention
+        run: python -m unittest -v test_geometry test_interaction
+
+      - name: Generate the chromatic visual Ground and invoke cross-repository operators
+        run: python experiments/pixel_token_dynamics/run_experiment.py
+
+      - name: Verify PIX-002 Ground, graph, geometry, dynamics and interventions
+        run: python -m unittest discover -s experiments/pixel_token_dynamics -p 'test_*.py' -v
+
+      - name: Upload deterministic visual Ground report
+        uses: actions/upload-artifact@v4
+        with:
+          name: pix-002-chromatic-dynamic-ground
+          path: experiments/pixel_token_dynamics/results.json
+          if-no-files-found: error
+          retention-days: 30
