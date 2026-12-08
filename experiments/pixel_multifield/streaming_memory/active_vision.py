@@ -307,6 +307,7 @@ class StructuralMemory:
             raise ValueError("memory_id must be a non-empty string")
         self.memory_id = memory_id
         self._episodes: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        self._episodes_by_fact: dict[tuple[str, str, str, str, str, str, int], list[dict[str, Any]]] = {}
         self._evidence_manifest: dict[str, dict[str, Any]] = {}
         self._revision = 0
 
@@ -333,6 +334,37 @@ class StructuralMemory:
     @property
     def evidence_count(self) -> int:
         return len(self._evidence_manifest)
+
+    @staticmethod
+    def _fact_index_key(
+        entity_id: str, predicate: str, value_digest: str,
+        source_id: str, ground_version: str,
+        intention_id: str, intention_revision: int,
+    ) -> tuple[str, str, str, str, str, str, int]:
+        return (
+            entity_id, predicate, value_digest, source_id,
+            ground_version, intention_id, intention_revision,
+        )
+
+    @staticmethod
+    def _claim_index_key(
+        claim: StructuralClaim, value_digest: str
+    ) -> tuple[str, str, str, str, str, str, int]:
+        return StructuralMemory._fact_index_key(
+            claim.entity_id, claim.predicate, value_digest,
+            claim.source_pin.source_id, claim.ground_version,
+            claim.intention_id, claim.intention_revision,
+        )
+
+    @staticmethod
+    def _episode_index_key(
+        episode: Mapping[str, Any],
+    ) -> tuple[str, str, str, str, str, str, int]:
+        return StructuralMemory._fact_index_key(
+            episode["entity_id"], episode["predicate"], episode["value_digest"],
+            episode["source_id"], episode["ground_version"],
+            episode["intention_id"], episode["intention_revision"],
+        )
 
     @staticmethod
     def _same_lineage(episode: Mapping[str, Any], claim: StructuralClaim) -> bool:
@@ -463,13 +495,15 @@ class StructuralMemory:
         key = (claim.entity_id, claim.predicate)
         episodes = self._episodes.setdefault(key, [])
         value_digest = digest(claim.value)
+        fact_key = self._claim_index_key(claim, value_digest)
+        candidates = self._episodes_by_fact.setdefault(fact_key, [])
         evidence_added = self._add_evidence(claim)
 
+        # Narrow lookup to prior episodes for this exact value and source/
+        # Ground/Intention lineage, not every fact under the predicate.
         matching = [
-            ep for ep in episodes
-            if ep["value_digest"] == value_digest
-            and self._same_lineage(ep, claim)
-            and ep["start_frame"] <= claim.frame_index <= ep["end_frame"]
+            ep for ep in candidates
+            if ep["start_frame"] <= claim.frame_index <= ep["end_frame"]
         ]
         if matching:
             support_added = self._add_episode_support(matching[0], claim)
@@ -479,10 +513,8 @@ class StructuralMemory:
             return False
 
         adjacent = [
-            ep for ep in episodes
-            if ep["value_digest"] == value_digest
-            and self._same_lineage(ep, claim)
-            and (
+            ep for ep in candidates
+            if (
                 ep["end_frame"] + 1 == claim.frame_index
                 or claim.frame_index + 1 == ep["start_frame"]
             )
@@ -490,17 +522,16 @@ class StructuralMemory:
         if adjacent:
             episode = adjacent[0]
             changed = self._add_episode_support(episode, claim) or evidence_added
-            for other in list(episodes):
+            for other in list(candidates):
                 if other is episode:
                     continue
                 if (
-                    other["value_digest"] == value_digest
-                    and self._same_lineage(other, claim)
-                    and other["start_frame"] <= episode["end_frame"] + 1
+                    other["start_frame"] <= episode["end_frame"] + 1
                     and episode["start_frame"] <= other["end_frame"] + 1
                 ):
                     self._merge_episodes(episode, other)
                     episodes.remove(other)
+                    candidates.remove(other)
                     changed = True
             if changed:
                 self._revision += 1
@@ -527,6 +558,8 @@ class StructuralMemory:
         self._add_episode_support(episode, claim)
         episodes.append(episode)
         episodes.sort(key=lambda ep: (ep["start_frame"], ep["value_digest"]))
+        candidates.append(episode)
+        candidates.sort(key=lambda ep: ep["start_frame"])
         self._revision += 1
         return True
 
@@ -783,6 +816,11 @@ class StructuralMemory:
 
         for episodes in memory._episodes.values():
             episodes.sort(key=lambda ep: (ep["start_frame"], ep["value_digest"]))
+            for episode in episodes:
+                index_key = memory._episode_index_key(episode)
+                memory._episodes_by_fact.setdefault(index_key, []).append(episode)
+        for candidates in memory._episodes_by_fact.values():
+            candidates.sort(key=lambda ep: ep["start_frame"])
         memory._revision = value["revision"]
         if memory.claim_count != value["claim_count"]:
             raise MemoryContractError("structural memory total claim count mismatch")
