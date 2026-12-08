@@ -6,11 +6,10 @@ PIX-003 composes real headless-browser rendering with In-Formation-Space's exist
 
 The local HTML fixture has six finite controller states:
 
-- `initial-red` and `initial-blue` render identically.
-- `staged-red` and `staged-blue` also render identically.
+- `initial-red`, `initial-blue`, `staged-red`, and `staged-blue` all render identically. The visible frame cannot even tell whether the staging click has already occurred.
 - `result-red` and `result-blue` finally render different visible outcomes.
 
-The hidden route is held in a JavaScript closure. It is not reflected in initial pixels, DOM markup, or the accessibility tree. Both hidden route states receive the same action sequence:
+The hidden route and staged flag are held in a JavaScript closure. Neither is reflected in pixels, DOM markup, or the accessibility tree until the second action. Both hidden route states receive the same action sequence:
 
 1. Click **Stage action**. The hidden staged flag changes, but all three current observations remain identical.
 2. Press **ArrowRight**. The hidden route is now rendered, separating red from blue.
@@ -21,9 +20,9 @@ Chromium captures all six states and all 12 state/action transitions in one offl
 
 The pipeline imports `bridges/observation-equivalence/transition_congruence.py`:
 
-- Current-view equivalence induces four classes: initial pair, staged pair, and two separately visible result states.
+- Current-view equivalence induces three classes: one block containing all four initial/staged controller states, plus the two separately visible result states.
 - The existing checker finds that this partition is not a transition congruence.
-- The existing refiner splits successor classes, then propagates that split backward to initial states.
+- The existing refiner first separates the staged red/blue states, then propagates that split backward to the initial red/blue states. It also recovers the fact that the staging action occurred, even though that event left no current-frame trace.
 - The fixed-point quotient contains six classes after two refinement rounds.
 
 The same starting state pair is equal under current observation and a one-action continuation, but unequal under two-action traces. This is the concrete visual example of why task sufficiency and transition congruence are different contracts.
