@@ -79,6 +79,7 @@ The experiment will not treat one operator's fitted output as independent truth.
 - This is a deterministic synthetic 128×128, 24-frame RGBA sequence, not a real-image benchmark.
 - The FileVisor contract is exercised on in-memory frame ranges; live HTTPS source acquisition is not claimed.
 - VL-64 describes the frame stream as exact bytes and opaque structure; this experiment does not add a PNG/JPEG decoder.
+- The temporal state used by the atlas and stream observer is pixel-only; renderer truth is used solely for the explicit counterfactual equality oracle.
 - A live headless browser/canvas capture adapter is not yet connected.
 - V.I.P operators are reused at their pinned source revisions; their successful execution on this synthetic scene does not validate them for arbitrary real imagery.
 - The weak-form atlas is a fitted dynamical model. Its residual and held-out forecast error remain measurements, not proof that the scene obeys its learned ODE.
