@@ -79,6 +79,13 @@ jobs:
         run: |
           python -m unittest discover \
             -s experiments/pixel_multifield -p 'test_*.py' -v
+
+      - name: Run PIX-003 action-conditioned visual sufficiency
+        env:
+          PIXEL_ACTION_OUTPUT_DIR: /tmp/pixel-action-conditioned
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield/action_conditioned -p 'test_*.py' -v
       - name: Run full 1,152-scene experiment and browser capture
         run: |
           python experiments/pixel_multifield/multifield_visual.py \
@@ -94,3 +101,4 @@ jobs:
           path: |
             /tmp/pixel-multifield-results.json
             /tmp/pixel-multifield-browser-capture/
+            /tmp/pixel-action-conditioned/
