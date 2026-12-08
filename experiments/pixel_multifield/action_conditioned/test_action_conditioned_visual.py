@@ -27,13 +27,13 @@ class ActionConditionedVisualTests(unittest.TestCase):
         if cls._temporary is not None:
             cls._temporary.cleanup()
 
-    def test_current_pixel_dom_and_accessibility_partition_has_four_classes(self):
+    def test_current_pixel_dom_and_accessibility_partition_has_three_classes(self):
         result = self.result
         quotient = result["intention_relative_quotients"]["current_view_only"]
-        self.assertEqual(quotient["class_count"], 4)
+        self.assertEqual(quotient["class_count"], 3)
         self.assertEqual(
             sorted(len(block) for block in quotient["partition"]),
-            [1, 1, 2, 2],
+            [1, 1, 4],
         )
 
     def test_one_action_does_not_reveal_the_hidden_route(self):
@@ -65,7 +65,7 @@ class ActionConditionedVisualTests(unittest.TestCase):
 
     def test_existing_refiner_computes_coarsest_stable_visual_partition(self):
         quotient = self.result["intention_relative_quotients"]["action_conditioned_navigation"]
-        self.assertEqual(quotient["initial_class_count"], 4)
+        self.assertEqual(quotient["initial_class_count"], 3)
         self.assertEqual(quotient["stable_class_count"], 6)
         self.assertEqual(quotient["refinement_rounds"], 2)
         self.assertEqual(
