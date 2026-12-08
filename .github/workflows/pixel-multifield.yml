@@ -26,7 +26,7 @@ jobs:
       PIXEL_CHROMIUM_EXECUTABLE: bundled
       OPENBLAS_NUM_THREADS: "1"
       VL64_ROOT: "${{ github.workspace }}/deps/VL-64"
-      PYTHONPATH: "${{ github.workspace }}/deps/VL-64:${{ github.workspace }}/deps/VL-64/src
+      PYTHONPATH: "${{ github.workspace }}/deps/VL-64:${{ github.workspace }}/deps/VL-64/src"
     steps:
       - name: Checkout In-Formation-Space
         uses: actions/checkout@v4
