@@ -39,7 +39,7 @@ The browser captures exact PNG bytes, decoded RGBA, DOM outerHTML and an accessi
 
 The experiment imports the existing `bridges/observation-equivalence/transition_congruence.py` implementation directly.
 
-Initial current-view equivalence under all three measured observation channels gives three classes: initial pair, staged pair, and two distinct result states.
+Initial current-view equivalence under all three measured observation channels gives four classes: initial pair, staged pair, and two separately visible result states.
 
 The existing `check_transition_congruence` reports a violation: the staged-red and staged-blue states are currently indistinguishable, but the same `arrow_right` action sends them to different observable results.
 
