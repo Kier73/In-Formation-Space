@@ -150,7 +150,7 @@ class RollingSensoryCache:
         return {
             "capacity_tokens": self.capacity_tokens,
             "retained_tokens": self.retained_tokens,
-            "payload_bytes": self.payload_bytes,
+            "retained_serialized_bytes": self.payload_bytes,
             "inserted": self.inserted,
             "overwritten": self.overwritten,
             "oldest_sequence": self.oldest_sequence,
@@ -242,7 +242,11 @@ class StructuralClaim:
             return False
         if not math.isfinite(float(self.confidence)) or not 0 <= self.confidence <= 1:
             return False
-        if not isinstance(self.frame_digest, str) or len(self.frame_digest) != 64:
+        if (
+            not isinstance(self.frame_digest, str)
+            or len(self.frame_digest) != 64
+            or any(char not in "0123456789abcdef" for char in self.frame_digest)
+        ):
             return False
         try:
             canonical_bytes(self.value)
@@ -601,7 +605,6 @@ class ActiveVisionInterpreter:
             "active_specialists": list(selected),
             "claims_emitted": len(emitted),
             "memory_revision": self.memory.revision,
-            "memory_digest": None,
         }
 
     def activate_for_predicates(self, predicates: Sequence[str]) -> tuple[str, ...]:
