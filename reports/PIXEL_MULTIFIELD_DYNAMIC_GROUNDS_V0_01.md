@@ -50,7 +50,7 @@ Local V.I.P evaluation used pinned-source reference ports. A separate conformanc
 
 ## 6. FileVisor and VL-64 evidence path
 
-An append-only ledger binds all 120 Chromium PNG frames to the campaign revision, predecessor digest, scene ID, and frame index; it rejects duplicate, skipped, or predecessor-mismatched positions. PNG chunks are passed as exact ranges through FileVisor’s `observe_range` plan/evidence/result/receipt lifecycle using deterministic in-memory transport. This is not a remote network run. The local FileVisor package was unavailable; actual API conformance is required by the pinned workflow.
+An append-only ledger binds all 120 Chromium PNG frames to the campaign revision, predecessor digest, scene ID, and frame index; it rejects duplicate, skipped, or predecessor-mismatched positions. PNG chunks are passed as exact ranges through FileVisor’s `observe_range` plan/evidence/result/receipt lifecycle using deterministic in-memory transport. The observer reports cumulative transferred bytes; the test compares this with the sum of all frame lengths, not the request count. This is not a remote network run. The local FileVisor package was unavailable; actual API conformance is required by the pinned workflow.
 
 VL-64’s Generic Byte Fabric receives complete encoded PNG bytes with source/transport provenance. Its safe PNG recognizer remains header-only: width/height and `PNG-IHDR-not-verified-image-decode`. Pillow separately decodes the same PNG to RGBA and hashes the samples. Tests distinguish same-content source-independent Ground identity from capture-specific observation digest, and keep PNG bytes distinct from raster identity. No VL-64 pixel decoder is claimed. Direct pinned VL-64 imports are required in CI.
 
