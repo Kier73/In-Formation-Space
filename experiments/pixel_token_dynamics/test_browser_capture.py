@@ -95,10 +95,10 @@ class PixelTokenBrowserTests(unittest.TestCase):
         self.assertTrue(pair["different_future_rgba"])
         self.assertTrue(pair["same_future_dom"])
         self.assertTrue(pair["same_future_accessibility"])
-        self.assertTrue(pair["left_initial_pixel_exact"])
-        self.assertTrue(pair["right_initial_pixel_exact"])
-        self.assertTrue(pair["left_future_pixel_exact"])
-        self.assertTrue(pair["right_future_pixel_exact"])
+        self.assertTrue(pair["left_initial_canvas_readback_exact"])
+        self.assertTrue(pair["right_initial_canvas_readback_exact"])
+        self.assertTrue(pair["left_future_canvas_readback_exact"])
+        self.assertTrue(pair["right_future_canvas_readback_exact"])
         self.assertEqual(pair["action"], "reveal")
 
     def test_successor_state_is_host_held_not_embedded_in_page(self):
