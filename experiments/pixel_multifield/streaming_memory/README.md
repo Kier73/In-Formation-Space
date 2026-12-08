@@ -66,16 +66,29 @@ overwriting the earlier claim.
 
 This is an interpretable structural memory, not an opaque embedding archive.
 Its current model_view is a deterministically derived snapshot of episodes
-and unresolved conflicts. Model snapshots are computed on demand, not on
-every token; recomputing a full graph digest per input would turn the hot path
-into avoidable O(history) work.
+and unresolved conflicts. Same-value episodes compact across source revisions
+when source identity, Ground, and Intention remain fixed; the per-frame
+evidence manifest preserves each exact revision and external reference. Model
+snapshots are computed on demand, not on every token; recomputing a full graph
+digest per input would turn the hot path into avoidable O(history) work.
+
+The FileVisor-backed persistence adapter in persistence.py commits immutable
+structural snapshots under a stable memory-id/revision operation identity.
+On restart, restore_latest reconstructs the newest committed model snapshot
+and verifies its episode schema, support ranges, evidence pins, conflict
+projection, and model digest. A crash after commit does not require rerunning
+classifiers for data already represented in that snapshot. Uncheckpointed
+newer source data remains recoverable from the external source and can be
+streamed again.
 
 The representation connects to existing work:
 - RIV-001: whether a distinction matters to a declared task;
 - RIV-002: whether an earlier observation must be remembered after current
   observations become identical;
 - RIV-004: when an exact statistic can replace a raw observation history;
-- FileVisor ArtifactStore: immutable external evidence references and
+- FileVisor ArtifactStore and OperationLedger:
+  [pinned artifact implementation](https://github.com/Kier73/FileVisor/blob/27064b36f96ab363adb40b50ba02d324a0febfb7/src/filevisor/artifacts.py),
+  immutable external evidence references, durable structural snapshots, and
   explicit retention;
 - Structural-Vision OnlineObserver: predict-before-update stream novelty
   with bounded fast/slow traces;
@@ -131,7 +144,7 @@ three-byte RGB has semantic advantage. Semantic token sizes are configurable.
 Assume one token per pixel, no compression, no dropped pixels, and raw
 three-byte RGB:
 
-| Workload | Pixel tokens/s | Input bandwidth | Single-lane time budget |
+| Workload | Pixel tokens/s | Raw source bandwidth | Single-lane time budget |
 |---|---:|---:|---:|
 | 1080p at 30 fps | 62.208 M | 186.624 MB/s | 16.075 ns/token |
 | 4K at 60 fps | 497.664 M | 1.493 GB/s | 2.009 ns/token |
@@ -139,10 +152,31 @@ three-byte RGB:
 
 These are workload requirements, not achieved performance. They show why
 parallelism and early selection matter: at 4K60, a single lane would need to
-finish a token in about 2 ns; at 8K60, one lane is not a credible design
-assumption. A token representing a larger patch changes the required token
-rate proportionally, while increasing each token's semantic work may change
-its service cost.
+finish a per-pixel token in about 2 ns; at 8K60, one lane is not a credible
+design assumption.
+
+### Patch-sized semantic tokens
+
+One token need not represent one source pixel. For a square patch, the
+downstream token rate falls with patch area, while the raw source still has to
+be read at the original byte rate. Assuming a compact three-byte semantic
+token (not the raw patch bytes), 4K60 gives:
+
+| Token footprint | Semantic tokens/s | Single-lane time budget | 3-byte token stream |
+|---|---:|---:|---:|
+| 1 x 1 pixel | 497.664 M | 2.009 ns | 1.493 GB/s |
+| 4 x 4 pixels | 31.104 M | 32.15 ns | 93.312 MB/s |
+| 8 x 8 pixels | 7.776 M | 128.6 ns | 23.328 MB/s |
+| 16 x 16 pixels | 1.944 M | 514.4 ns | 5.832 MB/s |
+| 32 x 32 pixels | 486,000 | 2.058 us | 1.458 MB/s |
+
+Raw 4K60 RGB acquisition remains 1.493 GB/s in every row. Patch tokenization
+reduces the interpreter's semantic-token rate; it does not remove source I/O.
+Whether a 16 x 16 patch can be represented by three useful bytes is an
+information-quality question, not an assumption. The benchmark therefore
+reports patch rate, raw-source bandwidth, and semantic-token bandwidth
+separately. The actual best patch/feature scale must be measured against
+Intention-relative task sufficiency and transition-safe distinctions.
 
 ### Multiple specialist stages
 
