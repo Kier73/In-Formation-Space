@@ -54,23 +54,26 @@ conflicts.
 Repeated identical claims for consecutive frames compact into temporal
 episodes. An episode stores its value, time interval, source identity, Ground
 version, Intention lineage, supporting specialists as compact frame ranges,
-minimum confidence, and a compact evidence manifest. The manifest keeps each
-observed frame's exact source revision/state digest, external evidence
-reference, and frame digest, even while the fact interval itself compacts
-across changing source revisions. This is important: two adjacent frames from
-one stream can support the same structural fact without pretending that they
-are the same source state. It does not retain the original pixel payload. A
-changed value opens another episode; an overlapping contradictory value under
-the same source, Ground, and Intention creates a conflict instead of
-overwriting the earlier claim.
+minimum confidence, and boundary references. A shared, deduplicated
+evidence manifest stores each observed frame's exact source revision/state
+digest, external evidence reference, Ground, and Intention once—even when
+several specialists make claims about that same frame. Episodes resolve their
+exact evidence from this shared index. This is important: adjacent frames from
+one stream can support the same structural fact without pretending they are
+the same source state, and specialist pooling does not multiply one frame's
+evidence records. It does not retain original pixel payloads. A changed value
+opens another episode; an overlapping contradictory value under the same
+source, Ground, and Intention creates a conflict instead of overwriting the
+earlier claim.
 
 This is an interpretable structural memory, not an opaque embedding archive.
-Its current model_view is a deterministically derived snapshot of episodes
-and unresolved conflicts. Same-value episodes compact across source revisions
-when source identity, Ground, and Intention remain fixed; the per-frame
-evidence manifest preserves each exact revision and external reference. Model
-snapshots are computed on demand, not on every token; recomputing a full graph
-digest per input would turn the hot path into avoidable O(history) work.
+Its current model_view is a deterministically derived snapshot of
+temporal episodes, a shared deduplicated evidence index, and unresolved
+conflicts. Same-value episodes compact across source revisions when source
+identity, Ground, and Intention remain fixed; the shared manifest preserves
+each exact revision and external reference. Model snapshots are computed on
+demand, not on every token; recomputing a full graph digest per input would
+turn the hot path into avoidable O(history) work.
 
 The FileVisor-backed persistence adapter in persistence.py commits immutable
 structural snapshots under a stable memory-id/revision operation identity.
@@ -244,8 +247,10 @@ Input token objects are prepared before timing, so the active-vision result
 excludes upstream decode and capture. The timing includes Python rule
 execution, recent-cache updates, claim creation, and temporal-episode pooling.
 It excludes remote FileVisor I/O, journal/fsync, browser capture, GPU kernels,
-network, and OS scheduling outside the process. Repetition medians and p95
-summaries are local measurements, not universal latency guarantees.
+network, and OS scheduling outside the process. The reported p95 is
+computed over the five per-batch mean service times, not a percentile over
+individual token latency samples. These are local measurements, not universal
+latency guarantees.
 
 The three measured paths are different tasks:
 - the active-vision path measures pooled classification-to-structure;
