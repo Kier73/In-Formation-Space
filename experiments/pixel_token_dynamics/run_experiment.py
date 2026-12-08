@@ -620,10 +620,14 @@ def _gsm_observation_learning(frame: SceneFrame) -> dict[str, Any]:
             700 + ("active", "rank", "random").index(mode),
         )
         prediction = gsm_interaction.DESIGNS[edges][held_pair] @ coeff
-        heldout_mse = float(np.mean((prediction - pair_data[held_pair]) ** 2))
+        heldout_delta = prediction - pair_data[held_pair]
+        heldout_mse = float(np.mean(heldout_delta ** 2))
+        heldout_max_abs_error = float(np.max(np.abs(heldout_delta)))
         interaction_rows[mode] = {
             "selected_pair_interactions": [list(edge) for edge in edges],
             "heldout_mse": heldout_mse,
+            "heldout_max_abs_error": heldout_max_abs_error,
+            "heldout_within_1e_10": heldout_max_abs_error <= 1e-10,
             "exact_heldout": bool(np.array_equal(prediction, pair_data[held_pair])),
             "patch_reads": len(trace["observations"]),
             "initial_reads": len(initial),
