@@ -117,14 +117,18 @@ class PooledStructuralMemoryTests(unittest.TestCase):
             specialists=(default_specialists()[0],),
         )
         for i in range(100):
-            interpreter.process(token(i, features={"colour": "red"}))
+            # Simulate frame bytes much larger than their retained evidence pointers.
+            interpreter.process(token(
+                i, payload=b"\\x01" * 4096, features={"colour": "red"}
+            ))
         rows = memory.query("entity-1", "surface.colour")
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["start_frame"], 0)
         self.assertEqual(rows[0]["end_frame"], 99)
         self.assertEqual(rows[0]["support_count"], 100)
         self.assertEqual(rows[0]["support_ranges"], {"colour": [[0, 99]]})
-        self.assertLess(memory.payload_bytes(), 3000)
+        self.assertEqual(len(rows[0]["evidence_manifest"]), 100)
+        self.assertLess(memory.payload_bytes(), 100 * 4096)
 
     def test_same_fact_compacts_across_source_revisions_and_keeps_each_external_pin(self):
         memory = StructuralMemory()
