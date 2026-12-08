@@ -1,6 +1,6 @@
 # PIX-005 — Partial action lifecycle and effect reconciliation
 
-**Status:** implementation on branch pixel-005-action-lifecycle; CI pending.  
+**Status:** verified by pinned GitHub Actions workflow run #48144377385 on 8 December 2026. All eight PIX-005 lifecycle tests passed; the parent PIX-001–004 gates, full 1,152-scene PIX-002 run, and evidence-artifact upload also passed.  
 **Date:** 8 December 2026.  
 **Lineage:** PIX-003 action-conditioned sufficiency → PIX-004 affordance-derived candidates and revision-bound replay → PIX-005 effect lifecycle and reconciliation.
 
@@ -121,7 +121,29 @@ No result should be called verified until the pinned cross-repository workflow
 passes. The expected assertions are local conformance checks, not claims about
 arbitrary live interfaces.
 
-## 7. Next frontier
+## 7. Verification record
+
+The pinned workflow checked out Structural-Vision, V.I.P, FileVisor, and
+VL-64 at the revisions declared by the PIX-002 workflow. Results:
+
+- PIX-001 baseline: 5 tests passed.
+- PIX-002 cross-repository conformance and browser/action suites: passed.
+- PIX-003 action-conditioned sufficiency: passed.
+- PIX-004 affordance and FileVisor recovery: 9 tests passed.
+- PIX-005 lifecycle and reconciliation: 8 tests passed in 0.093 seconds.
+- Full PIX-002 procedural scene run: all 1,152 scenes completed.
+- Retained artifact: [pixel-multifield-ground-run](https://github.com/Kier73/In-Formation-Space/actions/runs/48144377385/artifacts/16205553796)
+  (788,752 bytes; SHA-256
+  11b01bb69e11d808d373342f547b6f965f408393a101de48c76cd85ad3808b28).
+
+Workflow: https://github.com/Kier73/In-Formation-Space/actions/runs/48144377385
+
+The eight lifecycle tests exercised partial completion, refusal, indeterminate
+dispatch, retry after an absence proof, effect revision monotonicity, exact
+successor pinning, publication acknowledgement repair, and hard-crash
+reconciliation without redispatch.
+
+## 8. Next frontier
 
 PIX-006 should investigate a compatible multi-observer join. Let two
 independently revisioned observers contribute visual, structural, or temporal
