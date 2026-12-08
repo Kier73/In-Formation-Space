@@ -23,6 +23,12 @@ from structural_vision.models import ObservationUnit, Provenance
 from structural_vision.streaming import OnlineObserver
 from summer_delta_attention import SummerDeltaAttention
 
+# Direct script execution sets sys.path[0] to this folder, not the repository
+# root. Add the root before importing shared Pixel contracts.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
 from experiments.pixel_multifield.affordance_replay.contracts import digest
 from experiments.pixel_multifield.observer_join.join_contract import SourcePin
 from active_vision import (
