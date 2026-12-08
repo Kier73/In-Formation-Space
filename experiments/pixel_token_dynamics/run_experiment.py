@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import sys
 from collections import deque
 from pathlib import Path
@@ -19,11 +20,16 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 GSM_PATH = ROOT / "experiments" / "vl-machine" / "gsm" / "address_attention"
-if str(GSM_PATH) not in sys.path:
-    sys.path.insert(0, str(GSM_PATH))
+VL64_ROOT = Path(os.environ.get("VL64_ROOT", "/tmp/VL-64")).resolve()
+if not (VL64_ROOT / "experiments" / "byte_fabric" / "ground.py").is_file():
+    raise RuntimeError("Pinned VL-64 checkout is required; set VL64_ROOT to its repository root")
+for _path in (GSM_PATH, VL64_ROOT / "src", VL64_ROOT / "experiments" / "byte_fabric"):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
 import geometry as gsm_geometry
 import interaction as gsm_interaction
+import ground as vl64_byte_ground
 
 from filevisor.contracts import (
     ObservationReceipt as FileVisorReceipt,
@@ -670,6 +676,12 @@ def _stream_novelty(global_series: np.ndarray) -> dict[str, Any]:
 def run() -> dict[str, Any]:
     frames, oracle = generate_scene(gsm_geometry, gsm_interaction)
     fv_receipts, vip_receipts, movie_bytes, movie_digest, revision_id = _filevisor_observations(frames)
+    vl64_ground = vl64_byte_ground.ground_for_capture({
+        "data": movie_bytes,
+        "complete": True,
+        "source": {"id": "pixel-dynamics.synthetic-movie", "revision": revision_id},
+        "transport": {"kind": "synthetic-bounded-frame-stream", "range_receipts": len(fv_receipts)},
+    }, hint="frames.rgba")
 
     ground = GroundSpec(
         ground_id="pixel-dynamics-layered-scene",
@@ -743,6 +755,14 @@ def run() -> dict[str, Any]:
             "V.I.P": "797a56f83a38387efb5417b2e99b53aaf7554e5a",
             "FileVisor": "27064b36f96ab363adb40b50ba02d324a0febfb7",
             "VL-64": "e3242bcf5cb51bd54b3b195f4b2148128169380d",
+        },
+        "vl64_byte_ground": {
+            "kind": vl64_ground["view"]["kind"],
+            "view_scope": vl64_ground["view_scope"],
+            "ground_digest": vl64_ground["ground_digest"],
+            "observation_digest": vl64_ground["observation"]["observation_digest"],
+            "captured_bytes": vl64_ground["observation"]["captured_bytes"],
+            "digest_scope": vl64_ground["observation"]["digest_scope"],
         },
         "ground": {
             "digest": ground.digest,
