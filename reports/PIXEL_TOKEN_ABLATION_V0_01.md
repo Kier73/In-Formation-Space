@@ -1,6 +1,6 @@
 # PIX-001 — Controlled Pixel-Token Ablations (v0.1)
 
-**Status:** Executed deterministic synthetic experiment; five tests pass. This is a first controlled result, not a neural-model benchmark.  
+**Status:** Executed deterministic synthetic experiments: five standard-library regression tests pass, and the optional PyTorch ablation completed across three seeds. These are controlled results, not real-image benchmarks.  
 **Date:** 8 December 2026.  
 **Research home:** In-Formation-Space, linked to the PIX-001 conceptual proposal and PR #419.
 
@@ -8,7 +8,7 @@
 
 The external \`Summer110622/Pixel\` repository supplied a useful distinction: grouping three UTF-8 bytes into one RGB triplet is reversible, but its Transformer predicts the three channel values independently from preceding triplets. The encoding and the prediction factorization are separate choices.
 
-This experiment isolates three axes before introducing neural optimization:
+This experiment isolates three axes:
 
 1. Does grouping reduce sequence positions, or does it reduce the source information?
 2. Does conditioning later channels on earlier channels matter when the channel values are statistically dependent?
@@ -18,7 +18,7 @@ The source implementation and paper that motivated the ablation are available in
 
 ## 2. Method
 
-The executable is \`experiments/pixel_token_ablation/run_experiment.py\`. It uses only the Python standard library and writes the retained \`results.json\` beside itself.
+The standard-library executable is \`experiments/pixel_token_ablation/run_experiment.py\`. It writes the retained \`results.json\` beside itself.
 
 ### 2.1 Grouping axis
 
@@ -32,11 +32,9 @@ All three round-trip to the identical raster and retain 1,536 sample-payload bit
 
 Two lossy alternatives are also recorded: 2×2 channel means (16 summaries) and a pixel histogram (two colour-count entries).
 
-### 2.2 Channel-factorization axis
+### 2.2 Empirical channel-factorization control
 
-The prediction comparison uses an empirical categorical estimator with symmetric Laplace smoothing (\`alpha = 0.5\`). It deliberately avoids a neural model so the conditional-information question is not mixed with optimizer, architecture, or compute-budget effects.
-
-The two factorizations are:
+The first prediction comparison uses an empirical categorical estimator with symmetric Laplace smoothing (\`alpha = 0.5\`). It deliberately avoids a neural model so the conditional-information question is not mixed with optimizer, architecture, or compute-budget effects.
 
 \`\`\`text
 Independent:       P(R) P(G) P(B)
@@ -50,7 +48,18 @@ Two balanced four-level datasets are evaluated:
 
 Training and test rows are disjoint repetitions of the same declared source distributions. The result is a finite empirical prediction comparison, not a claim about generalization by a trained Transformer.
 
-### 2.3 Spatial-structure axis
+### 2.3 Matched-backbone neural ablation
+
+The optional second-stage executable is \`experiments/pixel_token_ablation/train_channel_ablation.py\`; it requires PyTorch. It compares:
+
+- three independent categorical channel heads, matching the relevant Pixel output factorization;
+- a conditional decoder with \`P(R) P(G|R) P(B|R,G)\`, using a small learned embedding for preceding channels.
+
+Both use the same causal Transformer backbone, same initial backbone weights, same generated training/test corpora, same minibatch schedule, and same AdamW settings. The models have 9,644 and 9,676 parameters respectively, a 0.332% difference. Each position predicts the *next* pixel from the preceding context. The conditional model receives the true R and G values only as within-target teacher-forcing inputs for predicting G and B; the shared causal backbone does not see the target pixel.
+
+The neural experiment uses a four-value intensity alphabet (0–3, representing four ordered levels), 2,048 training sequences and 1,024 test sequences per condition, sequence context length 16, batch size 32, 500 updates, learning rate 0.003, and three seeds (7, 17, 27). It is a small controlled model, not a reproduction of the external repository's 256-way full-byte benchmark.
+
+### 2.4 Spatial-structure axis
 
 Two 8×8 rasters each contain exactly two white samples in the upper-left 2×2 tile. One pair is horizontal; the other is vertical. They therefore have:
 
@@ -82,14 +91,25 @@ The exact encodings demonstrate a 12× reduction in token positions from scalar 
 
 ### 3.2 Conditional channels matter when channels are dependent
 
+**Empirical count predictor:**
+
 | Synthetic source | Independent bits / RGB sample | Conditional-chain bits / RGB sample | Conditional advantage |
 |---|---:|---:|---:|
 | Correlated grayscale | 6.000 | 2.066 | 3.934 bits |
 | Independent channels | 6.000 | 6.000 | 0.000 bits |
 
-The correlated case makes the difference visible: once R is observed, G and B are strongly predictable. The independent control shows no advantage because the channels contain no such dependency.
+**Matched-backbone PyTorch model (three-seed mean):**
 
-This supports a narrow architectural lesson: a parallel independent output factorization can make cross-channel dependencies unavailable at prediction time, even when the input unit groups those channels together. It does **not** establish that a conditional neural head will achieve the same score or improve a practical model.
+| Synthetic source | Independent-head bits / RGB sample | Conditional-head bits / RGB sample | Conditional advantage |
+|---|---:|---:|---:|
+| Correlated grayscale | 6.013 | 2.130 | 3.884 bits |
+| Independent channels | 6.012 | 6.012 | -0.0002 bits |
+
+The neural result is consistent across all three seeds on the correlated source: the conditional model's per-seed advantage is approximately 3.877–3.888 bits per RGB sample. On the independent control, the models are effectively tied. The conditional decoder therefore helps when within-pixel channels contain exploitable dependencies; it does not provide a universal advantage.
+
+The correlated source has an ideal joint entropy of 2 bits per RGB sample because each pixel selects one of four equally likely grayscale levels. The conditional model's 2.130-bit result approaches that limit; the independent factorization must spend probability on channel combinations that do not occur.
+
+This supports a narrow architectural lesson: a parallel independent output factorization can make cross-channel dependencies unavailable at prediction time, even when the input unit groups those channels together. The result is still limited to a synthetic four-level alphabet and a small model.
 
 ### 3.3 Spatial sufficiency depends on Intention
 
@@ -126,13 +146,13 @@ For V.I.P, the next question is not to apply geometry directly to a flattened pi
 
 ## 5. Limitations and next discriminating tests
 
-- Only synthetic 8×8, 8-bit RGB rasters are used.
-- The conditional estimator is a transparent empirical count model, not Pixel's Transformer.
+- Only synthetic 8×8, four-level RGB patterns are used; no real image corpus is included.
+- The neural model is small and the conditional output alphabet has four levels, not the 256 values per channel used by the external Pixel repository.
 - The spatial examples are sufficiency counterexamples, not a visual benchmark.
 - Token-position counts exclude coordinate, framing, serialization, and interpreter costs.
 - No Structural-Vision patch encoder, VL-64 decoder, FileVisor capture, or V.I.P geometric operator is integrated.
 
-The next experiment should preserve the same deterministic Grounds and add a paired neural ablation: the existing independent RGB heads versus a conditional within-pixel decoder, matching parameter count as closely as possible and measuring actual compute. In parallel, expand the spatial challenge with one-pixel markers, boundary shifts, crop/scale changes, and same-histogram patterns whose neighbourhood graphs differ. Only after those baselines should an adaptive V.I.P operator be introduced.
+The next experiment should move from these synthetic witnesses to deterministic rendered frames and small real raster samples. Compare exact sample lattices, Structural-Vision's current grayscale summaries, exact tiles, and adaptive region graphs on one-pixel markers, boundary shifts, crop/scale changes, and same-histogram patterns with different neighbourhood relations. Only after those baselines should one adaptive V.I.P operator be introduced and measured. A headless-browser capture adapter should preserve the renderer/source pins and observation lineage from FileVisor.
 
 ## 6. Reproduction and verification
 
@@ -141,8 +161,9 @@ From the repository root:
 \`\`\`sh
 python experiments/pixel_token_ablation/run_experiment.py
 python -m unittest discover -s experiments/pixel_token_ablation -p 'test_*.py'
+python experiments/pixel_token_ablation/train_channel_ablation.py
 \`\`\`
 
-The five tests cover exact round trips for all lossless groupings, sequence-position versus payload counts, the correlated/independent channel controls, histogram/pooling collisions, and Intention-dependent sufficiency on the two-case challenge.
+The first two commands use only the Python standard library; the third requires PyTorch. Five standard-library tests pass. The neural experiment completed six matched model runs (two source conditions × three seeds) with deterministic algorithms enabled. Its retained output is \`experiments/pixel_token_ablation/neural_results.json\`.
 
-The retained results are deterministic for the declared source construction and smoothing parameter. They are not independent proof certificates and should not be described as neural-model training results.
+The retained JSON files are reproducibility records, not independent proof certificates. They should not be described as evidence of general visual understanding or real-image performance.
