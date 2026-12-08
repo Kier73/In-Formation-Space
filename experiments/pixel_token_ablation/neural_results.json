@@ -1,0 +1,137 @@
+{
+  "alphabet": 4,
+  "backbone": {
+    "attention_heads": 4,
+    "feed_forward_width": 64,
+    "hidden_size": 32,
+    "layers": 1
+  },
+  "batch_size": 32,
+  "conditional_channel_embedding": 2,
+  "context_length_pixels": 16,
+  "experiment": "PIX-001 matched-backbone conditional RGB channel ablation",
+  "interpretation_boundary": "Matched causal Transformer backbones, initialization, training samples, and minibatch schedules; output heads differ. Each position predicts the next pixel. Conditional likelihood is teacher-forced only within that target RGB sample. Synthetic four-level sources only; this is not a real-image benchmark.",
+  "learning_rate": 0.003,
+  "python": "3.13.5",
+  "runs": [
+    {
+      "conditional": {
+        "final_bits_per_rgb_sample": 2.1292760372161865,
+        "initial_bits_per_rgb_sample": 6.446959495544434
+      },
+      "conditional_gain_bits_per_rgb_sample": 3.8867084980010986,
+      "conditional_parameters": 9676,
+      "independent": {
+        "final_bits_per_rgb_sample": 6.015984535217285,
+        "initial_bits_per_rgb_sample": 6.6184282302856445
+      },
+      "independent_parameters": 9644,
+      "parameter_difference_percent": 0.3318125259228536,
+      "seed": 7,
+      "source": "correlated_grayscale"
+    },
+    {
+      "conditional": {
+        "final_bits_per_rgb_sample": 2.138805866241455,
+        "initial_bits_per_rgb_sample": 6.286084175109863
+      },
+      "conditional_gain_bits_per_rgb_sample": 3.8761463165283203,
+      "conditional_parameters": 9676,
+      "independent": {
+        "final_bits_per_rgb_sample": 6.014952182769775,
+        "initial_bits_per_rgb_sample": 6.507632732391357
+      },
+      "independent_parameters": 9644,
+      "parameter_difference_percent": 0.3318125259228536,
+      "seed": 17,
+      "source": "correlated_grayscale"
+    },
+    {
+      "conditional": {
+        "final_bits_per_rgb_sample": 2.121396780014038,
+        "initial_bits_per_rgb_sample": 6.85385274887085
+      },
+      "conditional_gain_bits_per_rgb_sample": 3.887827157974243,
+      "conditional_parameters": 9676,
+      "independent": {
+        "final_bits_per_rgb_sample": 6.009223937988281,
+        "initial_bits_per_rgb_sample": 6.532643795013428
+      },
+      "independent_parameters": 9644,
+      "parameter_difference_percent": 0.3318125259228536,
+      "seed": 27,
+      "source": "correlated_grayscale"
+    },
+    {
+      "conditional": {
+        "final_bits_per_rgb_sample": 6.013529300689697,
+        "initial_bits_per_rgb_sample": 6.513256549835205
+      },
+      "conditional_gain_bits_per_rgb_sample": 0.0008187294006347656,
+      "conditional_parameters": 9676,
+      "independent": {
+        "final_bits_per_rgb_sample": 6.014348030090332,
+        "initial_bits_per_rgb_sample": 6.6085638999938965
+      },
+      "independent_parameters": 9644,
+      "parameter_difference_percent": 0.3318125259228536,
+      "seed": 7,
+      "source": "independent_channels"
+    },
+    {
+      "conditional": {
+        "final_bits_per_rgb_sample": 6.012424945831299,
+        "initial_bits_per_rgb_sample": 6.470456600189209
+      },
+      "conditional_gain_bits_per_rgb_sample": -0.003402233123779297,
+      "conditional_parameters": 9676,
+      "independent": {
+        "final_bits_per_rgb_sample": 6.0090227127075195,
+        "initial_bits_per_rgb_sample": 6.489511013031006
+      },
+      "independent_parameters": 9644,
+      "parameter_difference_percent": 0.3318125259228536,
+      "seed": 17,
+      "source": "independent_channels"
+    },
+    {
+      "conditional": {
+        "final_bits_per_rgb_sample": 6.01112174987793,
+        "initial_bits_per_rgb_sample": 6.536188125610352
+      },
+      "conditional_gain_bits_per_rgb_sample": 0.0018968582153320312,
+      "conditional_parameters": 9676,
+      "independent": {
+        "final_bits_per_rgb_sample": 6.013018608093262,
+        "initial_bits_per_rgb_sample": 6.478492736816406
+      },
+      "independent_parameters": 9644,
+      "parameter_difference_percent": 0.3318125259228536,
+      "seed": 27,
+      "source": "independent_channels"
+    }
+  ],
+  "seed_set": [
+    7,
+    17,
+    27
+  ],
+  "steps": 500,
+  "summary": {
+    "correlated_grayscale": {
+      "conditional_final_mean": 2.129826227823893,
+      "conditional_gain_mean": 3.8835606575012207,
+      "independent_final_mean": 6.013386885325114
+    },
+    "independent_channels": {
+      "conditional_final_mean": 6.012358665466309,
+      "conditional_gain_mean": -0.0002288818359375,
+      "independent_final_mean": 6.012129783630371
+    }
+  },
+  "target_offset_pixels": 1,
+  "test_sequences": 1024,
+  "torch": "2.10.0+cpu",
+  "train_sequences": 2048,
+  "version": "0.1.0"
+}
