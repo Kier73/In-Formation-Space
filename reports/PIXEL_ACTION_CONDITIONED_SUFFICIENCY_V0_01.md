@@ -16,7 +16,7 @@ A tiny offline page has a visible button labelled **Stage action** and a blank o
 
 The six declared controller states are:
 
-- `initial-red`, `initial-blue`
+- `initial-red`, `initial-blue`, `staged-red`, `staged-blue` are all visually and structurally identical
 - `staged-red`, `staged-blue`
 - `result-red`, `result-blue`
 
@@ -39,13 +39,13 @@ The browser captures exact PNG bytes, decoded RGBA, DOM outerHTML and an accessi
 
 The experiment imports the existing `bridges/observation-equivalence/transition_congruence.py` implementation directly.
 
-Initial current-view equivalence under all three measured observation channels gives four classes: initial pair, staged pair, and two separately visible result states.
+Initial current-view equivalence under all three measured observation channels gives three classes: one block containing all four initial/staged states, plus the two separately visible result states. The first action is completely invisible to the current observers.
 
 The existing `check_transition_congruence` reports a violation: the staged-red and staged-blue states are currently indistinguishable, but the same `arrow_right` action sends them to different observable results.
 
 The existing `refine_to_transition_congruence` then:
 1. splits staged-red/staged-blue because their ArrowRight successors occupy different current-observation classes;
-2. propagates that distinction backwards because clicking from initial-red/initial-blue enters those newly separated staged classes;
+2. propagates that distinction backwards because stage_click from initial-red/initial-blue enters those newly separated staged classes;
 3. reaches a fixed point with six classes after two refinement rounds.
 
 A separately computed finite-horizon signature confirms that initial red/blue are equal through one action and different at depth two. The refined quotient is the coarsest transition-stable refinement of the initial partition for this exact supplied finite state set, action alphabet, and observation suite—not a general proof about arbitrary browser behaviour.
