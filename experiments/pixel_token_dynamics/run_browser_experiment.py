@@ -133,6 +133,8 @@ class MemoryRangeSource:
     def __init__(self, data: bytes, name: str, renderer_revision: str):
         self.data = data
         self.name = name
+        self.bytes_transferred = 0
+        self.request_count = 0
         self.sha256 = _sha(data)
         self.url = f"https://synthetic.invalid/pixel-browser/{name}.png"
         self.source_id = source_identity(self.url)
@@ -168,6 +170,8 @@ class MemoryRangeSource:
         if end < start:
             raise ValueError("range begins beyond screenshot")
         payload = self.data[start:end + 1]
+        self.bytes_transferred += len(payload)
+        self.request_count += 1
         complete = start == 0 and end == len(self.data) - 1
         return RangeObservation(
             source_id=self.source_id,
