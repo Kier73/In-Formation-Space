@@ -117,7 +117,7 @@ def benchmark_active_vision(
         "tokens_per_batch": tokens_per_batch,
         "repetitions": repetitions,
         "median_ns_per_token": median_ns,
-        "p95_ns_per_token": _percentile(batch_times, 0.95),
+        "p95_batch_mean_ns_per_token": _percentile(batch_times, 0.95),
         "tokens_per_second_from_median": 1e9 / median_ns,
         "batch_medians_ns_per_token": batch_times,
         "metrics": final_metrics,
@@ -171,7 +171,7 @@ def benchmark_structural_vision(
         "observations": observations,
         "repetitions": repetitions,
         "median_ns_per_observation": median_ns,
-        "p95_ns_per_observation": _percentile(batches, 0.95),
+        "p95_batch_mean_ns_per_observation": _percentile(batches, 0.95),
         "observations_per_second_from_median": 1e9 / median_ns,
         "dimension": dimension,
         "numeric_state_lower_bound_bytes": numeric_state_bytes,
@@ -256,6 +256,7 @@ def analytic_report(bytes_per_token: int = 3) -> dict[str, Any]:
         ServiceStage("geometry-model", 12.0, workers=4),
         ServiceStage("motion-model", 20.0, workers=2),
         ServiceStage("occlusion-model", 6.0, workers=2),
+        ServiceStage("identity-model", 18.0, workers=4),
     )
     per_claim_pool = pipeline_capacity(
         specialist_stages + (
