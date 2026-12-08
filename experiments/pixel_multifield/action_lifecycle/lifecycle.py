@@ -158,6 +158,8 @@ def reduce_action_event(trace: ActionTrace, event: Mapping[str, Any]) -> ActionT
             raise ActionLifecycleError("dispatch attempt number is not contiguous")
         if not isinstance(dispatch_id, str) or not dispatch_id:
             raise ActionLifecycleError("dispatch identity is missing")
+        if dispatch_id == trace.dispatch_id:
+            raise ActionLifecycleError("each dispatch attempt needs a fresh dispatch identity")
         return replace(trace, status="dispatch_pending", dispatch_count=attempt,
                        dispatch_id=dispatch_id)
 
@@ -422,6 +424,8 @@ class ActionLifecycle:
 
     def publish(self, *, logical_time: int) -> ActionTrace:
         """Publish or repair acknowledgement for an already committed result."""
+        if self.trace.status == "published":
+            return self.trace
         if self.trace.status != "result_committed":
             raise ActionLifecycleError("publication requires a committed action result")
         result_operation_id = self.trace.result_operation_id
