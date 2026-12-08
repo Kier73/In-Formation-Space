@@ -113,6 +113,9 @@ class PixelTokenDynamicsTests(unittest.TestCase):
         self.assertEqual(hidden["intervention_quotient_classes"], 3)
         self.assertEqual(hidden["distinguishing_action_word"], ["reveal"])
 
+    def test_temporal_measurements_do_not_read_hidden_scene_metadata(self):
+        self.assertTrue(self.results["intention_sufficiency"]["temporal_state_uses_rgba_only"])
+
     def test_online_observer_records_a_full_stream(self):
         novelty = self.results["vip"]["online_stream_novelty"]
         self.assertEqual(novelty["observations"], 24)
