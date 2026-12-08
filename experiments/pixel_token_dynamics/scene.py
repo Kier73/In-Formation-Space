@@ -189,6 +189,12 @@ def generate_scene(gsm_geometry, gsm_interaction) -> tuple[list[SceneFrame], dic
         if occ_alpha > 0:
             rgb[occ_mask] = (1.0 - occ_alpha) * rgb[occ_mask] + occ_alpha * occ_color[occ_mask]
 
+        # An image-visible colour calibration chip is rendered as part of the
+        # scene. The later global channel transform affects it too, so observers
+        # can estimate illumination from pixels rather than renderer metadata.
+        calibration_mask = (xx >= 112) & (xx < 127) & (yy >= 112) & (yy < 127)
+        _blend(rgb, calibration_mask, (240.0, 70.0, 130.0), 0.94)
+
         # A lighting / colour-temperature intervention; geometry and texture stay.
         light_shift = 1.0 if index >= 12 else 0.0
         if light_shift:
@@ -390,23 +396,56 @@ def aggregate_coarse(features: np.ndarray) -> np.ndarray:
 
 
 def global_state_series(frames: list[SceneFrame]) -> np.ndarray:
-    """Declared 8D dynamical state trace; first two coordinates are mode controls."""
+    """Extract an 8D temporal descriptor from RGBA pixels only; never read hidden scene state."""
     rows = []
     for frame in frames:
         rgba = frame.rgba
         rgb = rgba[..., :3].astype(np.float64) / 255.0
         phase = extract_phase_map(rgba)
         mean_hue = np.angle(np.mean(np.exp(1j * phase)))
+
+        # Estimate occluder strength from its visible image region. The purple
+        # material has a blue-red excess; opacity scales that excess against
+        # whatever scene content lies behind it.
+        occ_roi = rgb[42:89, 51:85]
+        occlusion_signal = float(np.median(
+            np.clip(occ_roi[..., 2] - occ_roi[..., 0], 0.0, 1.0)
+        ))
+
+        # Estimate illumination from the rendered calibration chip. The chip
+        # is itself part of the RGBA frame and is transformed by the lighting
+        # intervention; no truth label or frame metadata is consulted.
+        chip = rgba[112:127, 112:127, :3].astype(np.float64).reshape(-1, 3)
+        chip_median = np.median(chip, axis=0)
+        base_chip = np.asarray([235.0, 78.0, 134.0], dtype=np.float64)
+        illumination_signal = float(np.linalg.norm(chip_median - base_chip) / 255.0)
+
+        # Locate the cyan target only where its colour is actually visible.
+        red, green, blue = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+        cyan = (green > 0.62) & (blue > 0.56) & (red < 0.34) & (np.abs(green - blue) < 0.24)
+        target_count = int(np.count_nonzero(cyan))
+        if target_count:
+            target_y, target_x = np.nonzero(cyan)
+            target_x_norm = float(np.mean(target_x) / max(1, WIDTH - 1))
+            target_y_norm = float(np.mean(target_y) / max(1, HEIGHT - 1))
+        else:
+            # -1 is an explicit unobserved centroid sentinel, not a claim
+            # that the hidden target is absent.
+            target_x_norm = -1.0
+            target_y_norm = -1.0
+        visible_target_fraction = float(target_count / (HEIGHT * WIDTH))
+
         luminance = 0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]
         edge_y, edge_x = np.gradient(luminance)
+        edge_energy = float(np.mean(np.sqrt(edge_x**2 + edge_y**2)))
         rows.append([
-            frame.truth["occluder_alpha"],
-            frame.truth["illumination_shift"],
-            frame.truth["target_x"] / WIDTH,
-            frame.truth["target_y"] / HEIGHT,
+            occlusion_signal,
+            illumination_signal,
+            target_x_norm,
+            target_y_norm,
+            visible_target_fraction,
             math.sin(mean_hue),
             math.cos(mean_hue),
-            float(np.mean(np.sqrt(edge_x**2 + edge_y**2))),
-            float(np.mean(np.max(rgb, axis=2) - np.min(rgb, axis=2))),
+            edge_energy,
         ])
     return np.asarray(rows, dtype=np.float64)
