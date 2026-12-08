@@ -43,21 +43,29 @@ class FrameWorkload:
     frames_per_second: float
     token_patch_pixels: int = 1
     bytes_per_token: int = 3
+    source_bytes_per_pixel: int = 3
 
     def __post_init__(self):
         if not isinstance(self.name, str) or not self.name:
             raise ValueError("workload name must be non-empty")
-        for name, value in (("width", self.width), ("height", self.height),
-                            ("token_patch_pixels", self.token_patch_pixels),
-                            ("bytes_per_token", self.bytes_per_token)):
+        for name, value in (
+            ("width", self.width), ("height", self.height),
+            ("token_patch_pixels", self.token_patch_pixels),
+            ("bytes_per_token", self.bytes_per_token),
+            ("source_bytes_per_pixel", self.source_bytes_per_pixel),
+        ):
             if type(value) is not int or value < 1:
                 raise ValueError(name + " must be a positive integer")
         if not math.isfinite(float(self.frames_per_second)) or self.frames_per_second <= 0:
             raise ValueError("frames_per_second must be finite and positive")
 
     @property
+    def raw_pixels_per_second(self) -> int:
+        return self.width * self.height * self.frames_per_second
+
+    @property
     def tokens_per_frame(self) -> int:
-        # A square patch of token_patch_pixels is the declared token footprint.
+        # One semantic token represents this many source pixels on average.
         return math.ceil(self.width * self.height / self.token_patch_pixels)
 
     @property
@@ -69,7 +77,13 @@ class FrameWorkload:
         return self.required_tokens_per_second / NANOSECONDS_PER_SECOND
 
     @property
-    def required_input_bytes_per_second(self) -> float:
+    def required_source_bytes_per_second(self) -> float:
+        # Raw frame bytes must still be acquired, even if semantic tokenization
+        # reduces the downstream interpreter work.
+        return self.raw_pixels_per_second * self.source_bytes_per_pixel
+
+    @property
+    def required_token_stream_bytes_per_second(self) -> float:
         return self.required_tokens_per_second * self.bytes_per_token
 
     @property
@@ -138,7 +152,8 @@ def workload_feasibility(
         "speedup_over_realtime": rate / required,
         "sustainable": rate >= required,
         "max_single_lane_service_ns_per_token": workload.maximum_single_lane_ns_per_token,
-        "input_bandwidth_bytes_per_second": workload.required_input_bytes_per_second,
+        "raw_source_bandwidth_bytes_per_second": workload.required_source_bytes_per_second,
+        "semantic_token_stream_bytes_per_second": workload.required_token_stream_bytes_per_second,
         "rolling_cache_tokens": rolling_cache_tokens,
         "rolling_cache_time_window_seconds_at_workload_rate": (
             rolling_cache_tokens / required
