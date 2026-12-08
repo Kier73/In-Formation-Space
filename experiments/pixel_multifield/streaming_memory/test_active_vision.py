@@ -119,7 +119,7 @@ class PooledStructuralMemoryTests(unittest.TestCase):
         for i in range(100):
             # Simulate frame bytes much larger than their retained evidence pointers.
             interpreter.process(token(
-                i, payload=b"\\x01" * 4096, features={"colour": "red"}
+                i, payload=b"\x01" * 4096, features={"colour": "red"}
             ))
         rows = memory.query("entity-1", "surface.colour")
         self.assertEqual(len(rows), 1)
