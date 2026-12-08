@@ -113,6 +113,11 @@ class RollingSensoryCache:
             token.frame_index, token.frame_digest, token.payload,
             dict(token.features), feature_digest,
         )
+        if (
+            self.payload_budget_bytes is not None
+            and entry.byte_count > self.payload_budget_bytes
+        ):
+            raise MemoryContractError("token metadata and payload exceed cache byte budget")
         self._entries[token.sequence] = entry
         self._payload_bytes += entry.byte_count
         self.inserted += 1
