@@ -162,6 +162,35 @@ class PooledStructuralMemoryTests(unittest.TestCase):
             ],
         )
 
+    def test_out_of_order_claims_merge_adjacent_same_value_episodes(self):
+        memory = StructuralMemory()
+        for frame in (0, 2, 1):
+            claim = StructuralClaim.create(
+                entity_id="entity-1",
+                predicate="surface.colour",
+                value="red",
+                frame_index=frame,
+                source_pin=source_pin(frame),
+                ground_version="pixel-ground-v1",
+                evidence_ref="external-fixture://source/frame/" + str(frame),
+                frame_digest=digest({"frame": frame}),
+                intention_id="track-object",
+                intention_revision=1,
+                specialist_id="colour",
+                confidence=0.95,
+                modality="visual-colour",
+            )
+            memory.ingest(claim)
+        episodes = memory.query("entity-1", "surface.colour")
+        self.assertEqual(len(episodes), 1)
+        self.assertEqual(episodes[0]["start_frame"], 0)
+        self.assertEqual(episodes[0]["end_frame"], 2)
+        self.assertEqual(episodes[0]["support_ranges"], {"colour": [[0, 2]]})
+        self.assertEqual(
+            [item["frame_index"] for item in memory.evidence_for_episode(episodes[0])],
+            [0, 1, 2],
+        )
+
     def test_external_evidence_is_referenced_not_copied_into_long_term_memory(self):
         memory = StructuralMemory()
         interpreter = ActiveVisionInterpreter(
