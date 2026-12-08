@@ -70,6 +70,7 @@ def make_tokens(count: int) -> list[PixelToken]:
         tokens.append(PixelToken(
             sequence=sequence,
             source_pin=source_pin,
+            ground_version="pixel-ground-v1",
             evidence_ref="external-fixture://synthetic-stream/frame/" + str(sequence),
             frame_index=sequence,
             frame_digest=frame_digest,
