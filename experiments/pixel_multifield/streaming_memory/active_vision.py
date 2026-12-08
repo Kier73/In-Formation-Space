@@ -300,7 +300,7 @@ class SpecialistRule:
 
 
 class StructuralMemory:
-    """Shared temporal fact graph; repeated claims compact into evidence episodes."""
+    """Shared temporal fact graph; values compact, exact external evidence pins remain."""
 
     def __init__(self):
         self._episodes: dict[tuple[str, str], list[dict[str, Any]]] = {}
@@ -328,8 +328,11 @@ class StructuralMemory:
 
     @staticmethod
     def _same_lineage(episode: Mapping[str, Any], claim: StructuralClaim) -> bool:
+        # State revision is intentionally not part of episode identity:
+        # successive source revisions belong to one stream history. Each exact
+        # revision remains retained in evidence_manifest below.
         return (
-            episode["source_pin"] == claim.source_pin.to_dict()
+            episode["source_id"] == claim.source_pin.source_id
             and episode["ground_version"] == claim.ground_version
             and episode["intention_id"] == claim.intention_id
             and episode["intention_revision"] == claim.intention_revision
@@ -353,6 +356,34 @@ class StructuralMemory:
         return merged
 
     @staticmethod
+    def _evidence_record(claim: StructuralClaim) -> dict[str, Any]:
+        return {
+            "frame_index": claim.frame_index,
+            "source_pin": claim.source_pin.to_dict(),
+            "evidence_ref": claim.evidence_ref,
+            "frame_digest": claim.frame_digest,
+        }
+
+    @staticmethod
+    def _merge_evidence_manifest(
+        existing: Sequence[Mapping[str, Any]],
+        incoming: Sequence[Mapping[str, Any]],
+    ) -> list[dict[str, Any]]:
+        by_digest: dict[str, dict[str, Any]] = {}
+        for item in (*existing, *incoming):
+            detached = dict(item)
+            by_digest[digest(detached)] = detached
+        return sorted(
+            by_digest.values(),
+            key=lambda item: (
+                item["frame_index"],
+                item["source_pin"]["revision"],
+                item["evidence_ref"],
+                item["frame_digest"],
+            ),
+        )
+
+    @staticmethod
     def _add_support(episode: dict[str, Any], specialist_id: str, frame: int) -> bool:
         ranges = [list(pair) for pair in episode["support_ranges"].get(specialist_id, [])]
         if StructuralMemory._contains(ranges, frame):
@@ -364,10 +395,16 @@ class StructuralMemory:
 
     @staticmethod
     def _add_episode_support(episode: dict[str, Any], claim: StructuralClaim) -> bool:
-        added = StructuralMemory._add_support(
+        support_added = StructuralMemory._add_support(
             episode, claim.specialist_id, claim.frame_index
         )
-        if not added:
+        previous_manifest_size = len(episode["evidence_manifest"])
+        episode["evidence_manifest"] = StructuralMemory._merge_evidence_manifest(
+            episode["evidence_manifest"],
+            (StructuralMemory._evidence_record(claim),),
+        )
+        evidence_added = len(episode["evidence_manifest"]) != previous_manifest_size
+        if not support_added and not evidence_added:
             return False
         if claim.frame_index < episode["start_frame"]:
             episode["start_frame"] = claim.frame_index
@@ -381,6 +418,28 @@ class StructuralMemory:
             episode["min_confidence"], float(claim.confidence)
         )
         return True
+
+    @staticmethod
+    def _merge_episodes(target: dict[str, Any], other: Mapping[str, Any]) -> None:
+        old_start, old_end = target["start_frame"], target["end_frame"]
+        if other["start_frame"] < old_start:
+            target["first_evidence_ref"] = other["first_evidence_ref"]
+            target["first_frame_digest"] = other["first_frame_digest"]
+        if other["end_frame"] > old_end:
+            target["last_evidence_ref"] = other["last_evidence_ref"]
+            target["last_frame_digest"] = other["last_frame_digest"]
+        target["start_frame"] = min(old_start, other["start_frame"])
+        target["end_frame"] = max(old_end, other["end_frame"])
+        target["evidence_manifest"] = StructuralMemory._merge_evidence_manifest(
+            target["evidence_manifest"], other["evidence_manifest"]
+        )
+        for specialist, ranges in other["support_ranges"].items():
+            target["support_ranges"][specialist] = StructuralMemory._merge_ranges(
+                target["support_ranges"].get(specialist, []), ranges
+            )
+        target["min_confidence"] = min(
+            target["min_confidence"], other["min_confidence"]
+        )
 
     def ingest(self, claim: StructuralClaim) -> bool:
         if not isinstance(claim, StructuralClaim) or not claim.verify():
@@ -413,9 +472,6 @@ class StructuralMemory:
         if adjacent:
             episode = adjacent[0]
             self._add_episode_support(episode, claim)
-            episode["start_frame"] = min(episode["start_frame"], claim.frame_index)
-            episode["end_frame"] = max(episode["end_frame"], claim.frame_index)
-            # Fill any newly adjacent gap between same-value episodes.
             for other in list(episodes):
                 if other is episode:
                     continue
@@ -425,23 +481,7 @@ class StructuralMemory:
                     and other["start_frame"] <= episode["end_frame"] + 1
                     and episode["start_frame"] <= other["end_frame"] + 1
                 ):
-                    old_start = episode["start_frame"]
-                    old_end = episode["end_frame"]
-                    if other["start_frame"] < old_start:
-                        episode["first_evidence_ref"] = other["first_evidence_ref"]
-                        episode["first_frame_digest"] = other["first_frame_digest"]
-                    if other["end_frame"] > old_end:
-                        episode["last_evidence_ref"] = other["last_evidence_ref"]
-                        episode["last_frame_digest"] = other["last_frame_digest"]
-                    episode["start_frame"] = min(old_start, other["start_frame"])
-                    episode["end_frame"] = max(old_end, other["end_frame"])
-                    for specialist, ranges in other["support_ranges"].items():
-                        episode["support_ranges"][specialist] = self._merge_ranges(
-                            episode["support_ranges"].get(specialist, []), ranges
-                        )
-                    episode["min_confidence"] = min(
-                        episode["min_confidence"], other["min_confidence"]
-                    )
+                    self._merge_episodes(episode, other)
                     episodes.remove(other)
             self._revision += 1
             return True
@@ -453,11 +493,12 @@ class StructuralMemory:
             "value_digest": value_digest,
             "start_frame": claim.frame_index,
             "end_frame": claim.frame_index,
-            "source_pin": claim.source_pin.to_dict(),
+            "source_id": claim.source_pin.source_id,
             "ground_version": claim.ground_version,
             "intention_id": claim.intention_id,
             "intention_revision": claim.intention_revision,
             "support_ranges": {},
+            "evidence_manifest": [],
             "first_evidence_ref": claim.evidence_ref,
             "last_evidence_ref": claim.evidence_ref,
             "first_frame_digest": claim.frame_digest,
@@ -479,6 +520,7 @@ class StructuralMemory:
             ):
                 rows.append({
                     **episode,
+                    "evidence_manifest": [dict(item) for item in episode["evidence_manifest"]],
                     "support_ranges": {
                         specialist: [list(pair) for pair in ranges]
                         for specialist, ranges in sorted(episode["support_ranges"].items())
@@ -496,7 +538,7 @@ class StructuralMemory:
                     if left["value_digest"] == right["value_digest"]:
                         continue
                     if (
-                        left["source_pin"] != right["source_pin"]
+                        left["source_id"] != right["source_id"]
                         or left["ground_version"] != right["ground_version"]
                     ):
                         continue
@@ -511,6 +553,8 @@ class StructuralMemory:
                         results.append({
                             "entity_id": entity_id,
                             "predicate": predicate,
+                            "source_id": left["source_id"],
+                            "ground_version": left["ground_version"],
                             "start_frame": start,
                             "end_frame": end,
                             "competing_value_digests": sorted((
