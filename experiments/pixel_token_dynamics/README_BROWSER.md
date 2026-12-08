@@ -32,15 +32,20 @@ Two twin pairs are evaluated:
 
 This separates visual evidence from browser structure and from host-side latent state. It also ensures the act of measuring the page cannot retrieve the future frame before the intervention.
 
-## Three evidence paths
+## Four distinct observation products
 
 For each of eight screenshots:
 
 1. **FileVisor** observes the complete PNG bytes through \`observe_range\` and emits a verified immutable receipt with exact byte, request, and resource counts.
 2. **VL-64** identifies PNG signature/IHDR and records the source Ground and capture observation digests. Its \`header_only\` and \`PNG-IHDR-not-verified-image-decode\` fields are asserted; VL-64 is not asked to decode pixels.
-3. **Pillow** independently decodes the PNG to RGBA8. The host-side original raster is used only as an exact fixture oracle; pixel equality is tested. Structural-Vision binds the PNG source, decoded-raster feature representation, Intention, realizer and FileVisor witness into a verified receipt.
+3. **Canvas backing store:** Chromium `getImageData` returns the original RGBA8 samples exactly for all eight captures. Its digest and exactness check are separate from the screenshot.
+4. **Pillow compositor decode:** Pillow decodes the PNG screenshot to RGBA8 and Structural-Vision binds that exact PNG-to-raster interpretation, chromatic feature representation, Intention, realizer and FileVisor witness into a verified receipt. The compositor screenshot differs from the backing-store samples in this pinned profile: max absolute channel error 142, mean absolute error 8.374954, up to 1,536 mismatched pixels and 4,608 mismatched channel values. This is retained as a renderer diagnostic rather than conflated with the exact canvas readback.
 
 DOM structure/text and accessibility snapshots have independent digests and are never merged into the pixel feature vector.
+
+## Verified run
+
+[GitHub Actions run #48120500426](https://github.com/Kier73/In-Formation-Space/actions/runs/48120500426) passed all seven browser tests. Chromium 140.0.7339.16 and Playwright 1.55.0 were recorded. All eight FileVisor receipts, VL-64 header-only PNG observations, Structural-Vision receipts, exact canvas readbacks, and both action-conditioned visual distinctions verified. The result artifact \`pix-003-headless-browser-ground\` (ID \`16195556116\`) expires 7 January 2027.
 
 ## Reproduction
 
