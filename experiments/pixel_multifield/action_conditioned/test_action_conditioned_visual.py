@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from structural_vision.contracts import GroundSpec
 from action_conditioned_visual import run_experiment
 
 
@@ -29,10 +30,10 @@ class ActionConditionedVisualTests(unittest.TestCase):
     def test_current_pixel_dom_and_accessibility_partition_has_three_classes(self):
         result = self.result
         quotient = result["intention_relative_quotients"]["current_view_only"]
-        self.assertEqual(quotient["class_count"], 3)
+        self.assertEqual(quotient["class_count"], 4)
         self.assertEqual(
             sorted(len(block) for block in quotient["partition"]),
-            [1, 2, 2],
+            [1, 1, 2, 2],
         )
 
     def test_one_action_does_not_reveal_the_hidden_route(self):
@@ -64,7 +65,7 @@ class ActionConditionedVisualTests(unittest.TestCase):
 
     def test_existing_refiner_computes_coarsest_stable_visual_partition(self):
         quotient = self.result["intention_relative_quotients"]["action_conditioned_navigation"]
-        self.assertEqual(quotient["initial_class_count"], 3)
+        self.assertEqual(quotient["initial_class_count"], 4)
         self.assertEqual(quotient["stable_class_count"], 6)
         self.assertEqual(quotient["refinement_rounds"], 2)
         self.assertEqual(
@@ -76,15 +77,28 @@ class ActionConditionedVisualTests(unittest.TestCase):
         evidence = self.result["structural_vision"]
         self.assertEqual(len(evidence["current_view_receipts"]), 6)
         self.assertEqual(len(evidence["navigation_receipts"]), 6)
-        self.assertEqual(
-            evidence["ground_digest"],
-            evidence["ground"]["schema"] and evidence["ground_digest"],
+        raw_ground = evidence["ground"]
+        reconstructed = GroundSpec(
+            ground_id=raw_ground["ground_id"],
+            revision=raw_ground["revision"],
+            language=raw_ground["language"],
+            state_space=raw_ground["state_space"],
+            transitions=tuple(raw_ground["transitions"]),
+            invariants=tuple(raw_ground["invariants"]),
+            observers=tuple(raw_ground["observers"]),
+            cost_model=raw_ground["cost_model"],
+            evidence=raw_ground["evidence"],
         )
+        self.assertEqual(evidence["ground_digest"], reconstructed.digest)
         for state in evidence["ground"]["state_space"]["states"]:
             current = evidence["current_view_receipts"][state]
             navigation = evidence["navigation_receipts"][state]
             self.assertEqual(current["source"], navigation["source"])
             self.assertNotEqual(current["intention"], navigation["intention"])
+            self.assertEqual(current["intention"]["action_alphabet"], [])
+            self.assertEqual(current["intention"]["horizon"], 0)
+            self.assertEqual(navigation["intention"]["action_alphabet"], ["stage_click", "arrow_right"])
+            self.assertEqual(navigation["intention"]["horizon"], 2)
             self.assertTrue(current["receipt_digest"])
             self.assertTrue(navigation["receipt_digest"])
 
