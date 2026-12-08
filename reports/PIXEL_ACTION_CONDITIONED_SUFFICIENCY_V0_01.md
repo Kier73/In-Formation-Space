@@ -1,6 +1,6 @@
 # PIX-003 — Action-conditioned visual sufficiency
 
-**Status:** Experiment and tests added; pinned cross-repository CI pending.  
+**Status:** Verified in the pinned cross-repository CI workflow (PIX-001: 5/5 tests; PIX-002: 18/18 tests; PIX-003: 9/9 tests; full 1,152-scene run and evidence artifact upload passed).  
 **Date:** 8 December 2026.  
 **Lineage:** PIX-001 exact pixel Grounds → PIX-002 multifield/temporal visual Grounds → IFS finite transition congruence.
 
@@ -47,7 +47,7 @@ The existing `refine_to_transition_congruence` then:
 2. propagates that distinction backwards because stage_click from initial-red/initial-blue enters those newly separated staged classes;
 3. reaches a fixed point with six classes after two refinement rounds.
 
-A separately computed finite-horizon signature confirms that initial red/blue are equal through one action and different at depth two. The refined quotient is the coarsest transition-stable refinement of the initial partition for this exact supplied finite state set, action alphabet, and observation suite—not a general proof about arbitrary browser behaviour.
+A separately computed finite-horizon signature confirms that initial red/blue are equal through one action and different at depth two. The refined quotient is the coarsest transition-stable refinement of the initial partition for this exact supplied finite state set, action alphabet, and observation suite—not a general proof about arbitrary browser behaviour. The verified run used the pinned Structural-Vision, V.I.P, FileVisor, and VL-64 revisions documented in the PIX-002 workflow.
 
 ## 4. Structural-Vision receipts: one source, two Intentions
 
@@ -84,3 +84,10 @@ This connects visual tokens to an action-conditioned affordance/transition field
 - The existing transition-congruence code itself is reused, not re-proved here; its finite-state/action/test boundary remains in force.
 
 Next: replace the hand-declared state fixture with a small browser app whose accessible controls and visual affordances generate candidate actions; test action preconditions and partial actions; then compare the finite action quotient to an observed-action journal with stale-frame and recovery cases.
+
+## 8. Verification record
+
+The pinned GitHub Actions run passed the merged PIX-001 baseline (5 tests), PIX-002 conformance suite (18 tests), PIX-003 action-conditioned suite (9 tests), full 1,152-scene PIX-002 experiment, and retained result/browser evidence artifact.
+
+- Workflow: https://github.com/Kier73/In-Formation-Space/actions/runs/48127003882
+- Combined evidence artifact: https://github.com/Kier73/In-Formation-Space/actions/runs/48127003882/artifacts/16198201526
