@@ -97,7 +97,13 @@ class PixelTokenDynamicsTests(unittest.TestCase):
         dataset = dynamic["vip_synthetic_dataset"]
         self.assertGreater(dataset["record_count"], 0)
         self.assertTrue(dataset["all_records_gate4_exact"])
-        gates = dataset["certificate"]["gate_results"]
+        certificate = dataset["certificate"]
+        self.assertEqual(certificate["certification_status"], "HYPOTHESIS")
+        self.assertGreater(certificate["gate1_residual_ppm"], certificate["gate1_threshold_ppm"])
+        gates = certificate["gate_results"]
+        self.assertFalse(gates["gate1_residual"])
+        self.assertTrue(gates["gate2_tail_and_anchor"])
+        self.assertTrue(gates["gate3_rank_floor"])
         self.assertTrue(gates["gate4_exact_quotient"])
         self.assertTrue(gates["gate5_provenance"])
 
