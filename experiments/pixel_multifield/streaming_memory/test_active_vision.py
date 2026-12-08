@@ -1,0 +1,171 @@
+"""PIX-007 rolling-cache, specialist pooling, and structural-memory tests."""
+from __future__ import annotations
+
+import unittest
+
+from experiments.pixel_multifield.affordance_replay.contracts import digest
+from experiments.pixel_multifield.observer_join.join_contract import SourcePin
+from active_vision import (
+    ActiveVisionInterpreter,
+    MemoryContractError,
+    PixelToken,
+    RollingSensoryCache,
+    SpecialistRule,
+    StructuralClaim,
+    StructuralMemory,
+    default_specialists,
+)
+
+
+def source_pin():
+    return SourcePin("cache-source", 0, digest({"source": "cache-source", "revision": 0}))
+
+
+def token(
+    sequence,
+    *,
+    frame=None,
+    features=None,
+    payload=b"\x01\x02\x03",
+    entity="entity-1",
+):
+    return PixelToken(
+        sequence=sequence,
+        source_pin=source_pin(),
+        evidence_ref="external-fixture://source/frame/" + str(sequence),
+        frame_index=sequence if frame is None else frame,
+        frame_digest=digest({"sequence": sequence, "payload": payload.hex()}),
+        entity_id=entity,
+        intention_id="track-object",
+        intention_revision=1,
+        payload=payload,
+        features=features or {
+            "colour": "red",
+            "aspect_ratio": 1.4,
+            "position_x": float(sequence),
+            "occluded": False,
+            "object_class": "vehicle",
+        },
+    )
+
+
+class RollingCacheTests(unittest.TestCase):
+    def test_cache_is_bounded_and_overwrites_oldest(self):
+        cache = RollingSensoryCache(3)
+        for i in range(5):
+            cache.append(token(i))
+        self.assertEqual([x.sequence for x in cache.latest()], [2, 3, 4])
+        self.assertEqual(cache.retained_tokens, 3)
+        self.assertEqual(cache.overwritten, 2)
+        self.assertEqual(cache.get(0), None)
+        self.assertEqual(cache.get(4).evidence_ref, "external-fixture://source/frame/4")
+
+    def test_sequence_gap_is_not_silently_smoothed(self):
+        cache = RollingSensoryCache(4)
+        cache.append(token(0))
+        with self.assertRaises(MemoryContractError):
+            cache.append(token(2))
+
+    def test_total_feature_and_token_byte_budget_is_enforced(self):
+        cache = RollingSensoryCache(4, payload_budget_bytes=4)
+        with self.assertRaises(MemoryContractError):
+            cache.append(token(0))
+
+    def test_rolling_cache_keeps_only_recent_payload_and_features(self):
+        cache = RollingSensoryCache(2)
+        cache.append(token(0))
+        cache.append(token(1))
+        cache.append(token(2))
+        self.assertEqual(cache.retained_tokens, 2)
+        self.assertGreater(cache.payload_bytes, 6)
+        self.assertLessEqual(cache.payload_bytes, sum(
+            len(x.payload) + len(__import__("json").dumps(
+                dict(x.features), sort_keys=True, separators=(",", ":")
+            ).encode())
+            for x in cache.latest()
+        ))
+
+
+class PooledStructuralMemoryTests(unittest.TestCase):
+    def test_multiple_specialists_pool_into_one_shared_model(self):
+        memory = StructuralMemory()
+        interpreter = ActiveVisionInterpreter(
+            cache=RollingSensoryCache(4),
+            memory=memory,
+            specialists=default_specialists(),
+        )
+        summary = interpreter.process(token(0))
+        self.assertEqual(summary["claims_emitted"], 5)
+        self.assertEqual(memory.claim_count, 5)
+        self.assertEqual(memory.fact_count, 5)
+        self.assertEqual(
+            {row["supporting_specialists"][0] for row in memory.facts()},
+            {"colour", "geometry", "motion", "occlusion", "identity"},
+        )
+
+    def test_repeated_observations_compact_into_structural_episode(self):
+        memory = StructuralMemory()
+        interpreter = ActiveVisionInterpreter(
+            cache=RollingSensoryCache(3),
+            memory=memory,
+            specialists=(default_specialists()[0],),
+        )
+        for i in range(100):
+            interpreter.process(token(i, features={"colour": "red"}))
+        rows = memory.query("entity-1", "surface.colour")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["start_frame"], 0)
+        self.assertEqual(rows[0]["end_frame"], 99)
+        self.assertEqual(rows[0]["support_count"], 100)
+        self.assertEqual(rows[0]["support_ranges"], {"colour": [[0, 99]]})
+        self.assertLess(memory.payload_bytes(), 3000)
+
+    def test_external_evidence_is_referenced_not_copied_into_long_term_memory(self):
+        memory = StructuralMemory()
+        interpreter = ActiveVisionInterpreter(
+            cache=RollingSensoryCache(2),
+            memory=memory,
+            specialists=(default_specialists()[0],),
+        )
+        payload = b"\xff\x00\x7f"
+        interpreter.process(token(0, payload=payload, features={"colour": "amber"}))
+        view = memory.model_view()
+        encoded = str(view)
+        self.assertNotIn(payload.hex(), encoded)
+        self.assertIn("external-fixture://source/frame/0", encoded)
+        self.assertEqual(interpreter.metrics()["structural_memory"]["raw_sensory_payload_bytes"], 0)
+
+    def test_conflicting_specialists_are_retained_not_majority_voted(self):
+        rules = (
+            SpecialistRule(
+                "colour-a", "visual", "colour_a", "surface.colour",
+                lambda value, _cache: value, 0.9,
+            ),
+            SpecialistRule(
+                "colour-b", "visual", "colour_b", "surface.colour",
+                lambda value, _cache: value, 0.9,
+            ),
+        )
+        memory = StructuralMemory()
+        interpreter = ActiveVisionInterpreter(
+            cache=RollingSensoryCache(2), memory=memory, specialists=rules,
+        )
+        interpreter.process(token(0, features={"colour_a": "red", "colour_b": "blue"}))
+        self.assertEqual(memory.conflict_count, 1)
+        self.assertEqual(len(memory.query("entity-1", "surface.colour")), 2)
+        self.assertEqual(memory.conflicts()[0]["resolution"], "unresolved")
+
+    def test_intention_activates_only_relevant_specialists(self):
+        interpreter = ActiveVisionInterpreter(
+            cache=RollingSensoryCache(2),
+            memory=StructuralMemory(),
+            specialists=default_specialists(),
+        )
+        active = interpreter.activate_for_predicates(
+            ("surface.colour", "motion.horizontal")
+        )
+        self.assertEqual(active, ("colour", "motion"))
+
+
+if __name__ == "__main__":
+    unittest.main()
