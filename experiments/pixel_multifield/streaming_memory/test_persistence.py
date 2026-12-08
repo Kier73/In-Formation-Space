@@ -100,7 +100,7 @@ class StructuralMemoryCheckpointTests(unittest.TestCase):
         episode = restored.query("object-17", "surface.colour")[0]
         self.assertEqual(episode["support_count"], 5)
         self.assertEqual(
-            [item["source_pin"]["revision"] for item in episode["evidence_manifest"]],
+            [item["source_pin"]["revision"] for item in restored.evidence_for_episode(episode)],
             [0, 1, 2, 3, 4],
         )
         snapshot = self.ledger.read_committed_result(receipt["operation_id"]).decode()
@@ -165,7 +165,7 @@ class StructuralMemoryCheckpointTests(unittest.TestCase):
                 episode = restored.query("object-17", "surface.colour")[0]
                 self.assertEqual(episode["start_frame"], 0)
                 self.assertEqual(episode["end_frame"], 3)
-                self.assertEqual(len(episode["evidence_manifest"]), 4)
+                self.assertEqual(len(restored.evidence_for_episode(episode)), 4)
                 saved_receipt = json.loads(
                     (root / "checkpoint-receipt.json").read_text(encoding="utf-8")
                 )
