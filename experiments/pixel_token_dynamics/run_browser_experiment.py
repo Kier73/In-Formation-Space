@@ -210,7 +210,20 @@ def _capture_png(page, name: str, phase: str, expected_rgba: np.ndarray,
         dimensions = list(opened.size)
     if dimensions != [WIDTH, HEIGHT] or rgba.shape != (HEIGHT, WIDTH, 4):
         raise AssertionError(f"{name}: wrong capture dimensions {dimensions}")
+
+    # Read the browser's canvas sample buffer separately from the compositor
+    # screenshot. This distinguishes exact canvas sample access from any
+    # colour conversion / compositor behaviour in the screenshot path.
+    canvas_readback_b64 = page.locator("#scene").evaluate(
+        """canvas => { const a = canvas.getContext('2d').getImageData(0,0,128,128).data;
+            let s=''; for (let i=0;i<a.length;i++) s += String.fromCharCode(a[i]); return btoa(s); }"""
+    )
+    canvas_readback = np.frombuffer(base64.b64decode(canvas_readback_b64), dtype=np.uint8).reshape(HEIGHT, WIDTH, 4)
+    canvas_readback_exact = bool(np.array_equal(canvas_readback, expected_rgba))
     pixel_exact = bool(np.array_equal(rgba, expected_rgba))
+    screenshot_delta = np.abs(rgba.astype(np.int16) - expected_rgba.astype(np.int16))
+    readback_delta = np.abs(canvas_readback.astype(np.int16) - expected_rgba.astype(np.int16))
+    screenshot_mismatch = np.any(screenshot_delta != 0, axis=2)
 
     body_text = page.locator("body").inner_text()
     aria_snapshot = page.locator("body").aria_snapshot()
@@ -276,6 +289,14 @@ def _capture_png(page, name: str, phase: str, expected_rgba: np.ndarray,
         "feature_shape": list(features.shape),
         "feature_sha256": _sha(np.asarray(features, dtype="<f8").tobytes()),
         "decoded_rgba_sha256": _sha(rgba.tobytes(order="C")),
+        "canvas_readback_sha256": _sha(canvas_readback.tobytes(order="C")),
+        "canvas_readback_exact": canvas_readback_exact,
+        "screenshot_pixel_exact": pixel_exact,
+        "screenshot_max_abs_error": int(screenshot_delta.max()),
+        "screenshot_mean_abs_error": float(screenshot_delta.mean()),
+        "screenshot_mismatched_pixels": int(np.count_nonzero(screenshot_mismatch)),
+        "screenshot_mismatched_channel_values": int(np.count_nonzero(screenshot_delta)),
+        "screenshot_to_canvas_max_abs_error": int(np.abs(rgba.astype(np.int16)-canvas_readback.astype(np.int16)).max()),
         "decoder": f"Pillow-{Image.__version__ if hasattr(Image, '__version__') else 'installed'}",
     }
     representation = RepresentationRef.from_payload(
@@ -365,6 +386,13 @@ def _capture_png(page, name: str, phase: str, expected_rgba: np.ndarray,
             "png_sha256": _sha(png),
             "rgba_sha256": _sha(rgba.tobytes(order="C")),
             "pixel_exact_against_host_source": pixel_exact,
+            "canvas_readback_exact": canvas_readback_exact,
+            "screenshot_max_abs_error": int(screenshot_delta.max()),
+            "screenshot_mean_abs_error": float(screenshot_delta.mean()),
+            "screenshot_mismatched_pixels": int(np.count_nonzero(screenshot_mismatch)),
+            "screenshot_mismatched_channel_values": int(np.count_nonzero(screenshot_delta)),
+            "screenshot_to_canvas_max_abs_error": int(np.abs(rgba.astype(np.int16)-canvas_readback.astype(np.int16)).max()),
+            "canvas_readback_sha256": _sha(canvas_readback.tobytes(order="C")),
             "dom_sha256": dom_digest,
             "aria_sha256": aria_digest,
             "filevisor_receipt_digest": filevisor_receipt.receipt_digest,
@@ -395,6 +423,13 @@ def _capture_png(page, name: str, phase: str, expected_rgba: np.ndarray,
         metadata={
             "dimensions": dimensions,
             "pixel_exact_against_host_source": pixel_exact,
+            "canvas_readback_exact": canvas_readback_exact,
+            "screenshot_max_abs_error": int(screenshot_delta.max()),
+            "screenshot_mean_abs_error": float(screenshot_delta.mean()),
+            "screenshot_mismatched_pixels": int(np.count_nonzero(screenshot_mismatch)),
+            "screenshot_mismatched_channel_values": int(np.count_nonzero(screenshot_delta)),
+            "screenshot_to_canvas_max_abs_error": int(np.abs(rgba.astype(np.int16)-canvas_readback.astype(np.int16)).max()),
+            "canvas_readback_sha256": _sha(canvas_readback.tobytes(order="C")),
             "png_bytes": len(png),
             "png_sha256": _sha(png),
             "rgba_sha256": _sha(rgba.tobytes(order="C")),
@@ -461,10 +496,14 @@ def _run_pair(browser, name: str, left_initial: np.ndarray, right_initial: np.nd
             "different_future_rgba": not np.array_equal(left_next.rgba, right_next.rgba),
             "same_future_dom": left_next.dom_digest == right_next.dom_digest,
             "same_future_accessibility": left_next.aria_digest == right_next.aria_digest,
-            "left_initial_pixel_exact": left_current.metadata["pixel_exact_against_host_source"],
-            "right_initial_pixel_exact": right_current.metadata["pixel_exact_against_host_source"],
-            "left_future_pixel_exact": left_next.metadata["pixel_exact_against_host_source"],
-            "right_future_pixel_exact": right_next.metadata["pixel_exact_against_host_source"],
+            "left_initial_canvas_readback_exact": left_current.metadata["canvas_readback_exact"],
+            "right_initial_canvas_readback_exact": right_current.metadata["canvas_readback_exact"],
+            "left_future_canvas_readback_exact": left_next.metadata["canvas_readback_exact"],
+            "right_future_canvas_readback_exact": right_next.metadata["canvas_readback_exact"],
+            "left_initial_screenshot_max_abs_error": left_current.metadata["screenshot_max_abs_error"],
+            "right_initial_screenshot_max_abs_error": right_current.metadata["screenshot_max_abs_error"],
+            "left_future_screenshot_max_abs_error": left_next.metadata["screenshot_max_abs_error"],
+            "right_future_screenshot_max_abs_error": right_next.metadata["screenshot_max_abs_error"],
             "action": action,
         }
         return pair, bundles
@@ -530,9 +569,19 @@ def run_browser_experiment() -> dict[str, Any]:
             and c.vl64_ground["height"] == HEIGHT
             for c in captures
         ),
-        "all_captures_pixel_exact": all(
+        "all_canvas_readbacks_exact": all(
+            c.metadata["canvas_readback_exact"] for c in captures
+        ),
+        "all_screenshot_pixel_exact": all(
             c.metadata["pixel_exact_against_host_source"] for c in captures
         ),
+        "screenshot_error_summary": {
+            "max_abs_error": max(c.metadata["screenshot_max_abs_error"] for c in captures),
+            "mean_abs_error": float(np.mean([c.metadata["screenshot_mean_abs_error"] for c in captures])),
+            "max_mismatched_pixels": max(c.metadata["screenshot_mismatched_pixels"] for c in captures),
+            "max_mismatched_channel_values": max(c.metadata["screenshot_mismatched_channel_values"] for c in captures),
+            "max_screenshot_to_canvas_error": max(c.metadata["screenshot_to_canvas_max_abs_error"] for c in captures),
+        },
         "velocity_pair": velocity,
         "occlusion_pair": occlusion,
         "captures": [
