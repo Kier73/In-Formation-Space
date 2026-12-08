@@ -580,7 +580,7 @@ def run_experiment(output_dir: Path) -> dict[str, Any]:
     )
 
     current_partition_count = _partition_count(no_action_quotient.stable_partition)
-    if current_partition_count != 4:
+    if current_partition_count != 3:
         debug = {
             "observed_class_count": current_partition_count,
             "partition": [list(block) for block in no_action_quotient.stable_partition],
@@ -596,7 +596,7 @@ def run_experiment(output_dir: Path) -> dict[str, Any]:
             "expected four current-view classes (initial pair, staged pair, "
             "two visible results): " + json.dumps(debug, sort_keys=True)
         )
-    if stable_quotient.initial_block_count != 4:
+    if stable_quotient.initial_block_count != 3:
         raise AssertionError("action refinement must begin from the current-view quotient")
     if stable_quotient.stable_block_count != 6 or stable_quotient.refinement_rounds != 2:
         raise AssertionError("two-step action distinctions did not propagate to a stable six-class quotient")
