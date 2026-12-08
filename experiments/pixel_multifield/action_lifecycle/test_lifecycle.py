@@ -202,6 +202,7 @@ class ActionLifecycleTests(unittest.TestCase):
         self.assertEqual(self.lifecycle.trace.status, "result_committed")
         self.lifecycle.publish(logical_time=11)
         self.assertEqual(self.lifecycle.trace.status, "published")
+        self.assertEqual(self.lifecycle.publish(logical_time=12).status, "published")
 
     def test_effect_receipt_cannot_regress_owner_or_source_revision(self):
         self.dispatch_accepted()
@@ -258,6 +259,8 @@ class ActionLifecycleTests(unittest.TestCase):
             logical_time=4,
         )
         self.assertEqual(self.lifecycle.trace.status, "safe_to_retry")
+        with self.assertRaises(ActionLifecycleError):
+            self.lifecycle.request_dispatch("dispatch-1", logical_time=5)
         self.lifecycle.request_dispatch("dispatch-2", logical_time=5)
         self.lifecycle.accept_dispatch(
             "dispatch-2", {"receiver": "test-sink", "accepted": True}, logical_time=6
