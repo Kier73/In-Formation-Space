@@ -299,10 +299,13 @@ class FileVisorJoinSessionTests(unittest.TestCase):
     def test_hard_crash_after_first_return_resumes_without_reacquiring_it(self):
         with tempfile.TemporaryDirectory(prefix="pixel006-crash-") as temporary:
             root = Path(temporary)
+            env = dict(os.environ)
+            repo_root = str(Path(__file__).resolve().parents[3])
+            env["PYTHONPATH"] = repo_root + os.pathsep + env.get("PYTHONPATH", "")
             child = subprocess.run(
                 [sys.executable, str(Path(__file__).resolve()),
                  "--crash-after-first-return", str(root)],
-                capture_output=True, text=True, timeout=20,
+                capture_output=True, text=True, timeout=20, env=env,
             )
             self.assertEqual(child.returncode, 73, child.stderr)
             self.assertEqual((root / "visual-provider-calls").read_text(), "1")
