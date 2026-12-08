@@ -776,7 +776,7 @@ def run() -> dict[str, Any]:
         },
         "vl64_byte_ground": {
             "kind": vl64_ground["view"]["kind"],
-            "view_scope": vl64_ground["view_scope"],
+            "view_scope": vl64_ground["view"]["view_scope"],
             "ground_digest": vl64_ground["ground_digest"],
             "observation_digest": vl64_ground["observation"]["observation_digest"],
             "captured_bytes": vl64_ground["observation"]["captured_bytes"],
