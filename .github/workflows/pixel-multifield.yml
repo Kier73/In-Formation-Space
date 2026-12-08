@@ -58,6 +58,13 @@ jobs:
           ref: e3242bcf5cb51bd54b3b195f4b2148128169380d
           path: deps/VL-64
           persist-credentials: false
+      - name: Checkout pinned Summer Delta Attention
+        uses: actions/checkout@v4
+        with:
+          repository: Summer110622/SummerDeltaAttention
+          ref: ddc180a06ee2962609a8396bd3b9e3d11b233765
+          path: deps/SummerDeltaAttention
+          persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -68,6 +75,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install numpy Pillow playwright==1.57.0
           python -m pip install -e "deps/Structural-Vision[image]" -e deps/V.I.P -e deps/FileVisor
+          python -m pip install -e deps/SummerDeltaAttention
           python -m playwright install --with-deps chromium
       - name: Unpack PIX-002 source
         run: python experiments/pixel_multifield/unpack_sources.py
@@ -93,6 +101,19 @@ jobs:
         run: |
           python -m unittest discover \
             -s experiments/pixel_multifield/action_lifecycle -p 'test_*.py' -v
+      - name: Run PIX-006 multi-observer join and partial recovery
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield/observer_join -p 'test_*.py' -v
+      - name: Run PIX-007 rolling cache and structural memory tests
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield/streaming_memory -p 'test_*.py' -v
+      - name: Benchmark active vision and memory service rates
+        run: |
+          python experiments/pixel_multifield/streaming_memory/benchmark.py \
+            --tokens 2048 --repetitions 5 \
+            --output /tmp/pixel-007-streaming-memory-benchmark.json
       - name: Run full 1,152-scene experiment and browser capture
         run: |
           python experiments/pixel_multifield/multifield_visual.py \
@@ -109,3 +130,4 @@ jobs:
             /tmp/pixel-multifield-results.json
             /tmp/pixel-multifield-browser-capture/
             /tmp/pixel-action-conditioned/
+            /tmp/pixel-007-streaming-memory-benchmark.json
