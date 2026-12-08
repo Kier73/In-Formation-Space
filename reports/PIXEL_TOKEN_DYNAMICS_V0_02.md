@@ -1,6 +1,6 @@
 # PIX-002 — Chromatic, Relational and Intervention-Aware Visual Grounds
 
-**Status:** Integrated research experiment; awaiting pinned cross-repository CI execution for measured outputs.  
+**Status:** Executed on pinned cross-repository revisions; workflow run 48116736332 passed, with eight existing GSM tests and eleven PIX-002 integration tests successful.  
 **Date:** 8 December 2026.  
 **Research sequence:** PIX-001 conceptual proposal and controlled ablation, followed by this multi-repository dynamic visual experiment.
 
@@ -74,7 +74,45 @@ The retained summary records:
 
 The experiment will not treat one operator's fitted output as independent truth. The hidden scene state is used only as an oracle, while exact pixel bytes, future-observation replay, and admitted source receipts remain separate evidence channels.
 
-## 5. Scope and limitations
+## 5. Results from the pinned execution
+
+**Verification:** [GitHub Actions run #48116736332](https://github.com/Kier73/In-Formation-Space/actions/runs/48116736332) completed successfully. It checked out the four external repositories at their declared commit pins, passed the eight existing GSM-004/005 tests, ran the scene/adapter pipeline, passed all eleven PIX-002 integration tests, and uploaded the retained JSON result as the \`pix-002-chromatic-dynamic-ground\` artifact.
+
+### Exact Ground and structural observations
+
+The RGBA movie contains 1,572,864 bytes (24 frames × 128 × 128 × 4). All 24 FileVisor-style in-memory frame-range receipts verify. VL-64 reports \`opaque-bytes\` with a full-resource digest; it does not decode the image. Structural-Vision binds the frame bytes and derived representation with a verified receipt and emits 320 observation units (256 fine + 64 coarse) and 736 spatial/refinement relationships.
+
+The measured RGB channel standard deviations are approximately 43.45, 39.62, and 39.70 (8-bit levels); mean chroma is 49.86. This is a deliberately non-monochrome scene, not a grayscale proxy.
+
+### GSM-004: exact address geometry discovered
+
+The existing selector chooses the planted grouping \`[(0,2), (1,7), (3,4), (5,6)]\` from 105 candidates. Validation MSE is 0. The full 256-address descriptor matrix reconstructs exactly with zero residual overrides. Its qualified representation is 1,672 bytes versus 32,768 bytes for the dense descriptor matrix (about 19.6× smaller). This is a result for the synthetic descriptor family, not for the entire image or arbitrary images.
+
+### GSM-005: relation found, active acquisition not superior here
+
+Active, rank-designed, and random acquisition all select the planted pair interaction \`(0,2)\`, each using 48 of 256 patch addresses (16 initial + 32 adaptive). All three achieve held-out maximum absolute error below \(3.5\times10^{-13}\), within the declared \(10^{-10}\) numerical tolerance. The active policy does **not** outperform the rank or random baselines on this low-complexity fixture; their residual differences are floating-point-scale. Therefore this run verifies recovery of the interaction under the fixed budget, not an active-sensing efficiency advantage.
+
+### V.I.P: geometry, phase recall, and a deliberate non-certification
+
+- Allen–Cahn constructs an 8-neighbour geometry over 64 coarse regions. Sheaf reweighting sees 294 edges, flags 33 high-energy edges, and preserves the \(10^{-3}\) trophic floor.
+- Physarum retains 88 edges under the 30% budget. The graph has 11 connected components; the six declared anchors are connected to one another, but the entire graph is not globally connected.
+- Kuramoto recalls the correct phase template from 45.3% observed samples, including six corrupted observed samples. The selected template is index 2 with phase overlap about 0.705; the load ratio is about 0.244.
+- The weak-form atlas uses eight charts, but its relative residual is 1.470 and its held-out one-step RMSE is 0.334. The V.I.P five-gate envelope therefore remains **\`HYPOTHESIS\`**, not \`CERTIFIED\`: Gate 1 fails because 1.470 exceeds its 0.400 threshold. Gates 2–5 pass, including exact quotient consistency and provenance for 96 generated records, with zero Gate-4 rejections.
+
+The atlas refusal is substantive evidence. A single weak-form dynamical model does not adequately describe this piecewise scene trace under the current configuration. The other gates do not override Gate 1.
+
+### Stream novelty and intervention sufficiency
+
+The current stream observer confirms novelty at frames 1–5, 12–13, and 18–19. It flags the illumination transition at frame 12 and later phase-pattern changes, but it does **not** flag either declared occlusion change at frames 8 and 16. The early detections also show that this short initial sequence is not a calibrated false-positive benchmark. The detector is therefore an interesting residual observer here, not a qualified occlusion-change detector.
+
+Both intervention counterfactuals pass in exact RGBA bytes and in the finite observer quotient:
+
+- Opposite hidden target velocities produce identical current frames. The rendered \`tick\` successors differ; the current-only quotient has one class, while the future-observation quotient separates them with \`["tick"]\`.
+- A hidden target and an absent target produce identical fully occluded frames. The rendered \`reveal\` successors differ; the passive quotient has one class, while the intervention-aware quotient has three and distinguishes the pair with \`["reveal"]\`.
+
+The hidden-metadata blinding test also passes: changing the renderer's truth dictionary while preserving RGBA leaves the temporal descriptor bit-identical.
+
+## 6. Scope and limitations
 
 - This is a deterministic synthetic 128×128, 24-frame RGBA sequence, not a real-image benchmark.
 - The FileVisor contract is exercised on in-memory frame ranges; live HTTPS source acquisition is not claimed.
@@ -85,4 +123,4 @@ The experiment will not treat one operator's fitted output as independent truth.
 - The weak-form atlas is a fitted dynamical model. Its residual and held-out forecast error remain measurements, not proof that the scene obeys its learned ODE.
 - The five-gate certificate is scoped to the declared synthetic quotient and parent receipts.
 
-The next extension, after inspecting the retained results, should connect a real headless browser capture through FileVisor's source pins and Structural-Vision's exact frame receipt, then repeat the same Intention changes and intervention witnesses against deterministic local pages before introducing external websites or non-idempotent actions.
+The next extension should connect real headless Chromium frames through a pinned renderer profile and a FileVisor-backed local/remote observation path. Repeat the same Intention changes, visual token extraction and intervention witnesses against deterministic local pages; compare screenshot pixels with DOM/accessibility observations while retaining separate authority for read-only capture and state-changing actions.
