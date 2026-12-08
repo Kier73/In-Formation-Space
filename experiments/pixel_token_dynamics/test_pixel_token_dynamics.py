@@ -66,6 +66,7 @@ class PixelTokenDynamicsTests(unittest.TestCase):
             self.assertEqual(row["initial_reads"], 16)
             self.assertEqual(row["adaptive_reads"], 32)
             self.assertGreaterEqual(row["heldout_mse"], 0.0)
+            self.assertTrue(row["heldout_within_1e_10"])
 
     def test_vip_graph_operators_preserve_declared_invariants(self):
         graph = self.results["vip"]["spatial_operators"]
