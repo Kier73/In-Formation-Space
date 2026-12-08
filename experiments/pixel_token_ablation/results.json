@@ -1,0 +1,85 @@
+{
+  "channel_factorization": {
+    "cases": {
+      "correlated_grayscale": {
+        "alphabet_per_channel": [0, 85, 170, 255],
+        "conditional_advantage_bits_per_sample": 3.933666272129606,
+        "conditional_chain_bits_per_rgb_sample": 2.066333727870394,
+        "independent_bits_per_rgb_sample": 6.0,
+        "test_samples": 128,
+        "train_samples": 256
+      },
+      "independent_channels": {
+        "alphabet_per_channel": [0, 85, 170, 255],
+        "conditional_advantage_bits_per_sample": 0.0,
+        "conditional_chain_bits_per_rgb_sample": 6.0,
+        "independent_bits_per_rgb_sample": 6.0,
+        "test_samples": 512,
+        "train_samples": 1024
+      }
+    },
+    "factorizations": {
+      "conditional_chain": "P(R) P(G|R) P(B|R,G)",
+      "independent": "P(R) P(G) P(B)"
+    },
+    "interpretation": "This tests whether within-sample channel dependence is available to the prediction factorization. It is not a neural-training or architecture benchmark.",
+    "predictor": "empirical categorical counts with symmetric Laplace smoothing",
+    "smoothing_alpha": 0.5
+  },
+  "dependencies": "Python standard library only",
+  "deterministic": true,
+  "experiment": "PIX-001 grouping, channel-factorization, and spatial-structure ablation",
+  "grouping": {
+    "encodings": [
+      {"lossless": true, "name": "scalar_channel_sequence", "payload_bits": 1536, "round_trip_verified": true, "token_count": 192},
+      {"lossless": true, "name": "rgb_pixel_triplets", "payload_bits": 1536, "round_trip_verified": true, "token_count": 64},
+      {"lossless": true, "name": "addressed_exact_2x2_tiles", "payload_bits": 1536, "round_trip_verified": true, "token_count": 16},
+      {"lossless": false, "name": "2x2_tile_channel_means", "payload_bits": null, "round_trip_verified": false, "token_count": 16},
+      {"lossless": false, "name": "pixel_histogram", "payload_bits": null, "round_trip_verified": false, "token_count": 2}
+    ],
+    "interpretation": "Exact groupings reduce sequence positions while retaining the same sample payload. The count excludes shape, coordinate, and serialization metadata. Pooled summaries have no exact reconstruction guarantee.",
+    "source_payload_bits_excluding_address_metadata": 1536,
+    "source_shape": [8, 8]
+  },
+  "limitations": [
+    "Synthetic 8x8, 8-bit RGB rasters; no real image corpus.",
+    "The conditional predictor is a transparent empirical count model, not a Transformer.",
+    "Sequence token counts omit coordinate, framing, and transport overhead.",
+    "The measured tasks are deliberately simple sufficiency counterexamples, not general visual understanding.",
+    "No V.I.P geometric operator or Structural-Vision patch encoder is evaluated here."
+  ],
+  "spatial_structure": {
+    "2x2_tile_means_equal": true,
+    "coarse_presence_intention": {
+      "horizontal_result": true,
+      "same_answer": true,
+      "sufficient_representations_on_this_two_case_challenge": {
+        "2x2_tile_means": true,
+        "addressed_exact_tiles": true,
+        "exact_pixel_sequence": true,
+        "pixel_histogram": true
+      },
+      "vertical_result": true
+    },
+    "exact_pixel_sequences_equal": false,
+    "exact_tile_encodings_equal": false,
+    "foreground_samples_per_case": 2,
+    "histograms_equal": true,
+    "orientation_intention": {
+      "exact_pixel_sequence_distinguishes": true,
+      "exact_tiles_distinguish": true,
+      "histogram_sufficient": false,
+      "horizontal_result": "horizontal",
+      "pooled_tile_means_sufficient": false,
+      "sufficient_representations_on_this_two_case_challenge": {
+        "2x2_tile_means": false,
+        "addressed_exact_tiles": true,
+        "exact_pixel_sequence": true,
+        "pixel_histogram": false
+      },
+      "vertical_result": "vertical"
+    },
+    "shape": [8, 8]
+  },
+  "version": "0.1.0"
+}
