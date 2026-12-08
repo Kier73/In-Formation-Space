@@ -34,7 +34,7 @@ class ThroughputMathTests(unittest.TestCase):
         self.assertAlmostEqual(result["tokens_per_second"], 50_000_000)
         self.assertEqual(result["bottleneck"], "shared-memory")
 
-    def test_workload_rate_and_minimum_service_time(self):
+    def test_pixel_workload_rate_and_single_lane_service_budget(self):
         workload = FrameWorkload("1080p30", 1920, 1080, 30)
         self.assertEqual(workload.tokens_per_frame, 2_073_600)
         self.assertEqual(workload.required_tokens_per_second, 62_208_000)
@@ -42,10 +42,41 @@ class ThroughputMathTests(unittest.TestCase):
             workload.maximum_single_lane_ns_per_token,
             1_000_000_000 / 62_208_000,
         )
-        pipeline = pipeline_capacity((ServiceStage("only", 10),))
+        self.assertEqual(
+            workload.required_source_bytes_per_second,
+            1920 * 1080 * 30 * 3,
+        )
+        pipeline = pipeline_capacity((ServiceStage("only", 20),))
         result = workload_feasibility(workload, pipeline, rolling_cache_tokens=4096)
         self.assertFalse(result["sustainable"])
-        self.assertAlmostEqual(result["speedup_over_realtime"], 100_000_000 / 62_208_000)
+        self.assertAlmostEqual(result["speedup_over_realtime"], 50_000_000 / 62_208_000)
+        fast_pipeline = pipeline_capacity((ServiceStage("only", 10),))
+        fast_result = workload_feasibility(workload, fast_pipeline, rolling_cache_tokens=4096)
+        self.assertTrue(fast_result["sustainable"])
+
+    def test_patch_tokenization_reduces_interpreter_rate_not_source_bandwidth(self):
+        workload = FrameWorkload(
+            "4K60/16x16", 3840, 2160, 60,
+            token_patch_pixels=256, bytes_per_token=3, source_bytes_per_pixel=3,
+        )
+        self.assertEqual(workload.tokens_per_frame, 32_400)
+        self.assertEqual(workload.required_tokens_per_second, 1_944_000)
+        self.assertAlmostEqual(
+            workload.maximum_single_lane_ns_per_token,
+            1_000_000_000 / 1_944_000,
+        )
+        self.assertEqual(
+            workload.required_source_bytes_per_second,
+            3840 * 2160 * 60 * 3,
+        )
+        self.assertEqual(
+            workload.required_token_stream_bytes_per_second,
+            1_944_000 * 3,
+        )
+        self.assertGreater(
+            workload.required_source_bytes_per_second,
+            workload.required_token_stream_bytes_per_second,
+        )
 
     def test_invalid_stage_fails_closed(self):
         with self.assertRaises(ValueError):
@@ -64,6 +95,7 @@ class MeasuredMicrobenchmarkTests(unittest.TestCase):
         self.assertGreater(result["tokens_per_second_from_median"], 0)
         self.assertEqual(result["metrics"]["specialist_count"], 5)
         self.assertIn("excludes external I/O", result["measurement_scope"])
+        self.assertIn("serial Python", result["execution_mode"])
 
 
 if __name__ == "__main__":
