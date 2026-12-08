@@ -27,7 +27,7 @@ class ActionConditionedVisualTests(unittest.TestCase):
         if cls._temporary is not None:
             cls._temporary.cleanup()
 
-    def test_current_pixel_dom_and_accessibility_partition_has_three_classes(self):
+    def test_current_pixel_dom_and_accessibility_partition_has_four_classes(self):
         result = self.result
         quotient = result["intention_relative_quotients"]["current_view_only"]
         self.assertEqual(quotient["class_count"], 4)
