@@ -127,7 +127,7 @@ class PooledStructuralMemoryTests(unittest.TestCase):
         self.assertEqual(rows[0]["end_frame"], 99)
         self.assertEqual(rows[0]["support_count"], 100)
         self.assertEqual(rows[0]["support_ranges"], {"colour": [[0, 99]]})
-        self.assertEqual(len(rows[0]["evidence_manifest"]), 100)
+        self.assertEqual(len(memory.evidence_for_episode(rows[0])), 100)
         self.assertLess(memory.payload_bytes(), 100 * 4096)
 
     def test_same_fact_compacts_across_source_revisions_and_keeps_each_external_pin(self):
@@ -146,11 +146,11 @@ class PooledStructuralMemoryTests(unittest.TestCase):
         self.assertEqual(rows[0]["start_frame"], 0)
         self.assertEqual(rows[0]["end_frame"], 2)
         self.assertEqual(
-            [item["source_pin"]["revision"] for item in rows[0]["evidence_manifest"]],
+            [item["source_pin"]["revision"] for item in memory.evidence_for_episode(rows[0])],
             [0, 1, 2],
         )
         self.assertEqual(
-            [item["evidence_ref"] for item in rows[0]["evidence_manifest"]],
+            [item["evidence_ref"] for item in memory.evidence_for_episode(rows[0])],
             [
                 "external-fixture://source/frame/0",
                 "external-fixture://source/frame/1",
