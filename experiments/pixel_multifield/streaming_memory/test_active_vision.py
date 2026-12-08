@@ -104,6 +104,8 @@ class PooledStructuralMemoryTests(unittest.TestCase):
         self.assertEqual(summary["claims_emitted"], 5)
         self.assertEqual(memory.claim_count, 5)
         self.assertEqual(memory.fact_count, 5)
+        # Five specialist claims over one captured frame share one evidence row.
+        self.assertEqual(memory.model_view()["evidence_count"], 1)
         self.assertEqual(
             {row["supporting_specialists"][0] for row in memory.facts()},
             {"colour", "geometry", "motion", "occlusion", "identity"},
