@@ -289,95 +289,240 @@ class SpecialistRule:
 
 
 class StructuralMemory:
-    """Shared structural store of claims; no raw sensory payloads are retained."""
+    """Shared temporal fact graph; repeated claims compact into evidence episodes."""
 
     def __init__(self):
-        self._claims: dict[str, StructuralClaim] = {}
-        self._facts: dict[tuple[str, str, int], dict[str, list[str]]] = {}
+        self._episodes: dict[tuple[str, str], list[dict[str, Any]]] = {}
         self._revision = 0
 
     @property
     def revision(self) -> int:
         return self._revision
 
+    @staticmethod
+    def _support_count(episode: Mapping[str, Any]) -> int:
+        return sum(
+            end - start + 1
+            for ranges in episode["support_ranges"].values()
+            for start, end in ranges
+        )
+
     @property
     def claim_count(self) -> int:
-        return len(self._claims)
+        return sum(self._support_count(ep) for eps in self._episodes.values() for ep in eps)
 
     @property
     def fact_count(self) -> int:
-        return sum(len(values) for values in self._facts.values())
+        return sum(len(eps) for eps in self._episodes.values())
 
-    @property
-    def conflict_count(self) -> int:
-        return sum(max(0, len(values) - 1) for values in self._facts.values())
+    @staticmethod
+    def _same_lineage(episode: Mapping[str, Any], claim: StructuralClaim) -> bool:
+        return (
+            episode["source_pin"] == claim.source_pin.to_dict()
+            and episode["intention_id"] == claim.intention_id
+            and episode["intention_revision"] == claim.intention_revision
+        )
+
+    @staticmethod
+    def _contains(ranges: Sequence[Sequence[int]], frame: int) -> bool:
+        return any(start <= frame <= end for start, end in ranges)
+
+    @staticmethod
+    def _add_support(episode: dict[str, Any], specialist_id: str, frame: int) -> bool:
+        ranges = [list(pair) for pair in episode["support_ranges"].get(specialist_id, [])]
+        if StructuralMemory._contains(ranges, frame):
+            return False
+        ranges.append([frame, frame])
+        ranges.sort()
+        merged: list[list[int]] = []
+        for start, end in ranges:
+            if merged and start <= merged[-1][1] + 1:
+                merged[-1][1] = max(merged[-1][1], end)
+            else:
+                merged.append([start, end])
+        episode["support_ranges"][specialist_id] = merged
+        return True
+
+    @staticmethod
+    def _add_episode_support(episode: dict[str, Any], claim: StructuralClaim) -> bool:
+        added = StructuralMemory._add_support(
+            episode, claim.specialist_id, claim.frame_index
+        )
+        if not added:
+            return False
+        if claim.frame_index < episode["start_frame"]:
+            episode["start_frame"] = claim.frame_index
+            episode["first_evidence_ref"] = claim.evidence_ref
+            episode["first_frame_digest"] = claim.frame_digest
+        if claim.frame_index > episode["end_frame"]:
+            episode["end_frame"] = claim.frame_index
+            episode["last_evidence_ref"] = claim.evidence_ref
+            episode["last_frame_digest"] = claim.frame_digest
+        episode["min_confidence"] = min(
+            episode["min_confidence"], float(claim.confidence)
+        )
+        return True
 
     def ingest(self, claim: StructuralClaim) -> bool:
         if not isinstance(claim, StructuralClaim) or not claim.verify():
             raise MemoryContractError("structural claim failed verification")
-        if claim.claim_digest in self._claims:
-            return False
-        key = (claim.entity_id, claim.predicate, claim.frame_index)
-        value_key = digest(claim.value)
-        values = self._facts.setdefault(key, {})
-        values.setdefault(value_key, []).append(claim.claim_digest)
-        self._claims[claim.claim_digest] = claim
+        key = (claim.entity_id, claim.predicate)
+        episodes = self._episodes.setdefault(key, [])
+        value_digest = digest(claim.value)
+
+        matching = [
+            ep for ep in episodes
+            if ep["value_digest"] == value_digest
+            and self._same_lineage(ep, claim)
+            and ep["start_frame"] <= claim.frame_index <= ep["end_frame"]
+        ]
+        if matching:
+            changed = self._add_episode_support(matching[0], claim)
+            if changed:
+                self._revision += 1
+            return changed
+
+        adjacent = [
+            ep for ep in episodes
+            if ep["value_digest"] == value_digest
+            and self._same_lineage(ep, claim)
+            and (
+                ep["end_frame"] + 1 == claim.frame_index
+                or claim.frame_index + 1 == ep["start_frame"]
+            )
+        ]
+        if adjacent:
+            episode = adjacent[0]
+            self._add_episode_support(episode, claim)
+            episode["start_frame"] = min(episode["start_frame"], claim.frame_index)
+            episode["end_frame"] = max(episode["end_frame"], claim.frame_index)
+            # Fill any newly adjacent gap between same-value episodes.
+            for other in list(episodes):
+                if other is episode:
+                    continue
+                if (
+                    other["value_digest"] == value_digest
+                    and self._same_lineage(other, claim)
+                    and other["start_frame"] <= episode["end_frame"] + 1
+                    and episode["start_frame"] <= other["end_frame"] + 1
+                ):
+                    episode["start_frame"] = min(
+                        episode["start_frame"], other["start_frame"]
+                    )
+                    episode["end_frame"] = max(
+                        episode["end_frame"], other["end_frame"]
+                    )
+                    for specialist, ranges in other["support_ranges"].items():
+                        for start, end in ranges:
+                            for frame in range(start, end + 1):
+                                self._add_support(episode, specialist, frame)
+                    if other["start_frame"] < episode["start_frame"]:
+                        episode["first_evidence_ref"] = other["first_evidence_ref"]
+                        episode["first_frame_digest"] = other["first_frame_digest"]
+                    if other["end_frame"] > episode["end_frame"]:
+                        episode["last_evidence_ref"] = other["last_evidence_ref"]
+                        episode["last_frame_digest"] = other["last_frame_digest"]
+                    episodes.remove(other)
+            self._revision += 1
+            return True
+
+        episode = {
+            "entity_id": claim.entity_id,
+            "predicate": claim.predicate,
+            "value": claim.value,
+            "value_digest": value_digest,
+            "start_frame": claim.frame_index,
+            "end_frame": claim.frame_index,
+            "source_pin": claim.source_pin.to_dict(),
+            "intention_id": claim.intention_id,
+            "intention_revision": claim.intention_revision,
+            "support_ranges": {},
+            "first_evidence_ref": claim.evidence_ref,
+            "last_evidence_ref": claim.evidence_ref,
+            "first_frame_digest": claim.frame_digest,
+            "last_frame_digest": claim.frame_digest,
+            "min_confidence": float(claim.confidence),
+        }
+        self._add_episode_support(episode, claim)
+        episodes.append(episode)
+        episodes.sort(key=lambda ep: (ep["start_frame"], ep["value_digest"]))
         self._revision += 1
         return True
 
     def facts(self) -> tuple[dict[str, Any], ...]:
         rows = []
-        for (entity_id, predicate, frame_index), values in sorted(self._facts.items()):
-            for value_digest, claim_digests in sorted(values.items()):
-                claim = self._claims[claim_digests[0]]
+        for key in sorted(self._episodes):
+            for episode in sorted(
+                self._episodes[key],
+                key=lambda ep: (ep["start_frame"], ep["value_digest"]),
+            ):
                 rows.append({
-                    "entity_id": entity_id,
-                    "predicate": predicate,
-                    "frame_index": frame_index,
-                    "value": claim.value,
-                    "value_digest": value_digest,
-                    "supporting_claims": sorted(claim_digests),
-                    "supporting_specialists": sorted({
-                        self._claims[claim_id].specialist_id
-                        for claim_id in claim_digests
-                    }),
-                    "source_pin": claim.source_pin.to_dict(),
-                    "evidence_refs": sorted({
-                        self._claims[claim_id].evidence_ref for claim_id in claim_digests
-                    }),
+                    **episode,
+                    "support_ranges": {
+                        specialist: [list(pair) for pair in ranges]
+                        for specialist, ranges in sorted(episode["support_ranges"].items())
+                    },
+                    "supporting_specialists": sorted(episode["support_ranges"]),
+                    "support_count": self._support_count(episode),
                 })
         return tuple(rows)
 
     def conflicts(self) -> tuple[dict[str, Any], ...]:
         results = []
-        for (entity_id, predicate, frame_index), values in sorted(self._facts.items()):
-            if len(values) < 2:
-                continue
-            results.append({
-                "entity_id": entity_id,
-                "predicate": predicate,
-                "frame_index": frame_index,
-                "competing_value_digests": sorted(values),
-                "claim_digests": sorted(
-                    claim_id for claim_ids in values.values() for claim_id in claim_ids
-                ),
-                "resolution": "unresolved",
-            })
-        return tuple(results)
+        for (entity_id, predicate), episodes in sorted(self._episodes.items()):
+            for i, left in enumerate(episodes):
+                for right in episodes[i + 1:]:
+                    if left["value_digest"] == right["value_digest"]:
+                        continue
+                    if left["source_pin"] != right["source_pin"]:
+                        continue
+                    if (
+                        left["intention_id"] != right["intention_id"]
+                        or left["intention_revision"] != right["intention_revision"]
+                    ):
+                        continue
+                    start = max(left["start_frame"], right["start_frame"])
+                    end = min(left["end_frame"], right["end_frame"])
+                    if start <= end:
+                        results.append({
+                            "entity_id": entity_id,
+                            "predicate": predicate,
+                            "start_frame": start,
+                            "end_frame": end,
+                            "competing_value_digests": sorted((
+                                left["value_digest"], right["value_digest"]
+                            )),
+                            "resolution": "unresolved",
+                        })
+        return tuple(sorted(
+            results,
+            key=lambda item: (
+                item["entity_id"], item["predicate"],
+                item["start_frame"], item["end_frame"],
+                item["competing_value_digests"],
+            ),
+        ))
+
+    @property
+    def conflict_count(self) -> int:
+        return len(self.conflicts())
 
     def query(self, entity_id: str, predicate: str, *, frame_index: int | None = None):
         return tuple(
-            row for row in self.facts()
-            if row["entity_id"] == entity_id
-            and row["predicate"] == predicate
-            and (frame_index is None or row["frame_index"] == frame_index)
+            episode for episode in self.facts()
+            if episode["entity_id"] == entity_id
+            and episode["predicate"] == predicate
+            and (
+                frame_index is None
+                or episode["start_frame"] <= frame_index <= episode["end_frame"]
+            )
         )
 
     def model_view(self) -> dict[str, Any]:
         body = {
             "schema": "pixel.structural-memory-view.v1",
             "revision": self.revision,
-            "facts": list(self.facts()),
+            "episodes": list(self.facts()),
             "conflicts": list(self.conflicts()),
             "claim_count": self.claim_count,
         }
@@ -385,10 +530,7 @@ class StructuralMemory:
         return body
 
     def payload_bytes(self) -> int:
-        return len(canonical_bytes({
-            "claims": [claim.to_dict() for _, claim in sorted(self._claims.items())],
-            "model": self.model_view(),
-        }))
+        return len(canonical_bytes(self.model_view()))
 
 
 class ActiveVisionInterpreter:
@@ -459,7 +601,7 @@ class ActiveVisionInterpreter:
             "active_specialists": list(selected),
             "claims_emitted": len(emitted),
             "memory_revision": self.memory.revision,
-            "memory_digest": self.memory.model_view()["model_digest"],
+            "memory_digest": None,
         }
 
     def activate_for_predicates(self, predicates: Sequence[str]) -> tuple[str, ...]:
@@ -475,7 +617,7 @@ class ActiveVisionInterpreter:
             "structural_memory": {
                 "revision": self.memory.revision,
                 "claims": self.memory.claim_count,
-                "facts": self.memory.fact_count,
+                "episodes": self.memory.fact_count,
                 "conflicts": self.memory.conflict_count,
                 "canonical_payload_bytes": self.memory.payload_bytes(),
                 "raw_sensory_payload_bytes": 0,
