@@ -1,0 +1,96 @@
+name: PIX-002 multifield visual Grounds
+
+on:
+  push:
+    paths:
+      - "experiments/pixel_multifield/**"
+      - "experiments/pixel_token_ablation/**"
+      - "reports/PIXEL_MULTIFIELD_DYNAMIC_GROUNDS_V0_01.md"
+      - ".github/workflows/pixel-multifield.yml"
+  pull_request:
+    paths:
+      - "experiments/pixel_multifield/**"
+      - "experiments/pixel_token_ablation/**"
+      - "reports/PIXEL_MULTIFIELD_DYNAMIC_GROUNDS_V0_01.md"
+      - ".github/workflows/pixel-multifield.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  visual-ground:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PIXEL_REQUIRE_CROSS_REPO: "1"
+      PIXEL_CHROMIUM_EXECUTABLE: bundled
+      OPENBLAS_NUM_THREADS: "1"
+      VL64_ROOT: ${{ github.workspace }}/deps/VL-64
+      PYTHONPATH: ${{ github.workspace }}/deps/VL-64:${{ github.workspace }}/deps/VL-64/src
+    steps:
+      - name: Checkout In-Formation-Space
+        uses: actions/checkout@v4
+      - name: Checkout pinned Structural-Vision
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/Structural-Vision
+          ref: bbf236e870e2a857082f276fd79ff1966aa3c65a
+          path: deps/Structural-Vision
+          persist-credentials: false
+      - name: Checkout pinned V.I.P
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/V.I.P
+          ref: 797a56f83a38387efb5417b2e99b53aaf7554e5a
+          path: deps/V.I.P
+          persist-credentials: false
+      - name: Checkout pinned FileVisor
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/FileVisor
+          ref: 27064b36f96ab363adb40b50ba02d324a0febfb7
+          path: deps/FileVisor
+          persist-credentials: false
+      - name: Checkout pinned VL-64 Byte Fabric
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/VL-64
+          ref: e3242bcf5cb51bd54b3b195f4b2148128169380d
+          path: deps/VL-64
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install pinned cross-repository packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy Pillow playwright==1.57.0
+          python -m pip install -e "deps/Structural-Vision[image]" -e deps/V.I.P -e deps/FileVisor
+          python -m playwright install --with-deps chromium
+      - name: Unpack PIX-002 source
+        run: python experiments/pixel_multifield/unpack_sources.py
+      - name: Verify baseline PIX-001 token-ground tests
+        run: |
+          OPENBLAS_NUM_THREADS=1 python -m unittest discover \
+            -s experiments/pixel_token_ablation -p 'test_*.py' -v
+      - name: Run PIX-002 cross-repository conformance tests
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield -p 'test_*.py' -v
+      - name: Run full 1,152-scene experiment and browser capture
+        run: |
+          python experiments/pixel_multifield/multifield_visual.py \
+            --scenes 1152 \
+            --output /tmp/pixel-multifield-results.json \
+            --capture-dir /tmp/pixel-multifield-browser-capture
+      - name: Retain full results and Chromium PNG evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixel-multifield-ground-run
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            /tmp/pixel-multifield-results.json
+            /tmp/pixel-multifield-browser-capture/

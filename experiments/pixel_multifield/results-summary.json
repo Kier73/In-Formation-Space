@@ -1,0 +1,246 @@
+{
+  "experiment": "PIX-002 multifield adaptive visual Ground and temporal dynamics",
+  "version": "0.1.0",
+  "seed": 20261208,
+  "deterministic": true,
+  "procedural_ground": {
+    "scenes": 1152,
+    "frames_per_scene": 8,
+    "width": 48,
+    "height": 48,
+    "channels": [
+      "R",
+      "G",
+      "B",
+      "A"
+    ],
+    "dtype": "uint8",
+    "bytes_per_scene": 73728,
+    "total_decoded_bytes": 84934656,
+    "factor_levels": {
+      "palette": [
+        "red",
+        "green",
+        "blue",
+        "gold"
+      ],
+      "texture": [
+        "horizontal",
+        "vertical",
+        "diagonal",
+        "crosshatch"
+      ],
+      "shape": [
+        "disc",
+        "diamond",
+        "hexagon"
+      ],
+      "opacity": [
+        0.28,
+        0.52,
+        0.78
+      ],
+      "motion": [
+        "right",
+        "down",
+        "left",
+        "up"
+      ],
+      "occlusion_order": [
+        "panel_front",
+        "panel_behind"
+      ]
+    },
+    "ground_digest": "3a150b67b2e3c21a8cded77313eb16dae0a4353fcae06cebecac5f04c06583e6"
+  },
+  "intention_projection": {
+    "split": {
+      "train": 691,
+      "validation": 230,
+      "heldout": 231
+    },
+    "per_task": {
+      "palette": {
+        "probe": "chroma",
+        "cost": 2,
+        "heldout_accuracy": 1
+      },
+      "texture": {
+        "probe": "spectrum",
+        "cost": 4,
+        "heldout_accuracy": 1
+      },
+      "shape": {
+        "probe": "silhouette",
+        "cost": 3,
+        "heldout_accuracy": 1
+      },
+      "opacity": {
+        "probe": "alpha",
+        "cost": 2,
+        "heldout_accuracy": 1
+      },
+      "motion": {
+        "probe": "temporal",
+        "cost": 5,
+        "heldout_accuracy": 1
+      },
+      "occlusion_order": {
+        "probe": "occlusion_trace",
+        "cost": 6,
+        "heldout_accuracy": 1
+      }
+    },
+    "greedy_tree_heldout_accuracy": {
+      "palette": 1,
+      "texture": 1,
+      "shape": 1,
+      "opacity": 1,
+      "motion": 1,
+      "occlusion_order": 0.70995670995671
+    },
+    "note": "Labels are used for evaluation and selector qualification, not as inputs to pixel measurement functions."
+  },
+  "browser_capture": {
+    "available": true,
+    "browser_version": "144.0.7559.96",
+    "scenes": 15,
+    "frames": 120,
+    "viewport_css": [
+      48,
+      48
+    ],
+    "device_pixel_ratio": 1,
+    "color_space": "sRGB",
+    "color_scheme": "light",
+    "reduced_motion": true,
+    "external_network": false,
+    "html_sha256": "14156dc9bd9c8e1152bc84371d16939cf3b6dabea56028d6799b5d565f5c7d9c",
+    "encoded_png_ground_sha256": "d5c98aeaaacd968d0f8b3df9df1a3a59a16999e7946ecb299b61adb7e33e67cb",
+    "decoded_rgba_ground_sha256": "0226b9b1cebfa7dbf114b637be4f524f6e6cd41be73a423329070887ba48af50",
+    "all_six_sensor_accuracy": 1,
+    "coverage_note": "15-scene one-factor sweep covers all declared values; not all 1152 interactions were browser-rendered."
+  },
+  "structural_vision_temporal_graph": {
+    "units": 2688,
+    "units_per_frame": 336,
+    "frames": 8,
+    "spatial_relationships": 7488,
+    "refinement_edges": 2560,
+    "temporal_same_address_edges": 2352,
+    "total_relationships": 9840,
+    "receipt_status": "heuristic",
+    "local_upstream_package_available": false,
+    "note": "RGBA-preserving modality-neutral Observation shape; current Structural-Vision ImageAdapter remains grayscale."
+  },
+  "vip": {
+    "runtime": "pinned-source-reference-ports",
+    "allen_cahn": {
+      "base_same_owner_knn_fraction": 0.90234375,
+      "warped_same_owner_knn_fraction": 0.9024739583333333,
+      "mean_delta": 0.00013020833333333333,
+      "improved_scenes": 11,
+      "degraded_scenes": 3,
+      "unchanged_scenes": 1
+    },
+    "sheaf_h1": {
+      "mean_same_to_cross_edge_weight_ratio": 2.326255943838391,
+      "mean_softened_edges": 11.933333333333334,
+      "scenes_ratio_above_one": 10,
+      "total_scenes": 15,
+      "positive_weight_floor": 0.001
+    },
+    "physarum": {
+      "budgets": [
+        {
+          "fraction": 0.15,
+          "mean_edges": 17,
+          "mean_components": 47,
+          "connected_scenes": 0,
+          "owner_edge_purity": 1
+        },
+        {
+          "fraction": 0.25,
+          "mean_edges": 28,
+          "mean_components": 36.733333333333334,
+          "connected_scenes": 0,
+          "owner_edge_purity": 0.9976190476190475
+        },
+        {
+          "fraction": 0.4,
+          "mean_edges": 45,
+          "mean_components": 22.266666666666666,
+          "connected_scenes": 0,
+          "owner_edge_purity": 0.9762962962962963
+        },
+        {
+          "fraction": 0.6,
+          "mean_edges": 67,
+          "mean_components": 7.466666666666667,
+          "connected_scenes": 0,
+          "owner_edge_purity": 0.9134328358208955
+        },
+        {
+          "fraction": 0.8,
+          "mean_edges": 89,
+          "mean_components": 1.3333333333333333,
+          "connected_scenes": 12,
+          "owner_edge_purity": 0.8561797752808988
+        }
+      ],
+      "note": "Sparse purity competes with connectivity; even 80% edge budget leaves 3 scenes disconnected."
+    },
+    "weak_form_atlas": {
+      "train_scenes": 806,
+      "test_scenes": 346,
+      "dimension": 3,
+      "weak_form_relative_residual": 0.6005302823540336,
+      "one_step_mse": 0.09833271159830348,
+      "persistence_mse": 0.2127462201359918,
+      "linear_extrapolation_mse": 0.08135648299794145,
+      "note": "Beats persistence, loses to linear extrapolation."
+    },
+    "kuramoto_phase": {
+      "scenes": 320,
+      "observed_phase_fraction": 0.45,
+      "observed_noise_fraction": 0.12,
+      "direction_recall": 0.903125,
+      "mean_best_phase_overlap": 0.9605972268946665,
+      "load_ratio": 0.16473616473616473,
+      "direct_masked_phase_baseline_recall": 0.946875,
+      "note": "Coherent phase completion, but loses to direct masked-phase baseline."
+    }
+  },
+  "filevisor": {
+    "frame_reads": 120,
+    "total_source_bytes": 252518,
+    "ledger_verified": true,
+    "actual_observer_protocol_available": false,
+    "local_scope": "Append-only replay ledger verified; upstream FileVisor observer conformance pending pinned CI."
+  },
+  "vl64": {
+    "local_package_available": false,
+    "required_ci_test": "Pinned VL-64 Generic Byte Fabric observes exact PNG bytes and header-only PNG recognition; Pillow separately hashes decoded RGBA."
+  },
+  "local_tests": {
+    "tests_run": 13,
+    "passed": 8,
+    "skipped": 5,
+    "chromium_capture_tests_passed": true,
+    "skip_reason": "Pinned Structural-Vision, V.I.P, FileVisor, and VL-64 packages were not installed in the authoring runtime; CI requires them."
+  },
+  "upstream_pins": {
+    "Structural-Vision": "bbf236e870e2a857082f276fd79ff1966aa3c65a",
+    "V.I.P": "797a56f83a38387efb5417b2e99b53aaf7554e5a",
+    "FileVisor": "27064b36f96ab363adb40b50ba02d324a0febfb7",
+    "VL-64": "e3242bcf5cb51bd54b3b195f4b2148128169380d"
+  },
+  "limitations": [
+    "Synthetic, task-designed visual world; not a foundation vision model.",
+    "Chromium covers 15 scenes in a one-factor sweep, not all 1152 combinations.",
+    "Local capture only; no camera, public website, account, or remote rendering.",
+    "No cross-version browser invariance claim.",
+    "DOM ownership sidecar is evaluation-only and excluded from observer features.",
+    "V.I.P source ports await conformance against pinned upstream package in CI."
+  ]
+}
