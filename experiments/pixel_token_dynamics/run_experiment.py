@@ -538,8 +538,10 @@ def _dynamic_atlas_and_certification(global_series: np.ndarray,
     valid = set(labels)
 
     def classify(x: np.ndarray, rhs: np.ndarray) -> str:
-        occ = "opaque" if x[0] >= 0.70 else "revealed"
-        light = "shifted" if x[1] >= 0.50 else "base"
+        # Both labels are derived from measured pixel descriptors: violet
+        # material evidence in the occluder ROI and colour-chip deviation.
+        occ = "opaque" if x[0] >= 0.26 else "revealed"
+        light = "shifted" if x[1] >= 0.10 else "base"
         return f"occlusion:{occ}|illumination:{light}"
 
     def target_fn(x: np.ndarray) -> np.ndarray:
@@ -723,6 +725,18 @@ def run() -> dict[str, Any]:
     observation = _build_sv_observation(observed_frame, source_ref, features, feature_names)
 
     state_series = global_state_series(frames)
+    blinded_frames = [
+        SceneFrame(
+            index=frame.index,
+            rgba=frame.rgba,
+            truth={"deliberately": "unavailable-to-observer"},
+            phase_pattern=frame.phase_pattern,
+        )
+        for frame in frames
+    ]
+    pixel_only_measurement_invariant = bool(np.array_equal(
+        state_series, global_state_series(blinded_frames)
+    ))
     graph = _vip_spatial_operators(observed_frame, features)
     phase_memory = _kuramoto_phase_memory(frames)
     atlas_report = _dynamic_atlas_and_certification(state_series, vip_receipts)
@@ -799,6 +813,7 @@ def run() -> dict[str, Any]:
             "online_stream_novelty": novelty,
         },
         "intention_sufficiency": {
+            "temporal_state_uses_rgba_only": pixel_only_measurement_invariant,
             "same_raster_different_velocity": velocity_twins_equal,
             "same_raster_hidden_target_vs_absent": hidden_absence_equal,
             "future_observation_witnesses": intervention,
