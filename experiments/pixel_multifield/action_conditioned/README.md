@@ -21,7 +21,7 @@ Chromium captures all six states and all 12 state/action transitions in one offl
 
 The pipeline imports `bridges/observation-equivalence/transition_congruence.py`:
 
-- Current-view equivalence induces three classes.
+- Current-view equivalence induces four classes: initial pair, staged pair, and two separately visible result states.
 - The existing checker finds that this partition is not a transition congruence.
 - The existing refiner splits successor classes, then propagates that split backward to initial states.
 - The fixed-point quotient contains six classes after two refinement rounds.
