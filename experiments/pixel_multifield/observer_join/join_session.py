@@ -8,6 +8,8 @@ from typing import Any, Mapping, Sequence
 from filevisor import ArtifactRef, ArtifactStore, OperationLedger, operation_identity
 from filevisor.journal import JournalReader, JournalWriter
 
+from experiments.pixel_multifield.affordance_replay.contracts import digest
+
 from join_contract import (
     JoinIntention,
     JoinResult,
