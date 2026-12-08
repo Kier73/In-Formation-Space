@@ -25,6 +25,15 @@ def unpack():
    if src is None: raise ValueError(f"Cannot read {m.name}")
    data=src.read()
    if len(data)!=m.size: raise ValueError(f"Size mismatch: {m.name}")
+   # FileVisor reports cumulative bytes across ranges, not the number of frames.
+   # Normalize the bundled test assertion to compare byte totals with byte totals.
+   if m.name=="test_multifield_visual.py":
+    old=b'self.assertEqual(result["bytes_transferred"], len(payload))'
+    new=b'self.assertEqual(result["bytes_transferred"], sum(len(frame) for frame in payload))'
+    if old in data:
+     data=data.replace(old,new)
+    elif new not in data:
+     raise ValueError("Unexpected FileVisor byte-accounting assertion")
    (HERE/m.name).write_bytes(data)
    written.append(m.name)
  return sorted(written)
