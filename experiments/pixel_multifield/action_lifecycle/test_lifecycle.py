@@ -203,6 +203,46 @@ class ActionLifecycleTests(unittest.TestCase):
         self.lifecycle.publish(logical_time=11)
         self.assertEqual(self.lifecycle.trace.status, "published")
 
+    def test_effect_receipt_cannot_regress_owner_or_source_revision(self):
+        self.dispatch_accepted()
+        partial = EffectReceipt.create(
+            operation_id=self.lifecycle.trace.operation_id,
+            owner_id="test-owner",
+            source_id=self.stamp.source_id,
+            ground_version=self.stamp.ground_version,
+            before_revision=self.stamp.source_revision,
+            after_revision=self.stamp.source_revision + 2,
+            outcome="partial",
+            result_digest="d" * 64,
+        )
+        self.lifecycle.record_effect(partial, logical_time=4)
+        regressive = EffectReceipt.create(
+            operation_id=self.lifecycle.trace.operation_id,
+            owner_id="test-owner",
+            source_id=self.stamp.source_id,
+            ground_version=self.stamp.ground_version,
+            before_revision=self.stamp.source_revision,
+            after_revision=self.stamp.source_revision + 1,
+            outcome="committed",
+            result_digest="e" * 64,
+        )
+        with self.assertRaises(ActionLifecycleError):
+            self.lifecycle.record_effect(regressive, logical_time=5)
+        self.assertEqual(self.lifecycle.trace.status, "partial")
+
+    def test_successor_must_match_exact_effect_revision_and_intention(self):
+        self.dispatch_accepted()
+        self.lifecycle.record_effect(self.committed_receipt(after_revision=9), logical_time=4)
+        with self.assertRaises(ActionLifecycleError):
+            self.lifecycle.observe_successor(self.successor(8), logical_time=5)
+        wrong_intention = SnapshotStamp(
+            self.stamp.source_id, self.stamp.ground_version, 9,
+            self.stamp.intention_id, self.stamp.intention_revision + 1, "c" * 64,
+        )
+        with self.assertRaises(ActionLifecycleError):
+            self.lifecycle.observe_successor(wrong_intention, logical_time=5)
+        self.assertEqual(self.lifecycle.trace.status, "effect_committed")
+
     def test_indeterminate_dispatch_requires_owner_reconciliation_before_retry(self):
         self.lifecycle.admit(self.stamp, logical_time=1)
         self.lifecycle.request_dispatch("dispatch-1", logical_time=2)
