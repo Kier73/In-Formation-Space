@@ -41,20 +41,28 @@ the same rolling context and emit typed claims into one shared StructuralMemory.
 The rule fixtures are deliberately simple. Real classifiers can replace their
 classify functions while preserving the claim contract.
 
-Each claim binds entity, predicate, value, frame, source pin, external evidence
-reference, frame digest, Intention revision, specialist identity, modality,
-and confidence. The pool does not choose a winner by majority or arrival
-order: conflicting values remain separately visible as unresolved conflicts.
+Each claim binds entity, predicate, value, frame, exact source pin, Ground
+version, external evidence reference, frame digest, Intention revision,
+specialist identity, modality, and confidence. Consecutive equal claims can
+therefore compact across source revisions while the evidence manifest keeps
+the exact per-frame pins. The pool does not choose a winner by majority or
+arrival order: conflicting values remain separately visible as unresolved
+conflicts.
 
 ### 3. Structural long-term memory
 
 Repeated identical claims for consecutive frames compact into temporal
-episodes. An episode stores its value, time interval, source/Intention lineage,
-supporting specialists as compact frame ranges, minimum confidence, and
-beginning/ending evidence references and frame digests. It does not retain
-the original pixel payload. A changed value opens another episode; an
-overlapping contradictory value creates a conflict instead of overwriting the
-earlier claim.
+episodes. An episode stores its value, time interval, source identity, Ground
+version, Intention lineage, supporting specialists as compact frame ranges,
+minimum confidence, and a compact evidence manifest. The manifest keeps each
+observed frame's exact source revision/state digest, external evidence
+reference, and frame digest, even while the fact interval itself compacts
+across changing source revisions. This is important: two adjacent frames from
+one stream can support the same structural fact without pretending that they
+are the same source state. It does not retain the original pixel payload. A
+changed value opens another episode; an overlapping contradictory value under
+the same source, Ground, and Intention creates a conflict instead of
+overwriting the earlier claim.
 
 This is an interpretable structural memory, not an opaque embedding archive.
 Its current model_view is a deterministically derived snapshot of episodes
