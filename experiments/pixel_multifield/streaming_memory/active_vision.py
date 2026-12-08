@@ -300,13 +300,14 @@ class SpecialistRule:
 
 
 class StructuralMemory:
-    """Shared temporal fact graph; values compact, exact external evidence pins remain."""
+    """Shared temporal fact graph with one deduplicated external evidence index."""
 
     def __init__(self, memory_id: str = "pixel.structural.default"):
         if not isinstance(memory_id, str) or not memory_id:
             raise ValueError("memory_id must be a non-empty string")
         self.memory_id = memory_id
         self._episodes: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        self._evidence_manifest: dict[str, dict[str, Any]] = {}
         self._revision = 0
 
     @property
@@ -331,9 +332,8 @@ class StructuralMemory:
 
     @staticmethod
     def _same_lineage(episode: Mapping[str, Any], claim: StructuralClaim) -> bool:
-        # State revision is intentionally not part of episode identity:
-        # successive source revisions belong to one stream history. Each exact
-        # revision remains retained in evidence_manifest below.
+        # Source revision is retained per frame, but is not itself the identity
+        # of a continuous source stream or of a structural fact episode.
         return (
             episode["source_id"] == claim.source_pin.source_id
             and episode["ground_version"] == claim.ground_version
@@ -360,31 +360,47 @@ class StructuralMemory:
 
     @staticmethod
     def _evidence_record(claim: StructuralClaim) -> dict[str, Any]:
-        return {
+        body = {
+            "source_id": claim.source_pin.source_id,
+            "ground_version": claim.ground_version,
+            "intention_id": claim.intention_id,
+            "intention_revision": claim.intention_revision,
             "frame_index": claim.frame_index,
             "source_pin": claim.source_pin.to_dict(),
             "evidence_ref": claim.evidence_ref,
             "frame_digest": claim.frame_digest,
         }
+        return {"evidence_id": digest(body), **body}
 
-    @staticmethod
-    def _merge_evidence_manifest(
-        existing: Sequence[Mapping[str, Any]],
-        incoming: Sequence[Mapping[str, Any]],
-    ) -> list[dict[str, Any]]:
-        by_digest: dict[str, dict[str, Any]] = {}
-        for item in (*existing, *incoming):
-            detached = dict(item)
-            by_digest[digest(detached)] = detached
-        return sorted(
-            by_digest.values(),
+    def _add_evidence(self, claim: StructuralClaim) -> bool:
+        record = self._evidence_record(claim)
+        evidence_id = record["evidence_id"]
+        if evidence_id in self._evidence_manifest:
+            return False
+        self._evidence_manifest[evidence_id] = record
+        return True
+
+    def evidence_for_episode(self, episode: Mapping[str, Any]) -> tuple[dict[str, Any], ...]:
+        """Resolve compact episode coordinates to shared exact external evidence pins."""
+        if not isinstance(episode, Mapping):
+            raise TypeError("episode must be a mapping")
+        matching = [
+            record for record in self._evidence_manifest.values()
+            if (
+                record["source_id"] == episode["source_id"]
+                and record["ground_version"] == episode["ground_version"]
+                and record["intention_id"] == episode["intention_id"]
+                and record["intention_revision"] == episode["intention_revision"]
+                and episode["start_frame"] <= record["frame_index"] <= episode["end_frame"]
+            )
+        ]
+        return tuple(dict(record) for record in sorted(
+            matching,
             key=lambda item: (
-                item["frame_index"],
-                item["source_pin"]["revision"],
-                item["evidence_ref"],
-                item["frame_digest"],
+                item["frame_index"], item["source_pin"]["revision"],
+                item["evidence_ref"], item["frame_digest"],
             ),
-        )
+        ))
 
     @staticmethod
     def _add_support(episode: dict[str, Any], specialist_id: str, frame: int) -> bool:
@@ -401,26 +417,22 @@ class StructuralMemory:
         support_added = StructuralMemory._add_support(
             episode, claim.specialist_id, claim.frame_index
         )
-        previous_manifest_size = len(episode["evidence_manifest"])
-        episode["evidence_manifest"] = StructuralMemory._merge_evidence_manifest(
-            episode["evidence_manifest"],
-            (StructuralMemory._evidence_record(claim),),
+        previous_confidence = episode["min_confidence"]
+        episode["min_confidence"] = min(
+            episode["min_confidence"], float(claim.confidence)
         )
-        evidence_added = len(episode["evidence_manifest"]) != previous_manifest_size
-        if not support_added and not evidence_added:
-            return False
+        changed = support_added or episode["min_confidence"] != previous_confidence
         if claim.frame_index < episode["start_frame"]:
             episode["start_frame"] = claim.frame_index
             episode["first_evidence_ref"] = claim.evidence_ref
             episode["first_frame_digest"] = claim.frame_digest
+            changed = True
         if claim.frame_index > episode["end_frame"]:
             episode["end_frame"] = claim.frame_index
             episode["last_evidence_ref"] = claim.evidence_ref
             episode["last_frame_digest"] = claim.frame_digest
-        episode["min_confidence"] = min(
-            episode["min_confidence"], float(claim.confidence)
-        )
-        return True
+            changed = True
+        return changed
 
     @staticmethod
     def _merge_episodes(target: dict[str, Any], other: Mapping[str, Any]) -> None:
@@ -433,9 +445,6 @@ class StructuralMemory:
             target["last_frame_digest"] = other["last_frame_digest"]
         target["start_frame"] = min(old_start, other["start_frame"])
         target["end_frame"] = max(old_end, other["end_frame"])
-        target["evidence_manifest"] = StructuralMemory._merge_evidence_manifest(
-            target["evidence_manifest"], other["evidence_manifest"]
-        )
         for specialist, ranges in other["support_ranges"].items():
             target["support_ranges"][specialist] = StructuralMemory._merge_ranges(
                 target["support_ranges"].get(specialist, []), ranges
@@ -450,6 +459,7 @@ class StructuralMemory:
         key = (claim.entity_id, claim.predicate)
         episodes = self._episodes.setdefault(key, [])
         value_digest = digest(claim.value)
+        evidence_added = self._add_evidence(claim)
 
         matching = [
             ep for ep in episodes
@@ -458,10 +468,11 @@ class StructuralMemory:
             and ep["start_frame"] <= claim.frame_index <= ep["end_frame"]
         ]
         if matching:
-            changed = self._add_episode_support(matching[0], claim)
-            if changed:
+            support_added = self._add_episode_support(matching[0], claim)
+            if evidence_added or support_added:
                 self._revision += 1
-            return changed
+                return True
+            return False
 
         adjacent = [
             ep for ep in episodes
@@ -474,7 +485,7 @@ class StructuralMemory:
         ]
         if adjacent:
             episode = adjacent[0]
-            self._add_episode_support(episode, claim)
+            changed = self._add_episode_support(episode, claim) or evidence_added
             for other in list(episodes):
                 if other is episode:
                     continue
@@ -486,8 +497,10 @@ class StructuralMemory:
                 ):
                     self._merge_episodes(episode, other)
                     episodes.remove(other)
-            self._revision += 1
-            return True
+                    changed = True
+            if changed:
+                self._revision += 1
+            return changed
 
         episode = {
             "entity_id": claim.entity_id,
@@ -501,7 +514,6 @@ class StructuralMemory:
             "intention_id": claim.intention_id,
             "intention_revision": claim.intention_revision,
             "support_ranges": {},
-            "evidence_manifest": [],
             "first_evidence_ref": claim.evidence_ref,
             "last_evidence_ref": claim.evidence_ref,
             "first_frame_digest": claim.frame_digest,
@@ -523,7 +535,6 @@ class StructuralMemory:
             ):
                 rows.append({
                     **episode,
-                    "evidence_manifest": [dict(item) for item in episode["evidence_manifest"]],
                     "support_ranges": {
                         specialist: [list(pair) for pair in ranges]
                         for specialist, ranges in sorted(episode["support_ranges"].items())
@@ -595,6 +606,10 @@ class StructuralMemory:
             "memory_id": self.memory_id,
             "revision": self.revision,
             "episodes": list(self.facts()),
+            "evidence_manifest": [
+                dict(record) for _key, record in sorted(self._evidence_manifest.items())
+            ],
+            "evidence_count": len(self._evidence_manifest),
             "conflicts": list(self.conflicts()),
             "claim_count": self.claim_count,
         }
@@ -605,8 +620,8 @@ class StructuralMemory:
     def from_model_view(cls, value: Mapping[str, Any]) -> "StructuralMemory":
         """Reconstruct and independently validate one immutable structural snapshot."""
         expected_top = {
-            "schema", "memory_id", "revision", "episodes",
-            "conflicts", "claim_count", "model_digest",
+            "schema", "memory_id", "revision", "episodes", "evidence_manifest",
+            "evidence_count", "conflicts", "claim_count", "model_digest",
         }
         if not isinstance(value, Mapping) or set(value) != expected_top:
             raise MemoryContractError("structural memory snapshot schema mismatch")
@@ -619,18 +634,51 @@ class StructuralMemory:
             raise MemoryContractError("structural memory revision is invalid")
         if type(value["claim_count"]) is not int or value["claim_count"] < 0:
             raise MemoryContractError("structural memory claim count is invalid")
+        if type(value["evidence_count"]) is not int or value["evidence_count"] < 0:
+            raise MemoryContractError("structural memory evidence count is invalid")
         if not isinstance(value["episodes"], list) or not isinstance(value["conflicts"], list):
             raise MemoryContractError("structural memory episodes/conflicts must be arrays")
+        if not isinstance(value["evidence_manifest"], list):
+            raise MemoryContractError("structural evidence manifest must be an array")
 
         memory = cls(value["memory_id"])
+        for raw in value["evidence_manifest"]:
+            expected_evidence = {
+                "evidence_id", "source_id", "ground_version", "intention_id",
+                "intention_revision", "frame_index", "source_pin",
+                "evidence_ref", "frame_digest",
+            }
+            if not isinstance(raw, Mapping) or set(raw) != expected_evidence:
+                raise MemoryContractError("structural evidence record schema mismatch")
+            pin = SourcePin.from_dict(raw["source_pin"])
+            body = {key: raw[key] for key in expected_evidence if key != "evidence_id"}
+            if (
+                not isinstance(raw["source_id"], str) or not raw["source_id"]
+                or pin.source_id != raw["source_id"]
+                or not isinstance(raw["ground_version"], str) or not raw["ground_version"]
+                or not isinstance(raw["intention_id"], str) or not raw["intention_id"]
+                or type(raw["intention_revision"]) is not int or raw["intention_revision"] < 0
+                or type(raw["frame_index"]) is not int or raw["frame_index"] < 0
+                or not isinstance(raw["evidence_ref"], str) or not raw["evidence_ref"]
+                or not isinstance(raw["frame_digest"], str) or len(raw["frame_digest"]) != 64
+                or any(ch not in "0123456789abcdef" for ch in raw["frame_digest"])
+                or raw["evidence_id"] != digest(body)
+            ):
+                raise MemoryContractError("structural evidence record is invalid")
+            if raw["evidence_id"] in memory._evidence_manifest:
+                raise MemoryContractError("duplicate structural evidence identity")
+            memory._evidence_manifest[raw["evidence_id"]] = dict(raw)
+        if len(memory._evidence_manifest) != value["evidence_count"]:
+            raise MemoryContractError("structural evidence count mismatch")
+
         for raw in value["episodes"]:
             expected_episode = {
                 "entity_id", "predicate", "value", "value_digest",
                 "start_frame", "end_frame", "source_id", "ground_version",
                 "intention_id", "intention_revision", "support_ranges",
-                "evidence_manifest", "first_evidence_ref", "last_evidence_ref",
-                "first_frame_digest", "last_frame_digest", "min_confidence",
-                "supporting_specialists", "support_count",
+                "first_evidence_ref", "last_evidence_ref", "first_frame_digest",
+                "last_frame_digest", "min_confidence", "supporting_specialists",
+                "support_count",
             }
             if not isinstance(raw, Mapping) or set(raw) != expected_episode:
                 raise MemoryContractError("structural memory episode schema mismatch")
@@ -671,7 +719,7 @@ class StructuralMemory:
                         or pair[0] < raw["start_frame"]
                         or pair[1] > raw["end_frame"]
                         or pair[0] > pair[1]
-                        or pair[0] <= previous_end + 0
+                        or pair[0] <= previous_end
                     ):
                         raise MemoryContractError("structural support interval is invalid or overlapping")
                     normalized.append([pair[0], pair[1]])
@@ -691,50 +739,6 @@ class StructuralMemory:
             ):
                 raise MemoryContractError("structural support summary does not match intervals")
 
-            if not isinstance(raw["evidence_manifest"], list) or not raw["evidence_manifest"]:
-                raise MemoryContractError("structural evidence manifest is empty")
-            evidence_manifest = []
-            seen_evidence = set()
-            for item in raw["evidence_manifest"]:
-                if not isinstance(item, Mapping) or set(item) != {
-                    "frame_index", "source_pin", "evidence_ref", "frame_digest"
-                }:
-                    raise MemoryContractError("structural evidence reference schema mismatch")
-                pin = SourcePin.from_dict(item["source_pin"])
-                frame = item["frame_index"]
-                if (
-                    pin.source_id != raw["source_id"]
-                    or type(frame) is not int
-                    or not raw["start_frame"] <= frame <= raw["end_frame"]
-                    or not isinstance(item["evidence_ref"], str)
-                    or not item["evidence_ref"]
-                    or not isinstance(item["frame_digest"], str)
-                    or len(item["frame_digest"]) != 64
-                    or any(ch not in "0123456789abcdef" for ch in item["frame_digest"])
-                ):
-                    raise MemoryContractError("structural evidence reference is invalid")
-                record = {
-                    "frame_index": frame,
-                    "source_pin": pin.to_dict(),
-                    "evidence_ref": item["evidence_ref"],
-                    "frame_digest": item["frame_digest"],
-                }
-                record_digest = digest(record)
-                if record_digest in seen_evidence:
-                    raise MemoryContractError("structural evidence manifest contains duplicates")
-                seen_evidence.add(record_digest)
-                evidence_manifest.append(record)
-            evidence_manifest.sort(key=lambda item: (
-                item["frame_index"], item["source_pin"]["revision"],
-                item["evidence_ref"], item["frame_digest"],
-            ))
-            for name in ("first_frame_digest", "last_frame_digest"):
-                if (
-                    not isinstance(raw[name], str) or len(raw[name]) != 64
-                    or any(ch not in "0123456789abcdef" for ch in raw[name])
-                ):
-                    raise MemoryContractError("structural boundary frame digest is invalid")
-
             episode = {
                 key: raw[key] for key in (
                     "entity_id", "predicate", "value", "value_digest",
@@ -745,7 +749,30 @@ class StructuralMemory:
                 )
             }
             episode["support_ranges"] = support_ranges
-            episode["evidence_manifest"] = evidence_manifest
+            matching_evidence = [
+                item for item in memory._evidence_manifest.values()
+                if (
+                    item["source_id"] == episode["source_id"]
+                    and item["ground_version"] == episode["ground_version"]
+                    and item["intention_id"] == episode["intention_id"]
+                    and item["intention_revision"] == episode["intention_revision"]
+                    and episode["start_frame"] <= item["frame_index"] <= episode["end_frame"]
+                )
+            ]
+            start_refs = [
+                item for item in matching_evidence
+                if item["frame_index"] == episode["start_frame"]
+                and item["evidence_ref"] == episode["first_evidence_ref"]
+                and item["frame_digest"] == episode["first_frame_digest"]
+            ]
+            end_refs = [
+                item for item in matching_evidence
+                if item["frame_index"] == episode["end_frame"]
+                and item["evidence_ref"] == episode["last_evidence_ref"]
+                and item["frame_digest"] == episode["last_frame_digest"]
+            ]
+            if not start_refs or not end_refs:
+                raise MemoryContractError("structural episode boundary evidence is unavailable")
             memory._episodes.setdefault(
                 (episode["entity_id"], episode["predicate"]), []
             ).append(episode)
