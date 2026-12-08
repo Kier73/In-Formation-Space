@@ -107,6 +107,7 @@ def benchmark_active_vision(
     median_ns = statistics.median(batch_times)
     return {
         "task": "stream token fan-out into five specialists and shared temporal structural memory",
+        "execution_mode": "serial Python reference fan-out; parallel classifier capacity is analytic only",
         "tokens_per_batch": tokens_per_batch,
         "repetitions": repetitions,
         "median_ns_per_token": median_ns,
@@ -261,6 +262,19 @@ def analytic_report(bytes_per_token: int = 3) -> dict[str, Any]:
         )
     )
     workloads = standard_workloads(bytes_per_token)
+    patch_workloads = {
+        str(patch_pixels): [
+            FrameWorkload(
+                workload.name + "/" + str(patch_pixels) + "-pixel-token",
+                workload.width, workload.height, workload.frames_per_second,
+                token_patch_pixels=patch_pixels,
+                bytes_per_token=bytes_per_token,
+                source_bytes_per_pixel=3,
+            )
+            for workload in workloads
+        ]
+        for patch_pixels in (16, 64, 256, 1024)
+    }
     return {
         "status": "analytic scenario; not measured hardware performance",
         "bytes_per_token": bytes_per_token,
@@ -268,14 +282,29 @@ def analytic_report(bytes_per_token: int = 3) -> dict[str, Any]:
         "parallel_specialist_pipeline_unbatched_pool": per_claim_pool,
         "parallel_specialist_pipeline_batched_pool": batched_pool,
         "workloads": {
-            "unbatched_pool": [
-                workload_feasibility(workload, per_claim_pool, rolling_cache_tokens=4096)
-                for workload in workloads
-            ],
-            "batched_pool": [
-                workload_feasibility(workload, batched_pool, rolling_cache_tokens=4096)
-                for workload in workloads
-            ],
+            "one_token_per_pixel": {
+                "unbatched_pool": [
+                    workload_feasibility(workload, per_claim_pool, rolling_cache_tokens=4096)
+                    for workload in workloads
+                ],
+                "batched_pool": [
+                    workload_feasibility(workload, batched_pool, rolling_cache_tokens=4096)
+                    for workload in workloads
+                ],
+            },
+            "patch_tokens": {
+                patch_size_pixels: {
+                    "unbatched_pool": [
+                        workload_feasibility(workload, per_claim_pool, rolling_cache_tokens=4096)
+                        for workload in patch_group
+                    ],
+                    "batched_pool": [
+                        workload_feasibility(workload, batched_pool, rolling_cache_tokens=4096)
+                        for workload in patch_group
+                    ],
+                }
+                for patch_size_pixels, patch_group in patch_workloads.items()
+            },
         },
         "interpretation": (
             "Per-stage service capacity constrains steady-state input rate. Independent "
