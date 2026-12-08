@@ -302,7 +302,10 @@ class SpecialistRule:
 class StructuralMemory:
     """Shared temporal fact graph; values compact, exact external evidence pins remain."""
 
-    def __init__(self):
+    def __init__(self, memory_id: str = "pixel.structural.default"):
+        if not isinstance(memory_id, str) or not memory_id:
+            raise ValueError("memory_id must be a non-empty string")
+        self.memory_id = memory_id
         self._episodes: dict[tuple[str, str], list[dict[str, Any]]] = {}
         self._revision = 0
 
@@ -589,6 +592,7 @@ class StructuralMemory:
     def model_view(self) -> dict[str, Any]:
         body = {
             "schema": "pixel.structural-memory-view.v1",
+            "memory_id": self.memory_id,
             "revision": self.revision,
             "episodes": list(self.facts()),
             "conflicts": list(self.conflicts()),
@@ -596,6 +600,166 @@ class StructuralMemory:
         }
         body["model_digest"] = digest(body)
         return body
+
+    @classmethod
+    def from_model_view(cls, value: Mapping[str, Any]) -> "StructuralMemory":
+        """Reconstruct and independently validate one immutable structural snapshot."""
+        expected_top = {
+            "schema", "memory_id", "revision", "episodes",
+            "conflicts", "claim_count", "model_digest",
+        }
+        if not isinstance(value, Mapping) or set(value) != expected_top:
+            raise MemoryContractError("structural memory snapshot schema mismatch")
+        if value["schema"] != "pixel.structural-memory-view.v1":
+            raise MemoryContractError("unsupported structural memory snapshot")
+        body = {key: value[key] for key in expected_top if key != "model_digest"}
+        if value["model_digest"] != digest(body):
+            raise MemoryContractError("structural memory snapshot digest mismatch")
+        if type(value["revision"]) is not int or value["revision"] < 0:
+            raise MemoryContractError("structural memory revision is invalid")
+        if type(value["claim_count"]) is not int or value["claim_count"] < 0:
+            raise MemoryContractError("structural memory claim count is invalid")
+        if not isinstance(value["episodes"], list) or not isinstance(value["conflicts"], list):
+            raise MemoryContractError("structural memory episodes/conflicts must be arrays")
+
+        memory = cls(value["memory_id"])
+        for raw in value["episodes"]:
+            expected_episode = {
+                "entity_id", "predicate", "value", "value_digest",
+                "start_frame", "end_frame", "source_id", "ground_version",
+                "intention_id", "intention_revision", "support_ranges",
+                "evidence_manifest", "first_evidence_ref", "last_evidence_ref",
+                "first_frame_digest", "last_frame_digest", "min_confidence",
+                "supporting_specialists", "support_count",
+            }
+            if not isinstance(raw, Mapping) or set(raw) != expected_episode:
+                raise MemoryContractError("structural memory episode schema mismatch")
+            for name in (
+                "entity_id", "predicate", "source_id", "ground_version",
+                "intention_id", "first_evidence_ref", "last_evidence_ref",
+            ):
+                if not isinstance(raw[name], str) or not raw[name]:
+                    raise MemoryContractError("structural memory episode has invalid " + name)
+            if type(raw["start_frame"]) is not int or raw["start_frame"] < 0:
+                raise MemoryContractError("structural episode start frame is invalid")
+            if type(raw["end_frame"]) is not int or raw["end_frame"] < raw["start_frame"]:
+                raise MemoryContractError("structural episode end frame is invalid")
+            if type(raw["intention_revision"]) is not int or raw["intention_revision"] < 0:
+                raise MemoryContractError("structural episode Intention revision is invalid")
+            if raw["value_digest"] != digest(raw["value"]):
+                raise MemoryContractError("structural episode value digest mismatch")
+            if (
+                not isinstance(raw["min_confidence"], (int, float))
+                or isinstance(raw["min_confidence"], bool)
+                or not math.isfinite(float(raw["min_confidence"]))
+                or not 0 <= raw["min_confidence"] <= 1
+            ):
+                raise MemoryContractError("structural episode confidence is invalid")
+            if not isinstance(raw["support_ranges"], Mapping):
+                raise MemoryContractError("structural support ranges must be a mapping")
+
+            support_ranges: dict[str, list[list[int]]] = {}
+            for specialist, ranges in raw["support_ranges"].items():
+                if not isinstance(specialist, str) or not specialist or not isinstance(ranges, list):
+                    raise MemoryContractError("structural support range entry is invalid")
+                previous_end = -1
+                normalized = []
+                for pair in ranges:
+                    if (
+                        not isinstance(pair, list) or len(pair) != 2
+                        or type(pair[0]) is not int or type(pair[1]) is not int
+                        or pair[0] < raw["start_frame"]
+                        or pair[1] > raw["end_frame"]
+                        or pair[0] > pair[1]
+                        or pair[0] <= previous_end + 0
+                    ):
+                        raise MemoryContractError("structural support interval is invalid or overlapping")
+                    normalized.append([pair[0], pair[1]])
+                    previous_end = pair[1]
+                if not normalized:
+                    raise MemoryContractError("structural specialist has an empty support interval list")
+                support_ranges[specialist] = normalized
+            support_count = sum(
+                end - start + 1
+                for ranges in support_ranges.values()
+                for start, end in ranges
+            )
+            if (
+                type(raw["support_count"]) is not int
+                or raw["support_count"] != support_count
+                or raw["supporting_specialists"] != sorted(support_ranges)
+            ):
+                raise MemoryContractError("structural support summary does not match intervals")
+
+            if not isinstance(raw["evidence_manifest"], list) or not raw["evidence_manifest"]:
+                raise MemoryContractError("structural evidence manifest is empty")
+            evidence_manifest = []
+            seen_evidence = set()
+            for item in raw["evidence_manifest"]:
+                if not isinstance(item, Mapping) or set(item) != {
+                    "frame_index", "source_pin", "evidence_ref", "frame_digest"
+                }:
+                    raise MemoryContractError("structural evidence reference schema mismatch")
+                pin = SourcePin.from_dict(item["source_pin"])
+                frame = item["frame_index"]
+                if (
+                    pin.source_id != raw["source_id"]
+                    or type(frame) is not int
+                    or not raw["start_frame"] <= frame <= raw["end_frame"]
+                    or not isinstance(item["evidence_ref"], str)
+                    or not item["evidence_ref"]
+                    or not isinstance(item["frame_digest"], str)
+                    or len(item["frame_digest"]) != 64
+                    or any(ch not in "0123456789abcdef" for ch in item["frame_digest"])
+                ):
+                    raise MemoryContractError("structural evidence reference is invalid")
+                record = {
+                    "frame_index": frame,
+                    "source_pin": pin.to_dict(),
+                    "evidence_ref": item["evidence_ref"],
+                    "frame_digest": item["frame_digest"],
+                }
+                record_digest = digest(record)
+                if record_digest in seen_evidence:
+                    raise MemoryContractError("structural evidence manifest contains duplicates")
+                seen_evidence.add(record_digest)
+                evidence_manifest.append(record)
+            evidence_manifest.sort(key=lambda item: (
+                item["frame_index"], item["source_pin"]["revision"],
+                item["evidence_ref"], item["frame_digest"],
+            ))
+            for name in ("first_frame_digest", "last_frame_digest"):
+                if (
+                    not isinstance(raw[name], str) or len(raw[name]) != 64
+                    or any(ch not in "0123456789abcdef" for ch in raw[name])
+                ):
+                    raise MemoryContractError("structural boundary frame digest is invalid")
+
+            episode = {
+                key: raw[key] for key in (
+                    "entity_id", "predicate", "value", "value_digest",
+                    "start_frame", "end_frame", "source_id", "ground_version",
+                    "intention_id", "intention_revision", "first_evidence_ref",
+                    "last_evidence_ref", "first_frame_digest", "last_frame_digest",
+                    "min_confidence",
+                )
+            }
+            episode["support_ranges"] = support_ranges
+            episode["evidence_manifest"] = evidence_manifest
+            memory._episodes.setdefault(
+                (episode["entity_id"], episode["predicate"]), []
+            ).append(episode)
+
+        for episodes in memory._episodes.values():
+            episodes.sort(key=lambda ep: (ep["start_frame"], ep["value_digest"]))
+        memory._revision = value["revision"]
+        if memory.claim_count != value["claim_count"]:
+            raise MemoryContractError("structural memory total claim count mismatch")
+        if list(memory.conflicts()) != value["conflicts"]:
+            raise MemoryContractError("structural memory conflict projection mismatch")
+        if memory.model_view() != dict(value):
+            raise MemoryContractError("structural memory snapshot did not round-trip canonically")
+        return memory
 
     def payload_bytes(self) -> int:
         return len(canonical_bytes(self.model_view()))
