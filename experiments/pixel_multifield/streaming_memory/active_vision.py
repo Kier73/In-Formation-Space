@@ -330,6 +330,10 @@ class StructuralMemory:
     def fact_count(self) -> int:
         return sum(len(eps) for eps in self._episodes.values())
 
+    @property
+    def evidence_count(self) -> int:
+        return len(self._evidence_manifest)
+
     @staticmethod
     def _same_lineage(episode: Mapping[str, Any], claim: StructuralClaim) -> bool:
         # Source revision is retained per frame, but is not itself the identity
@@ -877,6 +881,11 @@ class ActiveVisionInterpreter:
                 "revision": self.memory.revision,
                 "claims": self.memory.claim_count,
                 "episodes": self.memory.fact_count,
+                "unique_frame_evidence_records": self.memory.evidence_count,
+                "evidence_records_per_claim": (
+                    self.memory.evidence_count / self.memory.claim_count
+                    if self.memory.claim_count else 0.0
+                ),
                 "conflicts": self.memory.conflict_count,
                 "canonical_payload_bytes": self.memory.payload_bytes(),
                 "raw_sensory_payload_bytes": 0,
