@@ -80,14 +80,19 @@ HTML = """<!doctype html>
     staged = Boolean(config.staged);
     done = Boolean(config.done);
     result.textContent = done ? route.toUpperCase() : "";
+    document.getElementById("stage").blur();
   };
 
-  document.getElementById("stage").addEventListener("click", () => {
+  document.getElementById("stage").addEventListener("click", (event) => {
     if (!done) staged = true;
+    // Normalize the post-click focus state so the action changes only the
+    // hidden staged flag, not a presentation/accessibility focus indicator.
+    event.currentTarget.blur();
   });
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "ArrowRight" && staged && !done) {
+      event.preventDefault();
       done = true;
       result.textContent = route.toUpperCase();
     }
