@@ -579,8 +579,23 @@ def run_experiment(output_dir: Path) -> dict[str, Any]:
         transition_fn=lambda state, action: transition_table[(state, action)],
     )
 
-    if _partition_count(no_action_quotient.stable_partition) != 4:
-        raise AssertionError("current-view quotient should contain three visible classes")
+    current_partition_count = _partition_count(no_action_quotient.stable_partition)
+    if current_partition_count != 4:
+        debug = {
+            "observed_class_count": current_partition_count,
+            "partition": [list(block) for block in no_action_quotient.stable_partition],
+            "observations": {
+                state: {
+                    test: captures[state].observation(test)
+                    for test in OBSERVATION_TESTS
+                }
+                for state in STATES
+            },
+        }
+        raise AssertionError(
+            "expected four current-view classes (initial pair, staged pair, "
+            "two visible results): " + json.dumps(debug, sort_keys=True)
+        )
     if stable_quotient.initial_block_count != 4:
         raise AssertionError("action refinement must begin from the current-view quotient")
     if stable_quotient.stable_block_count != 6 or stable_quotient.refinement_rounds != 2:
