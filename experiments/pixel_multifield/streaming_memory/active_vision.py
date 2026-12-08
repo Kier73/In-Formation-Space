@@ -332,19 +332,26 @@ class StructuralMemory:
         return any(start <= frame <= end for start, end in ranges)
 
     @staticmethod
-    def _add_support(episode: dict[str, Any], specialist_id: str, frame: int) -> bool:
-        ranges = [list(pair) for pair in episode["support_ranges"].get(specialist_id, [])]
-        if StructuralMemory._contains(ranges, frame):
-            return False
-        ranges.append([frame, frame])
-        ranges.sort()
+    def _merge_ranges(existing: Sequence[Sequence[int]],
+                      incoming: Sequence[Sequence[int]]) -> list[list[int]]:
         merged: list[list[int]] = []
-        for start, end in ranges:
+        for start, end in sorted(
+            [list(pair) for pair in existing] + [list(pair) for pair in incoming]
+        ):
             if merged and start <= merged[-1][1] + 1:
                 merged[-1][1] = max(merged[-1][1], end)
             else:
                 merged.append([start, end])
-        episode["support_ranges"][specialist_id] = merged
+        return merged
+
+    @staticmethod
+    def _add_support(episode: dict[str, Any], specialist_id: str, frame: int) -> bool:
+        ranges = [list(pair) for pair in episode["support_ranges"].get(specialist_id, [])]
+        if StructuralMemory._contains(ranges, frame):
+            return False
+        episode["support_ranges"][specialist_id] = StructuralMemory._merge_ranges(
+            ranges, ((frame, frame),)
+        )
         return True
 
     @staticmethod
@@ -410,22 +417,23 @@ class StructuralMemory:
                     and other["start_frame"] <= episode["end_frame"] + 1
                     and episode["start_frame"] <= other["end_frame"] + 1
                 ):
-                    episode["start_frame"] = min(
-                        episode["start_frame"], other["start_frame"]
-                    )
-                    episode["end_frame"] = max(
-                        episode["end_frame"], other["end_frame"]
-                    )
-                    for specialist, ranges in other["support_ranges"].items():
-                        for start, end in ranges:
-                            for frame in range(start, end + 1):
-                                self._add_support(episode, specialist, frame)
-                    if other["start_frame"] < episode["start_frame"]:
+                    old_start = episode["start_frame"]
+                    old_end = episode["end_frame"]
+                    if other["start_frame"] < old_start:
                         episode["first_evidence_ref"] = other["first_evidence_ref"]
                         episode["first_frame_digest"] = other["first_frame_digest"]
-                    if other["end_frame"] > episode["end_frame"]:
+                    if other["end_frame"] > old_end:
                         episode["last_evidence_ref"] = other["last_evidence_ref"]
                         episode["last_frame_digest"] = other["last_frame_digest"]
+                    episode["start_frame"] = min(old_start, other["start_frame"])
+                    episode["end_frame"] = max(old_end, other["end_frame"])
+                    for specialist, ranges in other["support_ranges"].items():
+                        episode["support_ranges"][specialist] = self._merge_ranges(
+                            episode["support_ranges"].get(specialist, []), ranges
+                        )
+                    episode["min_confidence"] = min(
+                        episode["min_confidence"], other["min_confidence"]
+                    )
                     episodes.remove(other)
             self._revision += 1
             return True
