@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Any, Mapping
 
-from contracts import ActionAdmission, ActionCandidate, SnapshotStamp, admit_action, canonical_bytes, digest
+from experiments.pixel_multifield.affordance_replay.contracts import ActionAdmission, ActionCandidate, SnapshotStamp, admit_action, canonical_bytes, digest
 
 SCHEMA = "pixel.action.lifecycle.v1"
 ACTION_NAMESPACE = "pixel.visual-action"
