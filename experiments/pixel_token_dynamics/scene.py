@@ -383,8 +383,8 @@ def aggregate_coarse(features: np.ndarray) -> np.ndarray:
     out = np.empty((COARSE_GRID * COARSE_GRID, features.shape[1]), dtype=np.float64)
     for y in range(COARSE_GRID):
         for x in range(COARSE_GRID):
-            block = features[(2*y)*GRID+2*x:(2*y)*GRID+2*x+2]
-            rows = np.stack((block[0], block[1], block[GRID], block[GRID+1]))
+            indices = (2*y)*GRID + 2*x, (2*y)*GRID + 2*x + 1, (2*y+1)*GRID + 2*x, (2*y+1)*GRID + 2*x + 1
+            rows = features[list(indices)]
             out[y * COARSE_GRID + x] = rows.mean(axis=0)
     return out
 
