@@ -241,28 +241,46 @@ def analytic_report(bytes_per_token: int = 3) -> dict[str, Any]:
         single_lane_ceiling(service_ns, bytes_per_token)
         for service_ns in (1, 2, 5, 10, 20, 50, 100, 500, 1000)
     ]
-    pipeline = pipeline_capacity((
+    specialist_stages = (
         ServiceStage("external-stream-read", 3.0, workers=2),
         ServiceStage("cache-append-evict", 1.0, workers=1),
         ServiceStage("colour-model", 8.0, workers=4),
         ServiceStage("geometry-model", 12.0, workers=4),
         ServiceStage("motion-model", 20.0, workers=2),
         ServiceStage("occlusion-model", 6.0, workers=2),
-        ServiceStage("shared-memory-pool", 5.0, workers=1, calls_per_token=4.0),
-    ))
+    )
+    per_claim_pool = pipeline_capacity(
+        specialist_stages + (
+            ServiceStage("shared-memory-pool-per-claim", 5.0, workers=1, calls_per_token=5.0),
+        )
+    )
+    batched_pool = pipeline_capacity(
+        specialist_stages + (
+            ServiceStage("shared-memory-pool-batched", 10.0, workers=1, calls_per_token=1.0),
+        )
+    )
+    workloads = standard_workloads(bytes_per_token)
     return {
         "status": "analytic scenario; not measured hardware performance",
         "bytes_per_token": bytes_per_token,
         "single_lane_ceilings": lanes,
-        "illustrative_parallel_specialist_pipeline": pipeline,
-        "workloads": [
-            workload_feasibility(workload, pipeline, rolling_cache_tokens=4096)
-            for workload in standard_workloads(bytes_per_token)
-        ],
+        "parallel_specialist_pipeline_unbatched_pool": per_claim_pool,
+        "parallel_specialist_pipeline_batched_pool": batched_pool,
+        "workloads": {
+            "unbatched_pool": [
+                workload_feasibility(workload, per_claim_pool, rolling_cache_tokens=4096)
+                for workload in workloads
+            ],
+            "batched_pool": [
+                workload_feasibility(workload, batched_pool, rolling_cache_tokens=4096)
+                for workload in workloads
+            ],
+        },
         "interpretation": (
             "Per-stage service capacity constrains steady-state input rate. Independent "
-            "specialists execute in parallel; pooled writes and external input remain "
-            "shared bottlenecks. If arrival exceeds any stage capacity, backlog grows "
+            "specialists execute in parallel. Five individual pool writes per input have "
+            "a different bound from one batched pool update; this is why shared-memory "
+            "merge cost matters. If arrival exceeds any stage capacity, backlog grows "
             "and the stream is no longer pseudo-continuous without a loss policy."
         ),
     }
