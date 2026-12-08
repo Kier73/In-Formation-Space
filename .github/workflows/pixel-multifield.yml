@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   visual-ground:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       PIXEL_REQUIRE_CROSS_REPO: "1"
