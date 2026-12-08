@@ -1,6 +1,6 @@
 # PIX-003 — Headless Chromium as a Visual Measurement Provider
 
-**Status:** Integration implementation added; awaiting the first pinned headless-browser CI execution.  
+**Status:** Executed successfully on pinned dependencies. PIX-003 CI run #48120500426 passed all seven browser tests and uploaded eight capture records.  
 **Date:** 8 December 2026.  
 **Research sequence:** PIX-001 visual Ground proposal and token ablations; PIX-002 chromatic scene / cross-repository dynamics; PIX-003 real renderer observation.
 
@@ -44,11 +44,12 @@ These examples formalize a subtle point: a browser page's DOM may be unchanged e
 
 ## 4. Exact evidence and interpretation
 
-Each of the eight canvas captures has three separate identities:
+Each of the eight canvas captures has four separate observation products:
 
 1. **PNG source bytes:** FileVisor's existing \`observe_range\` path accepts a complete in-memory range, reports actual byte/request counts, and emits a verifiable receipt. The source uses a synthetic URL only as a local identity label; no network request occurs.
 2. **Byte Ground:** VL-64's existing \`ground_for_capture\` identifies the PNG signature and IHDR dimensions and produces source Ground / observation digests. \`header_only=true\` and \`decode_scope=PNG-IHDR-not-verified-image-decode\` are required. The PNG pixels are not claimed to be decoded by VL-64.
-3. **Decoded raster:** Pillow decodes the screenshot to RGBA8. PIX-003 checks the dimensions and compares all decoded samples with the exact host-provided source raster. Structural-Vision then records a derived chromatic patch representation and a verified receipt witnessed by the FileVisor receipt.
+3. **Canvas backing-store readback:** Chromium's `getImageData` returns the exact RGBA8 samples originally supplied to `putImageData` for all eight captures. This path is separately digested and checked against the host fixture.
+4. **Compositor screenshot raster:** Playwright's canvas-element screenshot is decoded by Pillow to RGBA8. The PNG bytes decode consistently, but the compositor screenshot does **not** equal the backing-store samples in this pinned renderer: maximum absolute channel difference 142, mean absolute error 8.374954, up to 1,536 differing pixels and 4,608 differing channel values per capture. The Structural-Vision receipt binds the exact PNG-to-RGBA decode and its derived chromatic patches; the compositor-to-backing-store difference is recorded separately as a renderer diagnostic, not silently treated as exact equality.
 
 DOM structure/text and accessibility snapshots are separately digested. They are compared across twin pages without being smuggled into the pixel vector.
 
@@ -74,6 +75,7 @@ The tests require:
 - VL-64 remains a byte Ground provider and PNG-header observer, not a pixel decoder.
 - Pillow is the declared raster decoder; its version is recorded.
 - DOM and accessibility evidence here are structural snapshots, not a complete semantic or application-state model.
+- The canvas backing store is exact, but the compositor screenshot differs from it under this pinned Chromium profile. The measured error is retained; its cause is not attributed to a single renderer stage in this experiment.
 - Browser rendering is pinned and constrained, but this first experiment does not yet vary DPR, fonts, viewport, colour profile or animation to study renderer-induced observation equivalence.
 - Actions are limited to local in-memory \`tick\` and \`reveal\` state changes. No external navigation, login, form submission or side-effecting action is performed.
 
