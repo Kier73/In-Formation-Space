@@ -747,8 +747,12 @@ def run() -> dict[str, Any]:
     hidden_state = oracle["hidden_target_state"]
     absent_state = oracle["absent_target_state"]
     negative, positive = oracle["velocity_twins"]
+    negative_next, positive_next = oracle["velocity_future"]
+    hidden_revealed, absent_revealed = oracle["reveal_future"]
     hidden_absence_equal = np.array_equal(hidden_state.rgba, absent_state.rgba)
+    revealed_future_different = not np.array_equal(hidden_revealed.rgba, absent_revealed.rgba)
     velocity_twins_equal = np.array_equal(negative.rgba, positive.rgba)
+    velocity_future_different = not np.array_equal(negative_next.rgba, positive_next.rgba)
     frame_channels = {
         "mean_rgb": [float(v) for v in observed_frame.rgba[..., :3].mean(axis=(0, 1))],
         "channel_std": [float(v) for v in observed_frame.rgba[..., :3].std(axis=(0, 1))],
@@ -815,7 +819,9 @@ def run() -> dict[str, Any]:
         "intention_sufficiency": {
             "temporal_state_uses_rgba_only": pixel_only_measurement_invariant,
             "same_raster_different_velocity": velocity_twins_equal,
+            "tick_produces_different_future_rasters": velocity_future_different,
             "same_raster_hidden_target_vs_absent": hidden_absence_equal,
+            "reveal_produces_different_future_rasters": revealed_future_different,
             "future_observation_witnesses": intervention,
         },
     }
