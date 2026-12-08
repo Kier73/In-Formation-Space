@@ -27,7 +27,7 @@ Each 8×8 fine patch contains visible RGBA sample marks. Four corner samples for
 3. Run GSM-004 over 256 measured patch addresses. Its learned compact model is admitted only with exact source reconstruction; mismatches become explicit residual overrides or trigger dense fallback.
 4. Run GSM-005 active, rank-designed and random interaction probes under the same 48-patch read budget; compare held-out interaction prediction.
 5. Run V.I.P morphogen-warped neighbourhood geometry, trophic-floored sheaf reweighting, and Physarum edge-budget construction over 64 coarse regions.
-6. Recall a partially observed chromatic phase field with V.I.P Kuramoto memory; fit a weak-form local temporal atlas; classify synthetic trajectories only against a verified Structural-Vision future-observation quotient; retain the five-gate output.
+6. Recall a partially observed chromatic phase field with V.I.P Kuramoto memory; fit a weak-form local temporal atlas; classify synthetic trajectories only against a verified Structural-Vision future-observation quotient; retain the five-gate output without promoting a failed envelope.
 7. Pass the scene trace through V.I.P's Structural-Vision-backed stream observer and record the exact routes and confirmed novelty events.
 
 ## The two decisive counterfactuals
@@ -37,6 +37,21 @@ Each 8×8 fine patch contains visible RGBA sample marks. Four corner samples for
 **Existence behind an opaque surface.** A target-present state behind a fully opaque occluder and a target-absent state render identical pixels. A passive observer must leave these states unresolved. A declared \`reveal\` intervention creates a visible distinction, and the quotient separates the states.
 
 These are not failures to be trained away. They establish a boundary on what the present observation can warrant and when a new intervention is worth acquiring.
+
+## Measured results
+
+The [pinned CI run](https://github.com/Kier73/In-Formation-Space/actions/runs/48116736332) passed: eight existing GSM tests and eleven PIX-002 integration tests. It retained the \`pix-002-chromatic-dynamic-ground\` JSON artifact.
+
+- **Ground:** 24 RGBA frames, 1,572,864 bytes total; all 24 FileVisor-style range receipts verify. Structural-Vision emits 320 units and 736 relationships with a verified receipt. VL-64 identifies the source as opaque bytes and does not claim image decoding.
+- **GSM-004:** selects the planted address geometry from 105 candidates, obtains zero validation MSE, and exactly reconstructs the complete 32,768-byte descriptor matrix using a 1,672-byte qualified representation with no residual overrides (about 19.6× smaller than this descriptor matrix, not the full image).
+- **GSM-005:** active, rank-designed, and random acquisition all discover the planted pair relation using 48 patch reads. All held-out predictions are within \(10^{-10}\); active is not better than the rank or random baselines on this simple synthetic source.
+- **V.I.P spatial graph:** 64 coarse nodes; 294 sheaf edges reweighted with a \(10^{-3}\) floor; Physarum retains 88 edges under the 30% budget. The six anchors remain connected, although the overall graph has 11 components.
+- **Kuramoto:** selects the correct one of four phase templates from 45.3% observed samples, six of which are corrupted; overlap is about 0.705.
+- **Weak-form atlas:** eight charts, relative residual 1.470, held-out one-step RMSE 0.334. Gate 1 fails its 0.400 threshold, so the five-gate envelope remains **HYPOTHESIS**, not certified. Gates 2–5 pass; 96 records are emitted with no Gate-4 rejections.
+- **Stream novelty:** confirms frames 1–5, 12–13, and 18–19. It flags the lighting/phase transitions but misses both occlusion transitions at frames 8 and 16; this configuration is not a qualified occlusion-change detector.
+- **Intention sufficiency:** same-pixel velocity twins diverge after \`tick\`; absent/hidden twins diverge after \`reveal\`. Both future distinctions are verified in rendered RGBA bytes and in the Structural-Vision quotient. The temporal descriptor is unchanged when hidden renderer metadata is blinded.
+
+These results characterize the declared synthetic fixture only. They do not establish real-image accuracy, general-purpose visual understanding, or a general advantage for active sensing.
 
 ## Pinned source revisions
 
