@@ -61,7 +61,12 @@ class CacheEntry:
     frame_index: int
     frame_digest: str
     payload: bytes
+    features: Mapping[str, Any]
     feature_digest: str
+
+    @property
+    def byte_count(self) -> int:
+        return len(self.payload) + len(canonical_bytes(dict(self.features)))
 
 
 class RollingSensoryCache:
@@ -105,10 +110,11 @@ class RollingSensoryCache:
         feature_digest = digest(dict(token.features))
         entry = CacheEntry(
             token.sequence, token.source_pin, token.evidence_ref,
-            token.frame_index, token.frame_digest, token.payload, feature_digest,
+            token.frame_index, token.frame_digest, token.payload,
+            dict(token.features), feature_digest,
         )
         self._entries[token.sequence] = entry
-        self._payload_bytes += len(entry.payload)
+        self._payload_bytes += entry.byte_count
         self.inserted += 1
         self.last_sequence = token.sequence
         if self.first_sequence is None:
@@ -121,7 +127,7 @@ class RollingSensoryCache:
             )
         ):
             _sequence, removed = self._entries.popitem(last=False)
-            self._payload_bytes -= len(removed.payload)
+            self._payload_bytes -= removed.byte_count
             self.overwritten += 1
         return entry
 
@@ -396,10 +402,11 @@ class ActiveVisionInterpreter:
             raise TypeError("memory must be a StructuralMemory")
         self.cache = cache
         self.memory = memory
-        self.specialists = {rule.specialist_id: rule for rule in specialists}
+        rules = tuple(specialists)
+        self.specialists = {rule.specialist_id: rule for rule in rules}
         if not self.specialists:
             raise ValueError("at least one specialist is required")
-        if len(self.specialists) != len(tuple(specialists)):
+        if len(self.specialists) != len(rules):
             raise ValueError("specialist identities must be unique")
         self._last_claim_count = 0
 
@@ -510,13 +517,9 @@ def default_specialists() -> tuple[SpecialistRule, ...]:
 
 
 def _previous_feature(cache: tuple[CacheEntry, ...], name: str) -> Any:
-    # This synthetic fixture's current token is the last cache entry; the
-    # interpreter passes the current feature in the caller token. Use the
-    # cache predecessor for the previous coordinate.
     if len(cache) < 2:
         raise MemoryContractError("motion classifier needs a predecessor token")
-    # Only a digest is retained in CacheEntry; the external source reference
-    # is used to reacquire the previous feature in a real streaming adapter.
-    raise MemoryContractError(
-        "motion classifier requires an external previous-feature resolver"
-    )
+    previous = cache[-2].features
+    if name not in previous:
+        raise MemoryContractError("previous token has no " + name + " measurement")
+    return previous[name]
