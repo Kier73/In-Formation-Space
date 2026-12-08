@@ -486,7 +486,7 @@ def _kuramoto_phase_memory(frames: list[SceneFrame]) -> dict[str, Any]:
         observed, mask, gamma=0.35, dt=0.25, steps=50
     )
     overlaps = [
-        float(abs(np.mean(np.exp(1j * (reconstructed - template))))
+        float(abs(np.mean(np.exp(1j * (reconstructed - template)))))
         for template in templates
     ]
     selected = int(np.argmax(overlaps))
