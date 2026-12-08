@@ -73,7 +73,11 @@ conflicts. Same-value episodes compact across source revisions when source
 identity, Ground, and Intention remain fixed; the shared manifest preserves
 each exact revision and external reference. Model snapshots are computed on
 demand, not on every token; recomputing a full graph digest per input would
-turn the hot path into avoidable O(history) work.
+turn the hot path into avoidable O(history) work. Claims are indexed by
+entity, predicate, value digest, source identity, Ground, and Intention
+revision, so ordered inputs update only the relevant fact episodes. Delayed
+evidence still searches its same-value lineage for overlap and adjacent
+intervals; it is not discarded just because it arrived late.
 
 The FileVisor-backed persistence adapter in persistence.py commits immutable
 structural snapshots under a stable memory-id/revision operation identity.
