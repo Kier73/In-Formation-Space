@@ -211,11 +211,12 @@ def make_lanes(*, scenario: str = "quiet", burst: bool = False) -> tuple[Feature
             "motion.event": 0.50,
             "occlusion.state": 0.55,
         }
-        invert = (
-            ("motion.event",)
-            if scenario == "disagreement" and lane_id == "motion.phase"
-            else ()
-        )
+        # The disagreement fixture differs only on event-bearing patches:
+        # one motion lane detects above 0.50, the second above 0.99. Quiet
+        # regions should agree; motion/decay regions remain unresolved.
+        if scenario == "disagreement" and lane_id == "motion.phase":
+            thresholds["motion.event"] = 0.99
+        invert = ()
         spec = LaneSpec(
             lane_id=lane_id,
             backend="python",
