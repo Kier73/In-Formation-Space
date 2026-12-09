@@ -1,6 +1,7 @@
 """PIX-009 contract, tokenizer, scheduler, adapter and virtual-load tests."""
 from __future__ import annotations
 
+import io
 import shutil
 import subprocess
 from pathlib import Path
@@ -37,6 +38,14 @@ from experiments.pixel_multifield.adaptive_observation.simulation import (
 from experiments.pixel_multifield.adaptive_observation.tokenizer import (
     AdaptiveTokenizer,
     TokenizerConfig,
+)
+from experiments.pixel_multifield.adaptive_observation.radiance_adapter import (
+    RadianceObservationAdapter,
+    RawByteWindowAdapter,
+)
+from experiments.pixel_multifield.streaming_radiance.protocol import (
+    RAW_CHANNEL,
+    RadianceEmitter,
 )
 
 
@@ -118,6 +127,162 @@ class AdaptiveTokenizerTests(unittest.TestCase):
         self.assertEqual(len(tokens), 2)
         self.assertEqual(tokens[0].unit_ids, (units[0].unit_id,))
         self.assertEqual(tokens[1].unit_ids, (units[2].unit_id,))
+
+
+class RadianceObservationAdapterTests(unittest.TestCase):
+    def test_pxrd_raw_frames_become_source_pinned_units_and_adaptive_tokens(self):
+        source_revision_id = digest({"source": "virtual-byte-file", "revision": 3})
+        intention = IntentionSpec(
+            intention_id="inspect-byte-stream",
+            revision=2,
+            ground_version="byte-ground-v1",
+            required_predicates=("byte.entropy", "byte.boundaries"),
+            critical_predicates=("byte.boundaries",),
+            max_latency_ns=1_000_000,
+        )
+        emitter = RadianceEmitter(
+            stream_id="pixel009-byte-stream",
+            source_id="virtual-byte-file",
+            source_revision=3,
+            source_revision_id=source_revision_id,
+            ground_version=intention.ground_version,
+            intention_id=intention.intention_id,
+            intention_revision=intention.revision,
+        )
+        payload = (
+            b"AAAA" + b"BBBB" + b"ABCD" + b"\x00\x00\x00\x00"
+            + b"xxxx" + b"yyyy" + b"wxyz" + b"\xff\x00\xff\x00"
+        )
+        frames = tuple(emitter.iter_source(
+            io.BytesIO(payload),
+            chunk_size=16,
+            observers=(),
+        ))
+        adapter = RadianceObservationAdapter(
+            modality="bytes",
+            extractor_id="raw-byte-window-v1",
+            extractor=RawByteWindowAdapter(window_bytes=4),
+            intention=intention,
+        )
+        units = tuple(
+            unit
+            for frame in frames
+            for unit in adapter.observe(frame)
+        )
+        self.assertEqual(len(units), 8)
+        self.assertEqual([unit.sequence for unit in units], list(range(8)))
+        self.assertTrue(all(unit.source_revision_id == source_revision_id for unit in units))
+        self.assertTrue(all(unit.ground_version == intention.ground_version for unit in units))
+        self.assertTrue(all(unit.intention_revision == intention.revision for unit in units))
+        self.assertTrue(all(unit.modality == "bytes" for unit in units))
+        self.assertTrue(all("radiance://" in unit.evidence_ref for unit in units))
+        self.assertTrue(all(len(unit.frame_digest) == 64 for unit in units))
+        self.assertTrue(all("byte_entropy" in unit.features for unit in units))
+
+        state = adapter.state_dict()
+        restored_adapter = RadianceObservationAdapter(
+            modality="bytes",
+            extractor_id="raw-byte-window-v1",
+            extractor=RawByteWindowAdapter(window_bytes=4),
+            intention=intention,
+        )
+        restored_adapter.load_state_dict(state)
+        self.assertEqual(restored_adapter.state_dict(), state)
+        with self.assertRaises(ValueError):
+            RadianceObservationAdapter(
+                modality="bytes",
+                extractor_id="different-extractor",
+                extractor=RawByteWindowAdapter(window_bytes=4),
+                intention=intention,
+            ).load_state_dict(state)
+
+    def test_byte_units_flow_through_tokenizer_and_task_scheduler(self):
+        source_revision_id = digest({"source": "byte-stream-for-scheduling"})
+        intention = IntentionSpec(
+            intention_id="inspect-byte-stream",
+            revision=1,
+            ground_version="byte-ground-v1",
+            required_predicates=("byte.entropy", "byte.boundaries"),
+            critical_predicates=("byte.boundaries",),
+            min_independent_witnesses=1,
+            min_confidence_ppm=700_000,
+        )
+        emitter = RadianceEmitter(
+            stream_id="pixel009-byte-scheduler",
+            source_id="byte-source",
+            source_revision=0,
+            source_revision_id=source_revision_id,
+            ground_version=intention.ground_version,
+            intention_id=intention.intention_id,
+            intention_revision=intention.revision,
+        )
+        stream_data = bytes((i * 41 + (i // 4)) % 256 for i in range(128))
+        frames = tuple(emitter.iter_source(
+            io.BytesIO(stream_data),
+            chunk_size=32,
+            observers=(),
+        ))
+        adapter = RadianceObservationAdapter(
+            modality="bytes",
+            extractor_id="raw-byte-window-v1",
+            extractor=RawByteWindowAdapter(window_bytes=4),
+            intention=intention,
+        )
+        units = tuple(
+            unit
+            for frame in frames
+            for unit in adapter.observe(frame)
+        )
+        tokenizer = AdaptiveTokenizer(TokenizerConfig(max_units_per_token=8))
+        tokens = list(tokenizer.push_many(units))
+        tokens.extend(tokenizer.flush())
+        self.assertEqual(
+            [unit_id for token in tokens for unit_id in token.unit_ids],
+            [unit.unit_id for unit in units],
+        )
+
+        entropy_spec = LaneSpec(
+            lane_id="byte-entropy",
+            backend="python",
+            modalities=("bytes",),
+            predicates=("byte.entropy",),
+        )
+        boundary_spec_a = LaneSpec(
+            lane_id="byte-boundary-fast",
+            backend="python",
+            modalities=("bytes",),
+            predicates=("byte.boundaries",),
+            service_ns_per_unit=10_000,
+            worker_count=2,
+        )
+        boundary_spec_b = LaneSpec(
+            lane_id="byte-boundary-independent",
+            backend="python",
+            modalities=("bytes",),
+            predicates=("byte.boundaries",),
+            service_ns_per_unit=20_000,
+        )
+        lanes = (
+            FeatureRuleLane(entropy_spec, {"byte.entropy": "byte_entropy"}),
+            FeatureRuleLane(
+                boundary_spec_a,
+                {"byte.boundaries": "byte_transition_rate"},
+                boolean_thresholds={"byte.boundaries": 0.5},
+            ),
+            FeatureRuleLane(
+                boundary_spec_b,
+                {"byte.boundaries": "byte_transition_rate"},
+                boolean_thresholds={"byte.boundaries": 0.5},
+            ),
+        )
+        scheduler = AdaptiveObservationScheduler()
+        decision = scheduler.plan(tokens, intention, lanes)
+        execution = scheduler.execute(decision, tokens, intention, lanes)
+        self.assertTrue(execution.observations)
+        self.assertTrue(all(
+            result.status == SufficiencyStatus.SUFFICIENT
+            for result in execution.sufficiency.values()
+        ))
 
 
 class ObserverLaneTests(unittest.TestCase):
