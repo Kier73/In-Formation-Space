@@ -303,12 +303,26 @@ class ObserverLaneTests(unittest.TestCase):
         lanes = make_lanes()
         scheduler = AdaptiveObservationScheduler()
         decision = scheduler.plan(tokens, intention, lanes)
+        self.assertTrue(decision.verify())
         execution = scheduler.execute(decision, tokens, intention, lanes)
         self.assertTrue(decision.assignments)
         self.assertTrue(all(
             receipt.status == SufficiencyStatus.SUFFICIENT
+            and receipt.verify()
             for receipt in execution.sufficiency.values()
         ))
+        first_assignment = decision.assignments[0]
+        altered_assignment = replace(first_assignment, token_digest="f" * 64)
+        altered_decision = replace(
+            decision,
+            assignments=(altered_assignment,) + decision.assignments[1:],
+        )
+        self.assertFalse(altered_decision.verify())
+        with self.assertRaises(ValueError):
+            scheduler.execute(altered_decision, tokens, intention, lanes)
+        first_receipt = next(iter(execution.sufficiency.values()))
+        altered_receipt = replace(first_receipt, source_revision_id="e" * 64)
+        self.assertFalse(altered_receipt.verify())
         for predicate in ("motion.event", "occlusion.state"):
             self.assertTrue(all(
                 len(receipt.witness_lanes[predicate]) >= 2
