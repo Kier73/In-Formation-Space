@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Protocol
 
 from filevisor import OperationLedger, operation_identity
 
@@ -22,6 +22,15 @@ from protocol import (
 
 class RadianceSinkError(IOError):
     """External source sink differs from the admitted cursor."""
+
+
+class SourceSink(Protocol):
+    @property
+    def size(self) -> int: ...
+
+    def write_at(self, offset: int, payload: bytes) -> None: ...
+
+    def truncate_to(self, offset: int) -> None: ...
 
 
 class RadianceCheckpointError(ValueError):
@@ -150,7 +159,7 @@ class RadianceReceiver:
     def __init__(
         self,
         *,
-        sink: MemorySourceSink | FileSourceSink,
+        sink: SourceSink,
         memory: StructuralMemory | None = None,
         channel_handlers: Mapping[str, ChannelHandler] | None = None,
         cursor: RadianceCursor | None = None,
