@@ -44,6 +44,11 @@ extern "C" {
 #define PIXEL_LANE_RESULT_HYPOTHESIS   2u
 #define PIXEL_LANE_RESULT_AMBIGUOUS    3u
 #define PIXEL_LANE_RESULT_FAILED       4u
+/*
+ * VERIFIED is reserved for host-produced, independently-audited receipts.
+ * A plugin returning this status is rejected by AsyncLaneHost v1; plugins
+ * should return OBSERVED or HYPOTHESIS and let the host run its verifier.
+ */
 #define PIXEL_LANE_RESULT_VERIFIED     5u
 
 typedef struct PixelBytesV1 {
@@ -92,6 +97,8 @@ typedef struct PixelObservationBatchV1 {
 /*
  * canonical_claim_record must be canonical UTF-8 JSON. The host copies the
  * bytes before calling poll again. A claim must echo token/source/Ground/
+ * Intention digests. Plugins must not self-assign VERIFIED; that state is
+ * created only by a host-side verifier with its own implementation identity.
  * Intention digests and identify its predicate, value, confidence and evidence.
  * confidence_ppm is integer [0, 1,000,000]; no floating-point confidence crosses
  * the ABI.
