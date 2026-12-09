@@ -85,6 +85,58 @@ bytes to an external sink, and routes each projection to a specialist
 handler. A channel handler can feed the same shared StructuralMemory
 introduced in PIX-007.
 
+### Direct FileVisor source
+
+FileVisorRangeStream adapts the pinned FileVisor RemoteHTTPSource to this
+bounded binary-read interface. It calls describe() to establish the source
+identity and revision pin, then fetches one verified byte range per
+read(chunk_size) call. No complete local source copy is required before the
+first radiance frame can be emitted.
+
+A typical use is:
+
+~~~python
+from filevisor import RemoteHTTPSource, ResourceBudget
+from experiments.pixel_multifield.streaming_radiance.range_source import FileVisorRangeStream
+from experiments.pixel_multifield.streaming_radiance.protocol import RadianceEmitter
+from experiments.pixel_multifield.streaming_radiance.observers import default_observers
+
+remote = RemoteHTTPSource(
+    approved_https_url,
+    allowed_hosts={"approved.example"},
+    budget=ResourceBudget(max_bytes=64 * 1024, max_total_bytes=16 * 1024 * 1024),
+)
+source = FileVisorRangeStream(remote, chunk_size=64 * 1024)
+emitter = RadianceEmitter(
+    stream_id="session-identifier",
+    source_id=source.source_id,
+    source_revision=source.source_revision,
+    source_revision_id=source.source_revision_id,
+    ground_version="your-ground-version",
+    intention_id="your-active-intention",
+    intention_revision=1,
+)
+for frame in emitter.iter_source(
+    source, chunk_size=source.chunk_size,
+    observers=default_observers(frame_index_stride=source.chunk_size),
+):
+    receiver.ingest(frame)
+~~~
+
+A resumed stream constructs a new FileVisorRangeStream with the saved
+RevisionPin and start_offset=cursor.source_offset, then resumes the emitter
+with RadianceEmitter.resume(cursor). The adapter compares the current
+FileVisor descriptor's source and revision identity to the saved pin before
+reading further ranges.
+
+FileVisor's range implementation validates HTTPS host admission, public
+address resolution, exact Content-Range, ETag or Last-Modified consistency,
+identity content encoding, redirect refusal, and request/byte/memory budgets.
+The adapter imposes an additional safety rule: if the source has no stable
+revision validator, only a single bounded range that covers the entire object
+is admitted. It will not stitch several independently unversioned ranges into
+a purportedly coherent file. This is conservative by design.
+
 The source does not need to finish loading before interpretation begins.
 The source can keep producing frames while the receiver processes previous
 ones. If the receiver falls behind, RadianceFrameBuffer signals
@@ -175,6 +227,8 @@ Tests cover:
 - terminal manifest validation and incomplete-stream handling;
 - bounded buffer/backpressure without silent loss;
 - exact raw-source reconstruction through two independent observer channels;
+- bounded FileVisor range reads, revision-pin resume, and refusal of unsafe
+  multi-range streaming from unversioned sources;
 - FileVisor cursor+memory checkpointing;
 - a hard process death after an extra raw frame is written but before its
   cursor is committed, followed by tail truncation and exact resume.
@@ -212,7 +266,6 @@ content integrity but not cryptographic sender authentication, multi-host
 quorum, or anti-rollback authority. Those remain explicit integration
 requirements rather than hidden assumptions.
 
-The next build should attach FileVisor's actual streamed/range-read source
-adapter, then implement GPU/native batch observers and measure how many
-source bytes and structural distinctions they can absorb per second without
-losing transition-relevant information.
+The next build should replace fixture observers with GPU/native batch
+observers and measure how many source bytes and structural distinctions they
+can absorb per second without losing transition-relevant information.
