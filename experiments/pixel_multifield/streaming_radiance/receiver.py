@@ -353,7 +353,7 @@ class RadianceReceiver:
     def restore(
         cls,
         *,
-        sink: MemorySourceSink | FileSourceSink,
+        sink: SourceSink,
         memory: StructuralMemory,
         cursor: RadianceCursor,
         channel_handlers: Mapping[str, ChannelHandler] | None = None,
@@ -469,7 +469,7 @@ class RadianceCheckpointStore:
         self,
         stream_id: str,
         *,
-        sink: MemorySourceSink | FileSourceSink,
+        sink: SourceSink,
         channel_handlers: Mapping[str, ChannelHandler] | None = None,
         recent_origin_capacity: int = 256,
     ) -> tuple[RadianceReceiver, dict[str, Any]]:
