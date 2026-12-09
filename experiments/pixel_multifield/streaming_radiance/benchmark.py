@@ -71,7 +71,7 @@ def benchmark_case(
         for frame in emitter.iter_source(
             io.BytesIO(data),
             chunk_size=chunk_size,
-            observers=default_observers(),
+            observers=default_observers(frame_index_stride=chunk_size),
         ):
             encoded = frame.encode()
             wire_bytes += len(encoded)
