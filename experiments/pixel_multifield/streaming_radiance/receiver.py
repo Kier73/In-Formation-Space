@@ -137,6 +137,7 @@ class RadianceReceiver:
         self.stream_id: str | None = None
         self.source_id: str | None = None
         self.source_revision: int | None = None
+        self.source_revision_id: str | None = None
         self.ground_version: str | None = None
         self.intention_id: str | None = None
         self.intention_revision: int | None = None
@@ -155,6 +156,7 @@ class RadianceReceiver:
         self.stream_id = cursor.stream_id
         self.source_id = cursor.source_id
         self.source_revision = cursor.source_revision
+        self.source_revision_id = cursor.source_revision_id
         self.ground_version = cursor.ground_version
         self.intention_id = cursor.intention_id
         self.intention_revision = cursor.intention_revision
@@ -173,16 +175,17 @@ class RadianceReceiver:
             self.stream_id = frame.stream_id
             self.source_id = frame.source_id
             self.source_revision = frame.source_revision
+            self.source_revision_id = frame.source_revision_id
             self.ground_version = frame.ground_version
             self.intention_id = frame.intention_id
             self.intention_revision = frame.intention_revision
         expected = (
-            self.stream_id, self.source_id, self.source_revision, self.ground_version,
-            self.intention_id, self.intention_revision,
+            self.stream_id, self.source_id, self.source_revision, self.source_revision_id,
+            self.ground_version, self.intention_id, self.intention_revision,
         )
         actual = (
-            frame.stream_id, frame.source_id, frame.source_revision, frame.ground_version,
-            frame.intention_id, frame.intention_revision,
+            frame.stream_id, frame.source_id, frame.source_revision, frame.source_revision_id,
+            frame.ground_version, frame.intention_id, frame.intention_revision,
         )
         if expected != actual:
             raise RadianceProtocolError("frame source/Ground/Intention context changed mid-stream")
@@ -277,6 +280,7 @@ class RadianceReceiver:
             stream_id=self.stream_id,
             source_id=self.source_id,
             source_revision=self.source_revision,
+            source_revision_id=self.source_revision_id,
             ground_version=self.ground_version,
             intention_id=self.intention_id,
             intention_revision=self.intention_revision,
