@@ -826,6 +826,7 @@ class AsyncLaneHostTests(unittest.TestCase):
                 backend="python",
                 modalities=("image",),
                 predicates=("appearance.energy",),
+                service_ns_per_unit=1,
             ),
             {"appearance.energy": "luma_mean"},
         )
