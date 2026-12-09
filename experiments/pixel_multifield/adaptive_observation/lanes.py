@@ -1,7 +1,7 @@
 """Observer lane adapters and task-relative sufficiency evaluation."""
 from __future__ import annotations
 
-from typing import Mapping, Protocol, Sequence, runtime_checkable
+from typing import Callable, Mapping, Protocol, Sequence, runtime_checkable
 
 from experiments.pixel_multifield.affordance_replay.contracts import digest
 from .contracts import (
@@ -21,6 +21,9 @@ class ObservationLane(Protocol):
 
     @property
     def spec(self) -> LaneSpec: ...
+
+    @property
+    def contract_digest(self) -> str: ...
 
     def observe_batch(
         self,
@@ -68,10 +71,21 @@ class FeatureRuleLane:
         self.invert_boolean = frozenset(invert_boolean)
         if self.invert_boolean - set(mapping):
             raise ValueError("invert_boolean contains an unmapped predicate")
+        self._contract_digest = digest({
+            "schema": "pixel.feature-rule-lane.v1",
+            "lane_spec_digest": spec.contract_digest,
+            "predicate_features": dict(sorted(mapping.items())),
+            "boolean_thresholds": dict(sorted(self.boolean_thresholds.items())),
+            "invert_boolean": sorted(self.invert_boolean),
+        })
 
     @property
     def spec(self) -> LaneSpec:
         return self._spec
+
+    @property
+    def contract_digest(self) -> str:
+        return self._contract_digest
 
     def observe_batch(
         self,
@@ -103,7 +117,7 @@ class FeatureRuleLane:
                         value = not value
                 results.append(LaneObservation(
                     lane_id=self._spec.lane_id,
-                    lane_contract_digest=self._spec.contract_digest,
+                    lane_contract_digest=self.contract_digest
                     token_id=token.token_id,
                     token_digest=token.token_digest,
                     source_id=token.source_id,
@@ -228,6 +242,7 @@ class ModelHypothesisLane:
         spec: LaneSpec,
         propose: Callable[[AdaptiveToken, str, IntentionSpec], object],
         *,
+        model_contract_digest: str,
         verifier: Callable[[AdaptiveToken, str, object], bool] | None = None,
     ):
         if not isinstance(spec, LaneSpec):
@@ -236,13 +251,29 @@ class ModelHypothesisLane:
             raise TypeError("propose must be callable")
         if verifier is not None and not callable(verifier):
             raise TypeError("verifier must be callable")
+        if (
+            not isinstance(model_contract_digest, str)
+            or len(model_contract_digest) != 64
+            or any(ch not in "0123456789abcdef" for ch in model_contract_digest)
+        ):
+            raise ValueError("model_contract_digest must be a lowercase SHA-256 digest")
         self._spec = spec
+        self._contract_digest = digest({
+            "schema": "pixel.model-hypothesis-lane.v1",
+            "lane_spec_digest": spec.contract_digest,
+            "model_contract_digest": model_contract_digest,
+            "has_verifier": verifier is not None,
+        })
         self.propose = propose
         self.verifier = verifier
 
     @property
     def spec(self) -> LaneSpec:
         return self._spec
+
+    @property
+    def contract_digest(self) -> str:
+        return self._contract_digest
 
     def observe_batch(
         self,
@@ -277,7 +308,7 @@ class ModelHypothesisLane:
                 )
                 results.append(LaneObservation(
                     lane_id=self._spec.lane_id,
-                    lane_contract_digest=self._spec.contract_digest,
+                    lane_contract_digest=self.contract_digest
                     token_id=token.token_id,
                     token_digest=token.token_digest,
                     source_id=token.source_id,
