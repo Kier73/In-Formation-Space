@@ -246,11 +246,15 @@ class RadianceIntegrationTests(unittest.TestCase):
         data = source_bytes(10_003)
         frames, sink, memory, receiver = consume_stream(data, chunk_size=113)
         raw_frames = [frame for frame in frames if frame.channel == RAW_CHANNEL]
-        projection_frames = [frame for frame in frames if frame.channel != RAW_CHANNEL]
+        projection_frames = [
+            frame for frame in frames
+            if frame.channel != RAW_CHANNEL and frame.kind != "stream-end"
+        ]
         self.assertEqual(bytes(sink.data), data)
         self.assertEqual(len(projection_frames), len(raw_frames) * 2)
         self.assertEqual(receiver.source_offset, len(data))
         self.assertEqual(receiver.next_sequence, len(frames))
+        self.assertTrue(receiver.ended)
         self.assertEqual(memory.claim_count, len(raw_frames) * 2)
         self.assertEqual(memory.evidence_count, len(raw_frames))
         self.assertEqual(
@@ -278,6 +282,32 @@ class RadianceIntegrationTests(unittest.TestCase):
             ["first-byte-class"],
         )
         self.assertEqual(receiver.metrics()["raw_source_bytes"], 9)
+
+    def test_empty_source_emits_a_valid_end_marker(self):
+        emitter = make_emitter()
+        frames = tuple(emitter.iter_source(io.BytesIO(b""), observers=default_observers()))
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(frames[0].channel, "stream.control")
+        self.assertEqual(frames[0].kind, "stream-end")
+        receiver = RadianceReceiver(sink=MemorySourceSink())
+        receiver.ingest(frames[0])
+        self.assertTrue(receiver.ended)
+        self.assertEqual(receiver.source_offset, 0)
+        self.assertEqual(receiver.raw_frame_count, 0)
+
+    def test_stream_end_rejects_mismatched_source_length(self):
+        import json
+        emitter = make_emitter()
+        raw = emitter.emit(RAW_CHANNEL, b"abc")
+        end = emitter.finish()
+        record = json.loads(end.payload.decode())
+        record["source_bytes"] = 4
+        from experiments.pixel_multifield.affordance_replay.contracts import canonical_bytes
+        bad_end = replace(end, payload=canonical_bytes(record), origin_digest=hashlib.sha256(canonical_bytes(record)).hexdigest())
+        receiver = RadianceReceiver(sink=MemorySourceSink())
+        receiver.ingest(raw)
+        with self.assertRaises(RadianceProtocolError):
+            receiver.ingest(bad_end)
 
     def test_source_and_projection_channels_remain_distinct(self):
         data = b"alpha-beta-gamma"
@@ -370,6 +400,8 @@ class RadianceRecoveryTests(unittest.TestCase):
 
                 self.assertEqual(sink.path.read_bytes(), source)
                 self.assertEqual(receiver.source_offset, len(source))
+                self.assertTrue(receiver.ended)
+                self.assertEqual(receiver.raw_frame_count, expected_chunks)
                 self.assertGreater(receiver.next_sequence, receipt["next_sequence"])
                 expected_chunks = (len(source) + 6) // 7
                 self.assertEqual(receiver.memory.claim_count, expected_chunks * 2)
