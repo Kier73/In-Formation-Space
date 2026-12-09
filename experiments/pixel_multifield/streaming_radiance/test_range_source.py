@@ -203,6 +203,31 @@ class FileVisorRangeStreamTests(unittest.TestCase):
                 expected_pin=changed_pin,
             )
 
+    def test_cursor_revision_digest_is_sufficient_to_resume_from_exact_remote_revision(self):
+        data = b"0123456789abcdefghij"
+        original_source = FakeRangeSource(data, strength="strong")
+        original_stream = FileVisorRangeStream(original_source, chunk_size=5)
+        self.assertEqual(original_stream.read(5), data[:5])
+        cursor_revision_id = original_stream.source_revision_id
+
+        resumed_source = FakeRangeSource(data, strength="strong")
+        resumed_stream = FileVisorRangeStream(
+            resumed_source,
+            chunk_size=5,
+            start_offset=5,
+            expected_revision_id=cursor_revision_id,
+        )
+        self.assertEqual(resumed_stream.read(5), data[5:10])
+
+        changed_source = FakeRangeSource(data + b"!", strength="strong")
+        with self.assertRaises(SourceChangedError):
+            FileVisorRangeStream(
+                changed_source,
+                chunk_size=5,
+                start_offset=5,
+                expected_revision_id=cursor_revision_id,
+            )
+
     def test_unversioned_small_object_is_admitted_as_one_complete_range(self):
         data = b"small complete object"
         remote = FakeRangeSource(data, strength="unknown")
