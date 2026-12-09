@@ -126,11 +126,13 @@ for frame in emitter.iter_source(
     receiver.ingest(frame)
 ~~~
 
-A resumed stream constructs a new FileVisorRangeStream with the saved
-RevisionPin and start_offset=cursor.source_offset, then resumes the emitter
-with RadianceEmitter.resume(cursor). The adapter compares the current
-FileVisor descriptor's source and revision identity to the saved pin before
-reading further ranges.
+A resumed stream constructs a new FileVisorRangeStream with
+start_offset=cursor.source_offset and
+expected_revision_id=cursor.source_revision_id, then resumes the emitter with
+RadianceEmitter.resume(cursor). The adapter rediscovers the current FileVisor
+descriptor and compares its exact revision digest to the saved cursor before
+reading further ranges. The digest is sufficient to re-establish the current
+RevisionPin without storing HTTP-specific ETag fields in Pixel's cursor.
 
 FileVisor's range implementation validates HTTPS host admission, public
 address resolution, exact Content-Range, ETag or Last-Modified consistency,
