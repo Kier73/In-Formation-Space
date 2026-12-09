@@ -465,6 +465,7 @@ class SchedulerBudget:
 class ScheduleAssignment:
     lane_id: str
     token_id: str
+    token_digest: str
     predicates: tuple[str, ...]
     priority_ppm: int
     estimated_service_ns: int
@@ -473,23 +474,57 @@ class ScheduleAssignment:
     def __post_init__(self) -> None:
         _text(self.lane_id, "lane_id")
         _text(self.token_id, "token_id")
-        if not self.predicates:
-            raise ValueError("assignment must request at least one predicate")
+        _sha(self.token_digest, "token_digest")
+        predicates = tuple(sorted(set(self.predicates)))
+        if not predicates or any(not isinstance(item, str) or not item for item in predicates):
+            raise ValueError("assignment must request at least one valid predicate")
+        object.__setattr__(self, "predicates", predicates)
         _nonnegative_int(self.priority_ppm, "priority_ppm")
         _positive_int(self.estimated_service_ns, "estimated_service_ns")
         _positive_int(self.estimated_memory_bytes, "estimated_memory_bytes")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "lane_id": self.lane_id,
+            "token_id": self.token_id,
+            "token_digest": self.token_digest,
+            "predicates": list(self.predicates),
+            "priority_ppm": self.priority_ppm,
+            "estimated_service_ns": self.estimated_service_ns,
+            "estimated_memory_bytes": self.estimated_memory_bytes,
+        }
 
 
 @dataclass(frozen=True)
 class DeferredMeasurement:
     token_id: str
+    token_digest: str
     predicate: str
     reason: str
     priority_ppm: int
 
+    def __post_init__(self) -> None:
+        _text(self.token_id, "token_id")
+        _sha(self.token_digest, "token_digest")
+        _text(self.predicate, "predicate")
+        _text(self.reason, "reason")
+        _nonnegative_int(self.priority_ppm, "priority_ppm")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "token_id": self.token_id,
+            "token_digest": self.token_digest,
+            "predicate": self.predicate,
+            "reason": self.reason,
+            "priority_ppm": self.priority_ppm,
+        }
+
 
 @dataclass(frozen=True)
 class ScheduleDecision:
+    intention_id: str
+    intention_revision: int
+    ground_version: str
     assignments: tuple[ScheduleAssignment, ...]
     deferred: tuple[DeferredMeasurement, ...]
     estimated_service_ns: int
@@ -497,9 +532,29 @@ class ScheduleDecision:
     plan_digest: str
 
     def __post_init__(self) -> None:
+        _text(self.intention_id, "intention_id")
+        _nonnegative_int(self.intention_revision, "intention_revision")
+        _text(self.ground_version, "ground_version")
+        object.__setattr__(self, "assignments", tuple(self.assignments))
+        object.__setattr__(self, "deferred", tuple(self.deferred))
         _nonnegative_int(self.estimated_service_ns, "estimated_service_ns")
         _nonnegative_int(self.estimated_memory_bytes, "estimated_memory_bytes")
         _sha(self.plan_digest, "plan_digest")
+
+    def body(self) -> dict[str, Any]:
+        return {
+            "schema": "pixel.adaptive-schedule.v1",
+            "intention_id": self.intention_id,
+            "intention_revision": self.intention_revision,
+            "ground_version": self.ground_version,
+            "assignments": [item.to_dict() for item in self.assignments],
+            "deferred": [item.to_dict() for item in self.deferred],
+            "estimated_service_ns": self.estimated_service_ns,
+            "estimated_memory_bytes": self.estimated_memory_bytes,
+        }
+
+    def verify(self) -> bool:
+        return self.plan_digest == digest(self.body())
 
 
 class SufficiencyStatus(str, Enum):
@@ -512,12 +567,72 @@ class SufficiencyStatus(str, Enum):
 @dataclass(frozen=True)
 class SufficiencyReceipt:
     token_id: str
+    token_digest: str
+    source_revision_id: str
+    ground_version: str
+    intention_id: str
+    intention_revision: int
     status: SufficiencyStatus
     covered_predicates: tuple[str, ...]
     missing_predicates: tuple[str, ...]
     conflicting_predicates: tuple[str, ...]
     witness_lanes: Mapping[str, tuple[str, ...]]
+    witness_observation_digests: Mapping[str, tuple[str, ...]]
     receipt_digest: str
+
+    def __post_init__(self) -> None:
+        _text(self.token_id, "token_id")
+        _sha(self.token_digest, "token_digest")
+        _sha(self.source_revision_id, "source_revision_id")
+        _text(self.ground_version, "ground_version")
+        _text(self.intention_id, "intention_id")
+        _nonnegative_int(self.intention_revision, "intention_revision")
+        for name in ("covered_predicates", "missing_predicates", "conflicting_predicates"):
+            values = tuple(getattr(self, name))
+            if len(set(values)) != len(values) or any(not isinstance(value, str) or not value for value in values):
+                raise ValueError(name + " must contain unique non-empty predicate names")
+            object.__setattr__(self, name, values)
+        witness_lanes = {
+            key: tuple(sorted(set(value)))
+            for key, value in self.witness_lanes.items()
+        }
+        witness_digests = {
+            key: tuple(sorted(set(value)))
+            for key, value in self.witness_observation_digests.items()
+        }
+        if set(witness_lanes) != set(witness_digests):
+            raise ValueError("witness lane and observation-digest maps must cover the same predicates")
+        for values in witness_digests.values():
+            for value in values:
+                _sha(value, "witness observation digest")
+        object.__setattr__(self, "witness_lanes", witness_lanes)
+        object.__setattr__(self, "witness_observation_digests", witness_digests)
+        _sha(self.receipt_digest, "receipt_digest")
+
+    def body(self) -> dict[str, Any]:
+        return {
+            "schema": "pixel.sufficiency-receipt.v1",
+            "token_id": self.token_id,
+            "token_digest": self.token_digest,
+            "source_revision_id": self.source_revision_id,
+            "ground_version": self.ground_version,
+            "intention_id": self.intention_id,
+            "intention_revision": self.intention_revision,
+            "status": self.status.value,
+            "covered_predicates": list(self.covered_predicates),
+            "missing_predicates": list(self.missing_predicates),
+            "conflicting_predicates": list(self.conflicting_predicates),
+            "witness_lanes": {
+                key: list(value) for key, value in sorted(self.witness_lanes.items())
+            },
+            "witness_observation_digests": {
+                key: list(value)
+                for key, value in sorted(self.witness_observation_digests.items())
+            },
+        }
+
+    def verify(self) -> bool:
+        return self.receipt_digest == digest(self.body())
 
 
 @dataclass(frozen=True)
