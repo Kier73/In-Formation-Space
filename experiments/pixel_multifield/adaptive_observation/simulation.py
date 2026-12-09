@@ -12,8 +12,13 @@ from .contracts import (
     LaneSpec,
     NoveltyReceipt,
     SchedulerBudget,
+    SufficiencyStatus,
 )
-from .lanes import FeatureRuleLane
+from .lanes import (
+    FeatureRuleLane,
+    StructuralVisionNoveltyAdapter,
+    SummerDeltaHintAdapter,
+)
 from .scheduler import AdaptiveObservationScheduler
 from .tokenizer import AdaptiveTokenizer, TokenizerConfig
 from .contracts import ObservationUnit
