@@ -81,6 +81,7 @@ class RadianceFrame:
     stream_id: str
     source_id: str
     source_revision: int
+    source_revision_id: str
     ground_version: str
     intention_id: str
     intention_revision: int
@@ -101,6 +102,8 @@ class RadianceFrame:
             value = getattr(self, name)
             if type(value) is not int or value < 0:
                 raise ValueError(name + " must be a non-negative integer")
+        if not _sha(self.source_revision_id):
+            raise ValueError("source_revision_id must be a lowercase SHA-256 digest")
         if not _sha(self.origin_digest):
             raise ValueError("origin_digest must be a lowercase SHA-256 digest")
         if not isinstance(self.payload, bytes):
@@ -130,6 +133,7 @@ class RadianceFrame:
             "stream_id": self.stream_id,
             "source_id": self.source_id,
             "source_revision": self.source_revision,
+            "source_revision_id": self.source_revision_id,
             "ground_version": self.ground_version,
             "intention_id": self.intention_id,
             "intention_revision": self.intention_revision,
@@ -174,7 +178,7 @@ class RadianceFrame:
         if not isinstance(header, dict) or _json_bytes(header) != raw_header:
             raise RadianceProtocolError("frame header is not canonical JSON")
         expected_fields = {
-            "schema", "stream_id", "source_id", "source_revision", "ground_version",
+            "schema", "stream_id", "source_id", "source_revision", "source_revision_id", "ground_version",
             "intention_id", "intention_revision", "sequence", "channel", "offset",
             "origin_sequence", "origin_offset", "origin_digest", "payload_length",
             "payload_sha256", "kind", "content_type",
@@ -191,6 +195,7 @@ class RadianceFrame:
                 stream_id=header["stream_id"],
                 source_id=header["source_id"],
                 source_revision=header["source_revision"],
+                source_revision_id=header["source_revision_id"],
                 ground_version=header["ground_version"],
                 intention_id=header["intention_id"],
                 intention_revision=header["intention_revision"],
@@ -266,6 +271,7 @@ class RadianceCursor:
     stream_id: str
     source_id: str
     source_revision: int
+    source_revision_id: str
     ground_version: str
     intention_id: str
     intention_revision: int
@@ -287,6 +293,7 @@ class RadianceCursor:
             "stream_id": self.stream_id,
             "source_id": self.source_id,
             "source_revision": self.source_revision,
+            "source_revision_id": self.source_revision_id,
             "ground_version": self.ground_version,
             "intention_id": self.intention_id,
             "intention_revision": self.intention_revision,
@@ -315,6 +322,8 @@ class RadianceCursor:
             raise RadianceProtocolError("cursor channel offsets must be a mapping")
         if not isinstance(value["recent_origins"], Mapping):
             raise RadianceProtocolError("cursor recent origins must be a mapping")
+        if not _sha(value["source_revision_id"]):
+            raise RadianceProtocolError("cursor source revision identity is invalid")
         if not _sha(value["chain_digest"]):
             raise RadianceProtocolError("cursor chain digest is invalid")
         if not _sha(value["source_chain_digest"]):
@@ -342,6 +351,7 @@ class RadianceCursor:
             stream_id=_nonempty(value["stream_id"], "stream_id"),
             source_id=_nonempty(value["source_id"], "source_id"),
             source_revision=value["source_revision"],
+            source_revision_id=value["source_revision_id"],
             ground_version=_nonempty(value["ground_version"], "ground_version"),
             intention_id=_nonempty(value["intention_id"], "intention_id"),
             intention_revision=value["intention_revision"],
@@ -367,6 +377,7 @@ class RadianceEmitter:
         stream_id: str,
         source_id: str,
         source_revision: int,
+        source_revision_id: str | None = None,
         ground_version: str,
         intention_id: str,
         intention_revision: int,
@@ -386,6 +397,17 @@ class RadianceEmitter:
             if type(value) is not int or value < 0:
                 raise ValueError(name + " must be a non-negative integer")
         self.source_revision = source_revision
+        self.source_revision_id = (
+            source_revision_id
+            if source_revision_id is not None
+            else digest({
+                "schema": "pixel.synthetic-source-revision.v1",
+                "source_id": self.source_id,
+                "source_revision": source_revision,
+            })
+        )
+        if not _sha(self.source_revision_id):
+            raise ValueError("source_revision_id must be a SHA-256 digest")
         self.intention_revision = intention_revision
         self.next_sequence = next_sequence
         self.channel_offsets = dict(channel_offsets or {})
@@ -408,6 +430,7 @@ class RadianceEmitter:
             stream_id=cursor.stream_id,
             source_id=cursor.source_id,
             source_revision=cursor.source_revision,
+            source_revision_id=cursor.source_revision_id,
             ground_version=cursor.ground_version,
             intention_id=cursor.intention_id,
             intention_revision=cursor.intention_revision,
@@ -456,6 +479,7 @@ class RadianceEmitter:
             stream_id=self.stream_id,
             source_id=self.source_id,
             source_revision=self.source_revision,
+            source_revision_id=self.source_revision_id,
             ground_version=self.ground_version,
             intention_id=self.intention_id,
             intention_revision=self.intention_revision,
@@ -539,6 +563,7 @@ class RadianceEmitter:
             stream_id=self.stream_id,
             source_id=self.source_id,
             source_revision=self.source_revision,
+            source_revision_id=self.source_revision_id,
             ground_version=self.ground_version,
             intention_id=self.intention_id,
             intention_revision=self.intention_revision,
@@ -603,6 +628,7 @@ def frame_chain_digest(previous: str, frame: RadianceFrame) -> str:
         "origin_digest": frame.origin_digest,
         "payload_digest": frame.payload_digest,
         "source_revision": frame.source_revision,
+        "source_revision_id": frame.source_revision_id,
         "ground_version": frame.ground_version,
         "intention_id": frame.intention_id,
         "intention_revision": frame.intention_revision,
