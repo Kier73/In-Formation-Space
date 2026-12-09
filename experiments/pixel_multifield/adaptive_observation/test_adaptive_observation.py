@@ -614,8 +614,19 @@ class VirtualExperimentTests(unittest.TestCase):
         self.assertGreater(rows["disagreement"]["conflicting_token_count"], 0)
         self.assertGreater(rows["burst"]["deferred_count"], 0)
         self.assertTrue(all(
-            row["result_digest"] for row in rows.values()
+            row["result_digest"] == digest({
+                key: value for key, value in row.items()
+                if key != "result_digest"
+            })
+            for row in rows.values()
         ))
+        self.assertEqual(
+            report["result_digest"],
+            digest({
+                key: value for key, value in report.items()
+                if key != "result_digest"
+            }),
+        )
         self.assertFalse(any(
             row["service"]["is_hardware_measurement"]
             for row in rows.values()
