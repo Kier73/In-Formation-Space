@@ -22,14 +22,16 @@ from .lanes import (
     SummerDeltaHintAdapter,
     evaluate_sufficiency,
 )
-from .scheduler import AdaptiveObservationScheduler
+from .scheduler import AdaptiveObservationScheduler, SchedulerExecution
 from .tokenizer import AdaptiveTokenizer, TokenizerConfig
 
 __all__ = [
     "AdaptiveToken", "DeferredMeasurement", "IntentionSpec", "LaneObservation",
     "LaneSpec", "NoveltyReceipt", "ObservationUnit", "ScheduleAssignment",
     "ScheduleDecision", "SchedulerBudget", "SufficiencyReceipt",
-    "SufficiencyStatus", "FeatureRuleLane", "ObservationLane",
-    "StructuralVisionNoveltyAdapter", "evaluate_sufficiency",
-    "AdaptiveObservationScheduler", "AdaptiveTokenizer", "TokenizerConfig",
+    "SufficiencyStatus", "AssociativeHint", "FeatureRuleLane",
+    "ModelHypothesisLane", "ObservationLane", "StructuralVisionNoveltyAdapter",
+    "SummerDeltaHintAdapter", "evaluate_sufficiency",
+    "AdaptiveObservationScheduler", "SchedulerExecution",
+    "AdaptiveTokenizer", "TokenizerConfig",
 ]
