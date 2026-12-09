@@ -85,6 +85,14 @@ bytes to an external sink, and routes each projection to a specialist
 handler. A channel handler can feed the same shared StructuralMemory
 introduced in PIX-007.
 
+The receiver accepts a small SourceSink contract rather than prescribing a
+local file copy. MemorySourceSink is used by tests; FileSourceSink writes a
+reconstructed copy; ReferenceOnlySourceSink advances only a source byte
+cursor and retains no raw payload. The latter is the mode for interpreting a
+FileVisor-backed object that already persists externally. For an upload to a
+new destination, a storage-specific sink can implement the same write_at /
+truncate_to contract while committing data to that external store.
+
 ### Direct FileVisor source
 
 FileVisorRangeStream adapts the pinned FileVisor RemoteHTTPSource
@@ -103,6 +111,9 @@ from filevisor import RemoteHTTPSource, ResourceBudget
 from experiments.pixel_multifield.streaming_radiance.range_source import FileVisorRangeStream
 from experiments.pixel_multifield.streaming_radiance.protocol import RadianceEmitter
 from experiments.pixel_multifield.streaming_radiance.observers import default_observers
+from experiments.pixel_multifield.streaming_radiance.receiver import (
+    RadianceReceiver, ReferenceOnlySourceSink,
+)
 
 remote = RemoteHTTPSource(
     approved_https_url,
@@ -110,6 +121,7 @@ remote = RemoteHTTPSource(
     budget=ResourceBudget(max_bytes=64 * 1024, max_total_bytes=16 * 1024 * 1024),
 )
 source = FileVisorRangeStream(remote, chunk_size=64 * 1024)
+receiver = RadianceReceiver(sink=ReferenceOnlySourceSink())
 emitter = RadianceEmitter(
     stream_id="session-identifier",
     source_id=source.source_id,
@@ -234,6 +246,7 @@ Tests cover:
 - exact raw-source reconstruction through two independent observer channels;
 - bounded FileVisor range reads, revision-pin resume, and refusal of unsafe
   multi-range streaming from unversioned sources;
+- a reference-only receiver path that retains no second raw source copy;
 - FileVisor cursor+memory checkpointing;
 - a hard process death after an extra raw frame is written but before its
   cursor is committed, followed by tail truncation and exact resume.
