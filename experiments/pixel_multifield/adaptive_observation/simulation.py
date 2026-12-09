@@ -347,7 +347,147 @@ def simulate_lane_service(
     }
 
 
-def run_scenario(scenario: str) -> dict[str, Any]:
+def _cross_repository_attention(
+    tokens,
+    scenario: str,
+    *,
+    enabled: bool,
+) -> tuple[dict[str, NoveltyReceipt], dict[str, int], dict[str, Any]]:
+    """Run actual pinned Structural-Vision and SDA reference adapters when installed."""
+    novelty = _novelty_receipts(tokens, scenario)
+    priorities: dict[str, int] = {}
+    status: dict[str, Any] = {
+        "structural_vision": {"enabled": False, "reason": "disabled"},
+        "summer_delta_attention": {"enabled": False, "reason": "disabled"},
+    }
+    if not enabled:
+        return novelty, priorities, status
+
+    try:
+        sv = StructuralVisionNoveltyAdapter(
+            dimension=32,
+            stream_id="pixel009-virtual-" + scenario,
+        )
+        sv_receipts = [sv.observe(token) for token in tokens]
+        route_rank = {"WARMUP": 0, "ROUTINE": 1, "INSPECT": 2, "NOVEL": 3}
+        for token, receipt in zip(tokens, sv_receipts):
+            previous = novelty.get(token.token_id)
+            if previous is None:
+                novelty[token.token_id] = receipt
+                continue
+            chosen_route = (
+                previous.route
+                if route_rank[previous.route] >= route_rank[receipt.route]
+                else receipt.route
+            )
+            score = max(previous.novelty_ppm, receipt.novelty_ppm)
+            novelty[token.token_id] = NoveltyReceipt(
+                token_id=token.token_id,
+                stream_id=receipt.stream_id,
+                sequence=receipt.sequence,
+                route=chosen_route,
+                residual=receipt.residual,
+                surprise_ratio=receipt.surprise_ratio,
+                novelty_ppm=score,
+                settled=receipt.settled,
+                source_revision_id=token.source_revision_id,
+                ground_version=token.ground_version,
+                intention_id=token.intention_id,
+                intention_revision=token.intention_revision,
+            )
+        route_counts: dict[str, int] = {}
+        for receipt in sv_receipts:
+            route_counts[receipt.route] = route_counts.get(receipt.route, 0) + 1
+        sv_state = sv.state_dict()
+        status["structural_vision"] = {
+            "enabled": True,
+            "observations": len(sv_receipts),
+            "route_counts": route_counts,
+            "settled_observations": sum(item.settled for item in sv_receipts),
+            "state_digest": digest(sv_state),
+            "role": "predictive novelty and inspection priority only",
+        }
+    except RuntimeError as exc:
+        # Absence of the optional cross-repository package is an explicit
+        # environment limitation. Other runtime defects are not swallowed.
+        status["structural_vision"] = {
+            "enabled": False,
+            "reason": str(exc),
+        }
+
+    try:
+        import numpy as np
+        from summer_delta_attention import SummerDeltaAttention
+
+        def encode(values: Mapping[str, float], dimension: int):
+            vector = np.zeros(dimension, dtype=np.float64)
+            for name, value in sorted(values.items()):
+                feature_digest = digest({"feature": name})
+                index = int(feature_digest[:16], 16) % dimension
+                sign = 1.0 if int(feature_digest[16:17], 16) % 2 == 0 else -1.0
+                vector[index] += sign * float(value)
+            if not np.any(vector):
+                vector[0] = 1.0
+            return vector
+
+        engine = SummerDeltaAttention(
+            key_dim=16,
+            value_dim=8,
+            capacity=32,
+            beta=0.05,
+            threshold=0.78,
+            seed=20261209,
+            dtype=np.float64,
+        )
+        adapter = SummerDeltaHintAdapter(
+            engine,
+            key_encoder=lambda token: encode(token.features, 16),
+            value_encoder=lambda token: encode(
+                {key: value for key, value in token.features.items()
+                 if key in {"luma_mean", "edge_energy", "motion_energy",
+                            "occlusion_entropy", "texture_entropy",
+                            "semantic_salience", "task_relevance", "novelty"}},
+                8,
+            ),
+        )
+        accepted = 0
+        similarity_total = 0
+        archive_size = 0
+        for token in tokens:
+            hint = adapter.query(token)  # query before write: online causal use
+            archive_size = hint.archive_size
+            similarity_total += hint.similarity_ppm
+            if hint.accepted:
+                accepted += 1
+                priorities[token.token_id] = hint.similarity_ppm
+            adapter.write(token)
+        # One final query reports the bounded archive size after the final write.
+        if tokens:
+            archive_size = adapter.query(tokens[-1]).archive_size
+        status["summer_delta_attention"] = {
+            "enabled": True,
+            "queries": len(tokens),
+            "accepted_hints": accepted,
+            "mean_similarity_ppm": (
+                similarity_total // len(tokens) if tokens else 0
+            ),
+            "archive_capacity": engine.capacity,
+            "archive_size": archive_size,
+            "role": "advisory associative priority only; never evidence",
+        }
+    except ImportError as exc:
+        status["summer_delta_attention"] = {
+            "enabled": False,
+            "reason": "optional package unavailable: " + str(exc),
+        }
+    return novelty, priorities, status
+
+
+def run_scenario(
+    scenario: str,
+    *,
+    use_cross_repository_adapters: bool = True,
+) -> dict[str, Any]:
     is_burst = scenario == "burst"
     units, tokens, tokenizer_metrics = tokenize_scenario(
         scenario,
@@ -370,13 +510,16 @@ def run_scenario(scenario: str) -> dict[str, Any]:
             max_queue_tokens_per_lane=128,
         )
     scheduler = AdaptiveObservationScheduler(detail_witness_threshold=2)
-    novelty = _novelty_receipts(tokens, scenario)
+    novelty, associative_priority, adapter_status = _cross_repository_attention(
+        tokens, scenario, enabled=use_cross_repository_adapters
+    )
     decision = scheduler.plan(
         tokens,
         intention,
         lanes,
         novelty_receipts=novelty,
         budget=budget,
+        associative_priority_ppm=associative_priority,
     )
     execution = scheduler.execute(decision, tokens, intention, lanes)
     service = simulate_lane_service(decision, tokens, lanes)
@@ -397,6 +540,9 @@ def run_scenario(scenario: str) -> dict[str, Any]:
         "unit_count": len(units),
         "token_count": len(tokens),
         "tokenizer": tokenizer_metrics,
+        "cross_repository_adapters": adapter_status,
+        "novelty_receipt_count": len(novelty),
+        "associative_priority_count": len(associative_priority),
         "assignment_count": len(decision.assignments),
         "deferred_count": len(decision.deferred),
         "deferred_reasons": deferred_reasons,
@@ -419,10 +565,17 @@ def run_scenario(scenario: str) -> dict[str, Any]:
     return scenario_body
 
 
-def run_virtual_experiments(scenarios: Sequence[str] = (
-    "quiet", "sparse_motion", "occlusion", "disagreement", "burst",
-)) -> dict[str, Any]:
-    results = [run_scenario(scenario) for scenario in scenarios]
+def run_virtual_experiments(
+    scenarios: Sequence[str] = (
+        "quiet", "sparse_motion", "occlusion", "disagreement", "burst",
+    ),
+    *,
+    use_cross_repository_adapters: bool = True,
+) -> dict[str, Any]:
+    results = [
+        run_scenario(scenario, use_cross_repository_adapters=use_cross_repository_adapters)
+        for scenario in scenarios
+    ]
     return {
         "schema": "pixel009.virtual-experiment-suite.v1",
         "experiment": "adaptive-resolution-and-observer-scheduling",
@@ -434,6 +587,10 @@ def run_virtual_experiments(scenarios: Sequence[str] = (
             "hardware": "no native/CUDA hardware measurements",
             "semantics": "synthetic image-like features; not image classifier accuracy",
             "memory": "structural sufficiency receipts are synthetic task-relative witnesses",
+            "cross_repository_adapters": (
+                "Structural-Vision predictive novelty and SummerDeltaAttention bounded "
+                "similarity hints are advisory only; they are not source facts"
+            ),
         },
     }
 
