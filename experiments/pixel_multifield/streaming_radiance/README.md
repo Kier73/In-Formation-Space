@@ -253,29 +253,33 @@ Tests cover:
 
 The benchmark measures encode, incremental decode, raw sink reconstruction,
 two projection channels, and shared structural-memory pooling for several
-chunk sizes. It reports source bytes/s, radiance frames/s, wire expansion, and
-memory/evidence counts. One pinned 1 MiB / 3-repetition run on the hosted
-Python runner produced:
+chunk sizes. It reports source bytes/s, radiance frames/s, wire expansion,
+time-to-first-projection, and memory/evidence counts. The latest full pinned
+run on the current code (1 MiB source, three repetitions) produced:
 
-| Raw chunk size | Source throughput | Wire expansion | Total radiance frames/s |
-|---:|---:|---:|---:|
-| 256 B | 1.16 MB/s | 11.41x | 13,542 |
-| 1 KiB | 4.59 MB/s | 3.60x | 13,459 |
-| 4 KiB | 17.34 MB/s | 1.65x | 12,715 |
-| 16 KiB | 49.66 MB/s | 1.16x | 9,140 |
+| Raw chunk size | Source throughput | Wire expansion | First projection | Total radiance frames/s | Structural snapshot |
+|---:|---:|---:|---:|---:|---:|
+| 256 B | 0.85 MB/s | 11.41x | 349 us | 9,952 | 2.31 MB |
+| 1 KiB | 3.29 MB/s | 3.60x | 306 us | 9,652 | 578 KB |
+| 4 KiB | 13.15 MB/s | 1.65x | 299 us | 9,642 | 146 KB |
+| 16 KiB | 39.32 MB/s | 1.16x | 349 us | 7,236 | 37.8 KB |
 
-In the same run, the compact structural snapshots ranged from about 2.31 MB at
-256-byte chunks to about 37.8 KB at 16 KiB chunks. This fixture emits two
-claims per source chunk but keeps one evidence record per source chunk. The
-result makes the chunk-size tradeoff concrete: smaller chunks lower
-time-to-first-observation but multiply envelope, projection, and evidence
-metadata; larger chunks improve throughput and reduce wire expansion.
+Every case reconstructs the exact 1 MiB source and admits two observer claims
+per raw chunk while sharing one source-frame evidence record. The first
+projection is measured on an in-memory synthetic source and does not include
+a real FileVisor/network round trip. Smaller chunks reduce the amount of source
+data that must be read before the first projection can be emitted, while
+larger chunks reduce metadata and observer overhead. In this local reference
+path, first-projection CPU time is roughly 0.30–0.35 ms across these sizes;
+the main observed difference is sustained throughput and wire expansion.
 
 These are local Python reference measurements; they exclude disk/network
 transport, GPU kernels, video decoding, and real parallel specialist
 execution. The analytic 1080p/4K/8K pixel rates are reported separately as
-workload requirements, never as achieved throughput. The verified run is
-[GitHub Actions #48199339684](https://github.com/Kier73/In-Formation-Space/actions/runs/48199339684).
+workload requirements, never as achieved throughput. Verification: [GitHub
+Actions #48200481954](https://github.com/Kier73/In-Formation-Space/actions/runs/48200481954).
+The full workflow passed PIX-001–PIX-008, the 1,152-scene visual experiment,
+and Chromium evidence retention.
 
 ## Composition with the Pixel line
 
