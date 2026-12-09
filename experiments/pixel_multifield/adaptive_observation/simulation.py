@@ -596,12 +596,74 @@ def run_scenario(
     return scenario_body
 
 
+def run_advisory_ablation(
+    scenarios: Sequence[str] = ("sparse_motion", "occlusion", "burst"),
+) -> dict[str, Any]:
+    """Compare the same scenario with and without cross-repository hints.
+
+    This is a scheduling ablation, not a classifier-accuracy experiment. It
+    compares budgeted assignments, event-token coverage, conflicts and
+    deferrals while leaving source units, tokenizer and lane costs unchanged.
+    """
+    comparisons = []
+    for scenario in scenarios:
+        advisory = run_scenario(
+            scenario,
+            use_cross_repository_adapters=True,
+        )
+        reference = run_scenario(
+            scenario,
+            use_cross_repository_adapters=False,
+        )
+        comparisons.append({
+            "scenario": scenario,
+            "advisory": {
+                "event_measurement": advisory["event_measurement"],
+                "assignment_count": advisory["assignment_count"],
+                "deferred_count": advisory["deferred_count"],
+                "deferred_reasons": advisory["deferred_reasons"],
+                "conflicting_token_count": advisory["conflicting_token_count"],
+                "cross_repository_adapters": advisory["cross_repository_adapters"],
+            },
+            "reference_only": {
+                "event_measurement": reference["event_measurement"],
+                "assignment_count": reference["assignment_count"],
+                "deferred_count": reference["deferred_count"],
+                "deferred_reasons": reference["deferred_reasons"],
+                "conflicting_token_count": reference["conflicting_token_count"],
+            },
+            "delta": {
+                "assigned_event_tokens": (
+                    advisory["event_measurement"]["assigned_event_token_count"]
+                    - reference["event_measurement"]["assigned_event_token_count"]
+                ),
+                "event_coverage_ratio": (
+                    advisory["event_measurement"]["event_token_coverage_ratio"]
+                    - reference["event_measurement"]["event_token_coverage_ratio"]
+                ),
+                "assignments": advisory["assignment_count"] - reference["assignment_count"],
+                "deferrals": advisory["deferred_count"] - reference["deferred_count"],
+            },
+        })
+    body = {
+        "schema": "pixel009.advisory-ablation.v1",
+        "scenarios": comparisons,
+        "interpretation": (
+            "Changes in assignment/coverage show scheduling influence only. "
+            "They do not establish improved semantic accuracy or truth."
+        ),
+    }
+    body["result_digest"] = digest(body)
+    return body
+
+
 def run_virtual_experiments(
     scenarios: Sequence[str] = (
         "quiet", "sparse_motion", "occlusion", "disagreement", "burst",
     ),
     *,
     use_cross_repository_adapters: bool = True,
+    include_advisory_ablation: bool = True,
 ) -> dict[str, Any]:
     results = [
         run_scenario(scenario, use_cross_repository_adapters=use_cross_repository_adapters)
@@ -612,6 +674,11 @@ def run_virtual_experiments(
         "experiment": "adaptive-resolution-and-observer-scheduling",
         "scenario_count": len(results),
         "scenario_results": results,
+        "advisory_ablation": (
+            run_advisory_ablation()
+            if include_advisory_ablation and use_cross_repository_adapters
+            else None
+        ),
         "boundaries": {
             "execution": "deterministic Python reference lanes",
             "timing": "discrete-event model from declared service_ns_per_unit and worker_count",
@@ -629,5 +696,5 @@ def run_virtual_experiments(
 __all__ = [
     "PREDICATES", "make_intention", "make_virtual_units",
     "tokenize_scenario", "make_lanes", "simulate_lane_service",
-    "run_scenario", "run_virtual_experiments",
+    "run_scenario", "run_advisory_ablation", "run_virtual_experiments",
 ]
