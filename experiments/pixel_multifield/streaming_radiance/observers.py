@@ -14,6 +14,11 @@ class ChunkLengthObserver:
     channel = "observer.chunk-length"
     specialist_id = "chunk-length"
 
+    def __init__(self, frame_index_stride: int = 1):
+        if type(frame_index_stride) is not int or frame_index_stride < 1:
+            raise ValueError("frame_index_stride must be positive")
+        self.frame_index_stride = frame_index_stride
+
     def __call__(self, frame: RadianceFrame) -> Iterable[RadianceProjection]:
         if frame.channel != RAW_CHANNEL:
             return ()
@@ -22,7 +27,7 @@ class ChunkLengthObserver:
             "origin_sequence": frame.sequence,
             "origin_offset": frame.offset,
             "origin_digest": frame.payload_digest,
-            "frame_index": frame.offset,
+            "frame_index": frame.offset // self.frame_index_stride,
             "value": len(frame.payload),
             "predicate": "chunk.byte_length",
             "confidence": 1.0,
@@ -36,6 +41,11 @@ class FirstByteObserver:
     channel = "observer.first-byte-class"
     specialist_id = "first-byte-class"
 
+    def __init__(self, frame_index_stride: int = 1):
+        if type(frame_index_stride) is not int or frame_index_stride < 1:
+            raise ValueError("frame_index_stride must be positive")
+        self.frame_index_stride = frame_index_stride
+
     def __call__(self, frame: RadianceFrame) -> Iterable[RadianceProjection]:
         if frame.channel != RAW_CHANNEL:
             return ()
@@ -45,7 +55,7 @@ class FirstByteObserver:
             "origin_sequence": frame.sequence,
             "origin_offset": frame.offset,
             "origin_digest": frame.payload_digest,
-            "frame_index": frame.offset,
+            "frame_index": frame.offset // self.frame_index_stride,
             "value": "zero" if first == 0 else "nonzero",
             "predicate": "chunk.first_byte_class",
             "confidence": 0.99,
@@ -110,5 +120,8 @@ def channel_handlers():
     }
 
 
-def default_observers():
-    return (ChunkLengthObserver(), FirstByteObserver())
+def default_observers(frame_index_stride: int = 1):
+    return (
+        ChunkLengthObserver(frame_index_stride),
+        FirstByteObserver(frame_index_stride),
+    )
