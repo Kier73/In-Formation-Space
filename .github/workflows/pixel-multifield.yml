@@ -125,6 +125,14 @@ jobs:
             --chunk-sizes 256,1024,4096,16384 \
             --transport-chunk-bytes 2048 \
             --output /tmp/pixel-008-radiance-benchmark.json
+      - name: Run PIX-009 adaptive observation tests
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield/adaptive_observation -p 'test_*.py' -v
+      - name: Run PIX-009 virtual adaptive-observation experiments
+        run: |
+          python experiments/pixel_multifield/adaptive_observation/run_virtual_experiments.py \
+            --output /tmp/pixel-009-virtual-experiments.json
       - name: Run full 1,152-scene experiment and browser capture
         run: |
           python experiments/pixel_multifield/multifield_visual.py \
@@ -143,3 +151,4 @@ jobs:
             /tmp/pixel-action-conditioned/
             /tmp/pixel-007-streaming-memory-benchmark.json
             /tmp/pixel-008-radiance-benchmark.json
+            /tmp/pixel-009-virtual-experiments.json
