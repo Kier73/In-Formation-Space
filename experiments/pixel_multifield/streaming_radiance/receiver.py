@@ -17,6 +17,7 @@ from protocol import (
     RadianceFrame,
     RadianceProtocolError,
     frame_chain_digest,
+    INITIAL_CHAIN_DIGEST,
 )
 
 
@@ -144,6 +145,9 @@ class RadianceReceiver:
         self.channel_offsets: dict[str, int] = {}
         self.chain_digest = INITIAL_CHAIN_DIGEST
         self.recent_origins: dict[str, dict[str, Any]] = {}
+        self.raw_frame_count = 0
+        self.source_chain_digest = INITIAL_CHAIN_DIGEST
+        self.ended = False
         self.accepted_frames = 0
         if cursor is not None:
             self._restore_cursor(cursor)
@@ -161,6 +165,9 @@ class RadianceReceiver:
         self.recent_origins = {
             str(key): dict(value) for key, value in cursor.recent_origins.items()
         }
+        self.raw_frame_count = cursor.raw_frame_count
+        self.source_chain_digest = cursor.source_chain_digest
+        self.ended = cursor.ended
 
     def _admit_context(self, frame: RadianceFrame) -> None:
         if self.stream_id is None:
@@ -184,6 +191,8 @@ class RadianceReceiver:
     def ingest(self, frame: RadianceFrame) -> None:
         if not isinstance(frame, RadianceFrame):
             raise TypeError("receiver accepts RadianceFrame values")
+        if self.ended:
+            raise RadianceProtocolError("received a frame after the stream-end marker")
         self._admit_context(frame)
         if frame.sequence != self.next_sequence:
             raise RadianceProtocolError(
@@ -210,6 +219,37 @@ class RadianceReceiver:
             while len(self.recent_origins) > self.recent_origin_capacity:
                 oldest = min(int(key) for key in self.recent_origins)
                 self.recent_origins.pop(str(oldest), None)
+            self.raw_frame_count += 1
+            self.source_chain_digest = digest({
+                "schema": "pixel.structural-radiance-source-chain.v1",
+                "previous": self.source_chain_digest,
+                "offset": frame.offset,
+                "payload_length": len(frame.payload),
+                "payload_digest": frame.payload_digest,
+            })
+        elif frame.kind == "stream-end":
+            if frame.channel != "stream.control":
+                raise RadianceProtocolError("stream-end marker must use stream.control")
+            if (
+                frame.origin_sequence != frame.sequence
+                or frame.origin_offset != self.source_offset
+                or frame.origin_digest != frame.payload_digest
+            ):
+                raise RadianceProtocolError("stream-end origin does not match current source cursor")
+            try:
+                end_record = json.loads(frame.payload.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise RadianceProtocolError("stream-end payload is invalid JSON") from exc
+            expected_end = {
+                "schema": "pixel.structural-radiance-end.v1",
+                "stream_id": self.stream_id,
+                "source_bytes": self.source_offset,
+                "raw_frame_count": self.raw_frame_count,
+                "source_chain_digest": self.source_chain_digest,
+            }
+            if end_record != expected_end or canonical_bytes(end_record) != frame.payload:
+                raise RadianceProtocolError("stream-end manifest does not match received source")
+            self.ended = True
         else:
             origin = self.recent_origins.get(str(frame.origin_sequence))
             if origin is None:
@@ -245,6 +285,9 @@ class RadianceReceiver:
             channel_offsets=dict(self.channel_offsets),
             chain_digest=self.chain_digest,
             recent_origins=dict(self.recent_origins),
+            raw_frame_count=self.raw_frame_count,
+            source_chain_digest=self.source_chain_digest,
+            ended=self.ended,
         )
 
     @property
@@ -276,6 +319,9 @@ class RadianceReceiver:
             "raw_source_bytes": self.source_offset,
             "channel_offsets": dict(sorted(self.channel_offsets.items())),
             "rolling_origin_pins": len(self.recent_origins),
+            "raw_frame_count": self.raw_frame_count,
+            "source_chain_digest": self.source_chain_digest,
+            "ended": self.ended,
             "structural_memory_revision": self.memory.revision,
         }
 
