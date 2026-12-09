@@ -155,6 +155,7 @@ class AdaptiveToken:
     intention_id: str
     intention_revision: int
     modality: str
+    token_kind: str
     frame_index: int
     first_sequence: int
     last_sequence: int
@@ -173,7 +174,7 @@ class AdaptiveToken:
     def __post_init__(self) -> None:
         _text(self.token_id, "token_id")
         _sha(self.token_digest, "token_digest")
-        for name in ("source_id", "ground_version", "intention_id", "modality"):
+        for name in ("source_id", "ground_version", "intention_id", "modality", "token_kind"):
             _text(getattr(self, name), name)
         _sha(self.source_revision_id, "source_revision_id")
         for name in (
@@ -217,6 +218,7 @@ class AdaptiveToken:
             "intention_id": self.intention_id,
             "intention_revision": self.intention_revision,
             "modality": self.modality,
+            "token_kind": self.token_kind,
             "frame_index": self.frame_index,
             "first_sequence": self.first_sequence,
             "last_sequence": self.last_sequence,
