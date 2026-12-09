@@ -48,6 +48,7 @@ class FileVisorRangeStream:
         self.range_reads = 0
         self.bytes_read = 0
         self._pending_observation: RangeObservation | None = None
+        self._buffer = b""
         self._unknown_range_consumed = False
 
         # Prefer FileVisor's range-first discovery on a fresh source. The first
@@ -132,51 +133,12 @@ class FileVisorRangeStream:
         self._finished = self.total_size is not None and offset == self.total_size
         return self.offset
 
-    def read(self, size: int = -1) -> bytes:
-        """Read at most one configured chunk; unbounded read-all is intentionally disabled."""
-        if type(size) is not int:
-            raise TypeError("read size must be an integer")
-        if size == 0 or self._finished:
-            return b""
-        if size < 0:
-            size = self.chunk_size
-        if size > self.chunk_size:
-            size = self.chunk_size
-
-        if self.pin.strength == "unknown":
-            if self._unknown_range_consumed:
-                self._finished = True
-                return b""
-            if self.total_size is not None:
-                request_length = self.total_size - self.offset
-            else:
-                request_length = size
-            if request_length < 1 or request_length > self.chunk_size:
-                raise RadianceSourceError(
-                    "unversioned source does not fit within one bounded complete-object range"
-                )
-        else:
-            if self.total_size is not None:
-                if self.offset >= self.total_size:
-                    self._finished = True
-                    return b""
-                request_length = min(size, self.total_size - self.offset)
-            else:
-                request_length = size
-
-        if self._pending_observation is not None:
-            observation = self._pending_observation
-            self._pending_observation = None
-        else:
-            observation = self.source.read_range(
-                self.offset, request_length, self.pin
-            )
-            self.range_reads += 1
+    def _validate_observation(self, observation: RangeObservation) -> None:
         if observation.source_id != self.descriptor.source_id:
             raise SourceChangedError("FileVisor range belongs to another source")
         if observation.revision_id != self.pin.revision_id:
             raise SourceChangedError("FileVisor range revision differs from the admitted pin")
-        if observation.start != self.offset or observation.data is None:
+        if observation.start != self.offset:
             raise RadianceSourceError("FileVisor did not return the requested source offset")
         if len(observation.data) != observation.end - observation.start + 1:
             raise RadianceSourceError("FileVisor range byte count is inconsistent")
@@ -198,10 +160,60 @@ class FileVisorRangeStream:
                     "source revision is unknown and returned range is not a complete object"
                 )
 
-        self.offset += len(observation.data)
-        self.bytes_read += len(observation.data)
-        self._finished = self.offset == self.total_size
-        return observation.data
+    def read(self, size: int = -1) -> bytes:
+        """Read at most one configured chunk and never more than the requested size."""
+        if type(size) is not int:
+            raise TypeError("read size must be an integer")
+        if size == 0 or self._finished:
+            return b""
+        if size < 0:
+            size = self.chunk_size
+        if size > self.chunk_size:
+            size = self.chunk_size
+
+        if not self._buffer:
+            if self.pin.strength == "unknown":
+                if self._unknown_range_consumed:
+                    self._finished = True
+                    return b""
+                if self.total_size is not None:
+                    request_length = self.total_size - self.offset
+                else:
+                    request_length = self.chunk_size
+                if request_length < 1 or request_length > self.chunk_size:
+                    raise RadianceSourceError(
+                        "unversioned source does not fit within one bounded complete-object range"
+                    )
+            else:
+                if self.total_size is not None:
+                    if self.offset >= self.total_size:
+                        self._finished = True
+                        return b""
+                    request_length = min(self.chunk_size, self.total_size - self.offset)
+                else:
+                    request_length = self.chunk_size
+
+            if self._pending_observation is not None:
+                observation = self._pending_observation
+                self._pending_observation = None
+            else:
+                observation = self.source.read_range(
+                    self.offset, request_length, self.pin
+                )
+                self.range_reads += 1
+            self._validate_observation(observation)
+            self._buffer = observation.data
+            if not self._buffer:
+                self._finished = self.total_size == self.offset
+                return b""
+
+        result = self._buffer[:size]
+        self._buffer = self._buffer[len(result):]
+        self.offset += len(result)
+        self.bytes_read += len(result)
+        self._finished = self.total_size is not None and self.offset == self.total_size
+        return result
+
 
 
 __all__ = ["RadianceSourceError", "FileVisorRangeStream"]
