@@ -190,7 +190,6 @@ class AdaptiveObservationScheduler:
                     lane for lane in candidates
                     if math.ceil(
                         lane.spec.service_ns_per_unit * token.resolution_units
-                        / lane.spec.worker_count
                     ) <= intention.max_latency_ns
                 )
                 selected = deadline_candidates[:needed]
@@ -213,12 +212,12 @@ class AdaptiveObservationScheduler:
                     key = (lane.spec.lane_id, token.token_id)
                     if key not in drafts:
                         units = token.resolution_units
+                        # Per-task latency is independent of worker count;
+                        # worker count changes throughput, not one token's
+                        # individual service duration.
                         service_ns = max(
                             1,
-                            math.ceil(
-                                lane.spec.service_ns_per_unit * units
-                                / lane.spec.worker_count
-                            ),
+                            math.ceil(lane.spec.service_ns_per_unit * units),
                         )
                         memory_bytes = max(
                             1,
