@@ -17,7 +17,6 @@ from protocol import (
     RadianceFrame,
     RadianceProtocolError,
     frame_chain_digest,
-    INITIAL_CHAIN_DIGEST,
 )
 
 
@@ -47,7 +46,7 @@ class MemorySourceSink:
         end = offset + len(payload)
         if len(self.data) == offset:
             self.data.extend(payload)
-        elif len(self.data) >= end and bytes(self.data[offset:end]) == payload:
+        elif len(self.data) == end and bytes(self.data[offset:end]) == payload:
             return
         else:
             raise RadianceSinkError("source sink does not match the next sequential write")
