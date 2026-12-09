@@ -117,7 +117,7 @@ class FeatureRuleLane:
                         value = not value
                 results.append(LaneObservation(
                     lane_id=self._spec.lane_id,
-                    lane_contract_digest=self.contract_digest
+                    lane_contract_digest=self.contract_digest,
                     token_id=token.token_id,
                     token_digest=token.token_digest,
                     source_id=token.source_id,
@@ -308,7 +308,7 @@ class ModelHypothesisLane:
                 )
                 results.append(LaneObservation(
                     lane_id=self._spec.lane_id,
-                    lane_contract_digest=self.contract_digest
+                    lane_contract_digest=self.contract_digest,
                     token_id=token.token_id,
                     token_digest=token.token_digest,
                     source_id=token.source_id,
