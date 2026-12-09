@@ -1,0 +1,32 @@
+"""PIX-009 adaptive tokenization, observer execution and scheduling."""
+from .contracts import (
+    AdaptiveToken,
+    DeferredMeasurement,
+    IntentionSpec,
+    LaneObservation,
+    LaneSpec,
+    NoveltyReceipt,
+    ObservationUnit,
+    ScheduleAssignment,
+    ScheduleDecision,
+    SchedulerBudget,
+    SufficiencyReceipt,
+    SufficiencyStatus,
+)
+from .lanes import (
+    FeatureRuleLane,
+    ObservationLane,
+    StructuralVisionNoveltyAdapter,
+    evaluate_sufficiency,
+)
+from .scheduler import AdaptiveObservationScheduler
+from .tokenizer import AdaptiveTokenizer, TokenizerConfig
+
+__all__ = [
+    "AdaptiveToken", "DeferredMeasurement", "IntentionSpec", "LaneObservation",
+    "LaneSpec", "NoveltyReceipt", "ObservationUnit", "ScheduleAssignment",
+    "ScheduleDecision", "SchedulerBudget", "SufficiencyReceipt",
+    "SufficiencyStatus", "FeatureRuleLane", "ObservationLane",
+    "StructuralVisionNoveltyAdapter", "evaluate_sufficiency",
+    "AdaptiveObservationScheduler", "AdaptiveTokenizer", "TokenizerConfig",
+]
