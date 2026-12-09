@@ -16,6 +16,7 @@ from .contracts import (
 )
 from .lanes import (
     FeatureRuleLane,
+    ModelHypothesisLane,
     StructuralVisionNoveltyAdapter,
     SummerDeltaHintAdapter,
 )
@@ -371,6 +372,128 @@ def simulate_lane_service(
     }
 
 
+def _vip_morphogen_hypotheses(tokens) -> dict[str, Any]:
+    """Run V.I.P's real Allen-Cahn morphogen operator as an unverified hypothesis lane."""
+    try:
+        import numpy as np
+        from vip_gpm.morphogenesis import allen_cahn_morphogen_weights
+    except ImportError as exc:
+        return {
+            "enabled": False,
+            "reason": "optional V.I.P operator unavailable: " + str(exc),
+        }
+
+    tokens = tuple(tokens)
+    if len(tokens) < 2:
+        return {
+            "enabled": False,
+            "reason": "at least two adaptive tokens are required for a neighborhood hypothesis",
+        }
+
+    feature_names = (
+        "luma_mean",
+        "edge_energy",
+        "motion_energy",
+        "occlusion_entropy",
+        "texture_entropy",
+        "semantic_salience",
+        "task_relevance",
+        "novelty",
+    )
+    matrix = np.asarray([
+        [float(token.features.get(name, 0.0)) for name in feature_names]
+        for token in tokens
+    ], dtype=np.float64)
+    mean = matrix.mean(axis=0)
+    std = matrix.std(axis=0)
+    std[std < 1e-8] = 1.0
+    x_std = (matrix - mean) / std
+    phase = np.asarray([
+        float(token.features.get("motion_energy", 0.0))
+        - float(token.features.get("occlusion_entropy", 0.0))
+        for token in tokens
+    ], dtype=np.float64)
+    k = min(8, len(tokens) - 1)
+    knn_indices, warped_distances = allen_cahn_morphogen_weights(
+        x_std,
+        phase,
+        k=k,
+        steps=25,
+    )
+
+    proposals = {}
+    for index, token in enumerate(tokens):
+        distances = np.asarray(warped_distances[index], dtype=np.float64).copy()
+        distances[index] = np.inf
+        nearest = int(np.argmin(distances))
+        distance = float(distances[nearest])
+        proposals[token.token_id] = {
+            "value": {
+                "nearest_token_id": tokens[nearest].token_id,
+                "morphogen_distance_ppm": max(
+                    0, int(round(min(1_000_000.0, distance * 100_000.0)))
+                ),
+                "knn_candidate_count": int(len(knn_indices[index])),
+            },
+            "confidence_ppm": 800_000,
+        }
+
+    first = tokens[0]
+    intention = IntentionSpec(
+        intention_id=first.intention_id,
+        revision=first.intention_revision,
+        ground_version=first.ground_version,
+        required_predicates=("morphogen.neighborhood",),
+        min_independent_witnesses=1,
+        min_confidence_ppm=700_000,
+    )
+    implementation_digest = digest({
+        "repository": "Kier73/V.I.P",
+        "commit": "797a56f83a38387efb5417b2e99b53aaf7554e5a",
+        "operator": "vip_gpm.morphogenesis.allen_cahn_morphogen_weights",
+        "parameters": {"k": k, "steps": 25},
+    })
+    spec = LaneSpec(
+        lane_id="vip.allen-cahn-morphogen",
+        backend="python",
+        modalities=tuple(sorted({token.modality for token in tokens})),
+        predicates=("morphogen.neighborhood",),
+        worker_count=1,
+        max_batch=64,
+        queue_capacity=max(1, len(tokens)),
+        service_ns_per_unit=1,
+        memory_bytes_per_unit=64,
+        confidence_hint_ppm=800_000,
+        deterministic=True,
+        implementation_digest=implementation_digest,
+    )
+    lane = ModelHypothesisLane(
+        spec,
+        lambda token, _predicate, _intention: proposals[token.token_id],
+        model_contract_digest=implementation_digest,
+    )
+    results = lane.observe_batch(
+        tokens,
+        {token.token_id: ("morphogen.neighborhood",) for token in tokens},
+        intention,
+    )
+    return {
+        "enabled": True,
+        "operator": "allen_cahn_morphogen_weights",
+        "implementation_digest": implementation_digest,
+        "hypothesis_count": len(results),
+        "hypothesis_status_counts": {
+            status: sum(item.status == status for item in results)
+            for status in ("hypothesis", "verified", "observed")
+        },
+        "mean_neighbor_count": (
+            sum(result.value["knn_candidate_count"] for result in results)
+            / len(results)
+        ),
+        "role": "structural neighborhood hypotheses only; not admitted as facts",
+    }
+
+
 def _cross_repository_attention(
     tokens,
     scenario: str,
@@ -383,9 +506,12 @@ def _cross_repository_attention(
     status: dict[str, Any] = {
         "structural_vision": {"enabled": False, "reason": "disabled"},
         "summer_delta_attention": {"enabled": False, "reason": "disabled"},
+        "vip_morphogen": {"enabled": False, "reason": "disabled"},
     }
     if not enabled:
         return novelty, priorities, status
+
+    status["vip_morphogen"] = _vip_morphogen_hypotheses(tokens)
 
     try:
         sv = StructuralVisionNoveltyAdapter(
