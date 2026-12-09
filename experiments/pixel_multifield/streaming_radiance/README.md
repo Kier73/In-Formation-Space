@@ -87,11 +87,14 @@ introduced in PIX-007.
 
 ### Direct FileVisor source
 
-FileVisorRangeStream adapts the pinned FileVisor RemoteHTTPSource to this
-bounded binary-read interface. It calls describe() to establish the source
-identity and revision pin, then fetches one verified byte range per
-read(chunk_size) call. No complete local source copy is required before the
-first radiance frame can be emitted.
+FileVisorRangeStream adapts the pinned FileVisor RemoteHTTPSource
+to this bounded binary-read interface. On a fresh source it prefers
+FileVisor's range-first discovery: the first verified 206 response establishes
+the source identity and revision pin while also supplying the first bytes.
+There is no separate metadata round trip before the first data range. For a
+resumed source it calls describe(), compares the newly observed revision with
+the saved pin, and only then reads from the checkpointed offset. No complete
+local source copy is required before interpretation begins.
 
 A typical use is:
 
