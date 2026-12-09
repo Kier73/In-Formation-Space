@@ -1,6 +1,6 @@
 # PIX-008 — Structural Radiance
 
-**Status:** implementation on branch pixel-008-structural-radiance; CI pending.  
+**Status:** implementation on branch pixel-008-structural-radiance; final integrated CI pending.  
 **Date:** 9 December 2026.  
 **Lineage:** PIX-004 source-bound actions → PIX-005 effect recovery → PIX-006 compatible observer joins → PIX-007 rolling/structural memory → PIX-008 reversible multiplexed source ingestion.
 
@@ -106,6 +106,16 @@ external copy/reconstruction target; the rolling interpreter state is not the
 archive. FileVisor retains the compact structural checkpoint and operation
 history, not all raw input frames.
 
+The direct FileVisorRangeStream adapter wraps FileVisor's pinned
+RemoteHTTPSource range API as a bounded binary read interface. It preserves
+the source identity and revision digest through every radiance frame. New
+streams prefer range-first discovery: the first verified 206 response supplies
+both source revision metadata and initial bytes. Resumed streams rediscover
+and compare the saved RevisionPin before fetching the next range. If a remote
+source has no stable revision validator, the adapter admits only one
+bounded range covering the complete object; it refuses to compose several
+unversioned ranges into one supposed source revision.
+
 ## 7. Verification
 
 Pinned CI is pending. The workflow runs the PIX-008 test suite and a 1 MiB
@@ -115,7 +125,8 @@ existing PIX-002 browser captures and PIX-007 memory benchmark.
 ## 8. Next frontier
 
 1. Replace fixture observers with parallel native/GPU specialist adapters.
-2. Add a FileVisor range-read source adapter and remote source manifest.
+2. Extend the range adapter with remote source manifests and stricter source
+   authority/transport receipts.
 3. Compare chunk size against time-to-first-measurement, total wire expansion,
    and structural task sufficiency.
 4. Add explicit per-channel priorities and backpressure policy while
