@@ -41,6 +41,34 @@ hypothesis to a verified claim without a host-visible verifier receipt.
    Restore only when the plugin configuration digest matches.
 9. Call close().
 
+## Host-side asynchronous executor
+
+The Python AsyncLaneHost is the reference owner of the submit/poll/cancel
+lifecycle. It turns the scheduler's digest-bound assignments into bounded
+LaneBatchRequest records, groups by lane/max_batch, retries QUEUE_FULL
+requests without dropping them, and validates each LaneCompletion against
+the original request before admission.
+
+The host models:
+- submitted, queued, partial, completed, cancel-requested, cancelled,
+  timed-out and failed states;
+- task-specific deadlines and queue-full retries;
+- exact lane, token, source revision, Ground, Intention and evidence pin checks;
+- idempotent same-result replay and rejection of changed duplicate results;
+- partial completion, where accepted observations can be retained while the
+  lane continues the rest of its batch;
+- explicit sufficiency after completion, including missing or contradictory
+  predicates;
+- cancellation on Intention replacement and rejection of late completion.
+
+AsyncLaneHost.state_manifest() exports a digest-bound host record of request
+bodies, lane contract identities, request states, accepted observation
+identities/digests, terminal outcomes and scheduler counters. The lane's
+private queue/model state is separately exported through the C ABI. On
+checkpoint, keep the PXRD/FileVisor source cursor, StructuralMemory,
+async-host manifest and lane-private state as separate objects with their own
+digests.
+
 ## Memory and lifetime rules
 
 canonical_token_record bytes are borrowed only for the duration of submit.
