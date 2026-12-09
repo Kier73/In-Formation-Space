@@ -380,7 +380,7 @@ class AdaptiveObservationScheduler:
                     key = (result.token_id, result.predicate)
                     if key not in allowed:
                         raise ValueError("observer lane returned an unrequested token predicate")
-                    if result.lane_id != lane_id or result.lane_contract_digest != lane.spec.contract_digest:
+                    if result.lane_id != lane_id or result.lane_contract_digest != lane.contract_digest:
                         raise ValueError("observer lane result contract identity mismatch")
                     if key in seen:
                         raise ValueError("observer lane returned a duplicate token predicate")
