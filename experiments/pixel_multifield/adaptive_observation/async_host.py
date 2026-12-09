@@ -554,6 +554,66 @@ class AsyncLaneHost:
             for token in tokens
         }
 
+    def state_manifest(self) -> dict:
+        """Return a digest-bound host checkpoint manifest.
+
+        Plugin-private model/queue state is exported separately by the runtime
+        ABI. This manifest binds the host's pending requests and admitted
+        observer-result digests to their lane contracts and Intention context.
+        """
+        body = {
+            "schema": "pixel.async-lane-host-state.v1",
+            "version": self.STATE_VERSION,
+            "current_intention": (
+                None if self._current_intention is None
+                else {
+                    "intention_id": self._current_intention[0],
+                    "intention_revision": self._current_intention[1],
+                    "ground_version": self._current_intention[2],
+                }
+            ),
+            "runtime_contracts": {
+                lane_id: runtime.contract_digest
+                for lane_id, runtime in sorted(self.runtimes.items())
+            },
+            "requests": [
+                {
+                    "request_id": request_id,
+                    "request_body": state.request.body,
+                    "status": state.status.value,
+                    "accepted_observations": [
+                        {
+                            "token_id": observation.token_id,
+                            "predicate": observation.predicate,
+                            "lane_id": observation.lane_id,
+                            "observation_digest": observation.observation_digest,
+                        }
+                        for _key, observation in sorted(state.accepted.items())
+                    ],
+                    "rejected_results": state.rejected_results,
+                    "last_error": state.last_error,
+                }
+                for request_id, state in sorted(self._states.items())
+            ],
+            "terminal": {
+                key: value.value for key, value in sorted(self._terminal.items())
+            },
+            "accepted_results": [
+                {
+                    "token_id": observation.token_id,
+                    "predicate": observation.predicate,
+                    "lane_id": observation.lane_id,
+                    "observation_digest": observation.observation_digest,
+                }
+                for _key, observation in sorted(self._accepted.items())
+            ],
+            "metrics": dict(self._metrics),
+        }
+        return {
+            **body,
+            "state_digest": digest(body),
+        }
+
     def metrics(self) -> dict:
         return {
             **self._metrics,
