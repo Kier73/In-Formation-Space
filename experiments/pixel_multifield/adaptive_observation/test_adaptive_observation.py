@@ -842,6 +842,41 @@ class AsyncLaneHostTests(unittest.TestCase):
         self.assertIn((request_id, "terminal_request"), late.rejected_completions)
         self.assertIn(request_id, runtime.cancelled)
 
+    def test_async_plugin_cannot_self_certify_verified_result(self):
+        _units, tokens, _ = tokenize_scenario("quiet")
+        token = tokens[0]
+        intention = IntentionSpec(
+            intention_id=token.intention_id,
+            revision=token.intention_revision,
+            ground_version=token.ground_version,
+            required_predicates=("appearance.energy",),
+        )
+        lane = FeatureRuleLane(
+            LaneSpec(
+                lane_id="self-certified-plugin",
+                backend="python",
+                modalities=("image",),
+                predicates=("appearance.energy",),
+            ),
+            {"appearance.energy": "luma_mean"},
+        )
+        decision = AdaptiveObservationScheduler().plan((token,), intention, (lane,))
+        runtime = FakeAsyncRuntime(
+            lane,
+            intention,
+            mutate_result=lambda result: replace(result, status="verified"),
+        )
+        host = AsyncLaneHost((runtime,))
+        request_id = host.dispatch(decision, (token,), intention, now_ns=0)[0]
+        runtime.complete_request(request_id)
+        report = host.poll(now_ns=1)
+        self.assertFalse(report.accepted_observations)
+        self.assertIn((request_id, "plugin_self_certified"), report.rejected_completions)
+        self.assertEqual(
+            host.sufficiency((token,), intention)[token.token_id].status,
+            SufficiencyStatus.UNDER_OBSERVED,
+        )
+
     def test_wrong_source_revision_result_is_rejected(self):
         _units, tokens, _ = tokenize_scenario("quiet")
         token = tokens[0]
