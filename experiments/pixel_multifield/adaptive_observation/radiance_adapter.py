@@ -63,6 +63,7 @@ class RadianceObservationAdapter:
         extractor_id: str,
         extractor: Extractor,
         intention: IntentionSpec,
+        extractor_contract_digest: str | None = None,
         next_unit_sequence: int = 0,
     ):
         if not isinstance(modality, str) or not modality:
@@ -75,9 +76,20 @@ class RadianceObservationAdapter:
             raise TypeError("intention must be IntentionSpec")
         if type(next_unit_sequence) is not int or next_unit_sequence < 0:
             raise ValueError("next_unit_sequence must be non-negative")
+        if extractor_contract_digest is None:
+            extractor_contract_digest = getattr(extractor, "contract_digest", None)
+        if (
+            not isinstance(extractor_contract_digest, str)
+            or len(extractor_contract_digest) != 64
+            or any(ch not in "0123456789abcdef" for ch in extractor_contract_digest)
+        ):
+            raise ValueError(
+                "extractor must expose a stable contract_digest or supply extractor_contract_digest"
+            )
         self.modality = modality
         self.extractor_id = extractor_id
         self.extractor = extractor
+        self.extractor_contract_digest = extractor_contract_digest
         self.intention = intention
         self.next_unit_sequence = next_unit_sequence
         self._stream_id: str | None = None
@@ -89,6 +101,7 @@ class RadianceObservationAdapter:
             "schema": "pixel.radiance-observation-adapter.v1",
             "modality": modality,
             "extractor_id": extractor_id,
+            "extractor_contract_digest": extractor_contract_digest,
             "intention_id": intention.intention_id,
             "intention_revision": intention.revision,
             "ground_version": intention.ground_version,
@@ -181,6 +194,7 @@ class RadianceObservationAdapter:
             "configuration_digest": self._configuration_digest,
             "modality": self.modality,
             "extractor_id": self.extractor_id,
+            "extractor_contract_digest": self.extractor_contract_digest,
             "next_unit_sequence": self.next_unit_sequence,
             "stream_context": stream_context,
         }
@@ -192,8 +206,12 @@ class RadianceObservationAdapter:
             raise ValueError("unsupported radiance observation adapter state version")
         if state.get("configuration_digest") != self._configuration_digest:
             raise ValueError("radiance observation adapter configuration mismatch")
-        if state.get("modality") != self.modality or state.get("extractor_id") != self.extractor_id:
-            raise ValueError("radiance observation adapter identity mismatch")
+        if (
+            state.get("modality") != self.modality
+            or state.get("extractor_id") != self.extractor_id
+            or state.get("extractor_contract_digest") != self.extractor_contract_digest
+        ):
+            raise ValueError("radiance observation adapter identity/configuration mismatch")
         sequence = state.get("next_unit_sequence")
         if type(sequence) is not int or sequence < 0:
             raise ValueError("next_unit_sequence is invalid")
@@ -255,6 +273,11 @@ class RawByteWindowAdapter:
             raise ValueError("high_transition_threshold must be in [0, 1]")
         self.window_bytes = window_bytes
         self.high_transition_threshold = float(high_transition_threshold)
+        self.contract_digest = digest({
+            "schema": "pixel.raw-byte-window-extractor.v1",
+            "window_bytes": self.window_bytes,
+            "high_transition_threshold": self.high_transition_threshold,
+        })
 
     def __call__(self, frame: RadianceFrame) -> tuple[ObservationDescription, ...]:
         if frame.channel != RAW_CHANNEL:
