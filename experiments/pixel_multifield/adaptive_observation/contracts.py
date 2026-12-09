@@ -357,6 +357,8 @@ class LaneSpec:
             raise ValueError("priority must be an integer")
         if type(self.deterministic) is not bool:
             raise ValueError("deterministic must be a boolean")
+        if self.backend in {"native", "cuda", "remote"} and self.implementation_digest is None:
+            raise ValueError("native, cuda and remote lanes require an implementation digest")
         if self.implementation_digest is not None:
             _sha(self.implementation_digest, "implementation_digest")
 
@@ -374,7 +376,9 @@ class LaneSpec:
             "service_ns_per_unit": self.service_ns_per_unit,
             "memory_bytes_per_unit": self.memory_bytes_per_unit,
             "confidence_hint_ppm": self.confidence_hint_ppm,
+            "priority": self.priority,
             "deterministic": self.deterministic,
+            "implementation_digest": self.implementation_digest,
         })
 
 
