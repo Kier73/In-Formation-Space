@@ -328,6 +328,11 @@ class AsyncLaneHost:
                 raise ValueError("runtime lane contract digest is empty")
             if len(runtime.contract_digest) != 64:
                 raise ValueError("runtime lane contract digest is invalid")
+            if any(
+                assignment.lane_contract_digest != runtime.contract_digest
+                for assignment in grouped[lane_id]
+            ):
+                raise ValueError("scheduled lane implementation changed before async dispatch")
             assignments = sorted(grouped[lane_id], key=lambda item: (
                 token_map[item.token_id].first_sequence, item.token_id
             ))
