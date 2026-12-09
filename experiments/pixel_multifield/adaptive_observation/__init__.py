@@ -29,6 +29,14 @@ from .radiance_adapter import (
     RadianceObservationAdapter,
     RawByteWindowAdapter,
 )
+from .async_host import (
+    AsyncLaneHost,
+    AsyncPollReport,
+    LaneBatchRequest,
+    LaneCompletion,
+    LaneRequestStatus,
+    LaneSubmitStatus,
+)
 
 __all__ = [
     "AdaptiveToken", "DeferredMeasurement", "IntentionSpec", "LaneObservation",
@@ -39,5 +47,7 @@ __all__ = [
     "SummerDeltaHintAdapter", "evaluate_sufficiency",
     "AdaptiveObservationScheduler", "SchedulerExecution",
     "AdaptiveTokenizer", "TokenizerConfig", "ObservationDescription",
-    "RadianceObservationAdapter", "RawByteWindowAdapter",
+    "RadianceObservationAdapter", "RawByteWindowAdapter", "AsyncLaneHost",
+    "AsyncPollReport", "LaneBatchRequest", "LaneCompletion",
+    "LaneRequestStatus", "LaneSubmitStatus",
 ]
