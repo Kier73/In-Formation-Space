@@ -205,6 +205,7 @@ class AdaptiveObservationScheduler:
                 if len(selected) < needed:
                     deferred.append(DeferredMeasurement(
                         token_id=token.token_id,
+                        token_digest=token.token_digest,
                         predicate=predicate,
                         reason="insufficient_independent_lanes",
                         priority_ppm=priority,
