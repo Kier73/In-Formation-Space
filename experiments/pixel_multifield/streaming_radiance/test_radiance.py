@@ -142,7 +142,7 @@ class RadianceWireTests(unittest.TestCase):
         data = source_bytes(4097)
         emitter = make_emitter()
         frames = tuple(emitter.iter_source(
-            io.BytesIO(data), chunk_size=127, observers=default_observers()
+            io.BytesIO(data), chunk_size=127, observers=default_observers(frame_index_stride=127)
         ))
         encoded = b"".join(frame.encode() for frame in frames)
         decoder = RadianceFrameDecoder(max_buffer_bytes=MAX_ONE_FRAME)
