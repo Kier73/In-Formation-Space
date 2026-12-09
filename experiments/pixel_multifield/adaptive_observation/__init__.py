@@ -14,9 +14,12 @@ from .contracts import (
     SufficiencyStatus,
 )
 from .lanes import (
+    AssociativeHint,
     FeatureRuleLane,
+    ModelHypothesisLane,
     ObservationLane,
     StructuralVisionNoveltyAdapter,
+    SummerDeltaHintAdapter,
     evaluate_sufficiency,
 )
 from .scheduler import AdaptiveObservationScheduler
