@@ -542,6 +542,18 @@ def run_scenario(
     deferred_reasons: dict[str, int] = {}
     for item in decision.deferred:
         deferred_reasons[item.reason] = deferred_reasons.get(item.reason, 0) + 1
+    event_token_ids = {
+        token.token_id for token in tokens
+        if token.event_flags or token.complexity >= intention.detail_threshold
+    }
+    assigned_token_ids = {
+        assignment.token_id for assignment in decision.assignments
+    }
+    deferred_token_ids = {
+        item.token_id for item in decision.deferred
+    }
+    assigned_event_ids = event_token_ids.intersection(assigned_token_ids)
+    deferred_event_ids = event_token_ids.intersection(deferred_token_ids)
     scenario_body = {
         "schema": "pixel009.virtual-scenario.v1",
         "scenario": scenario,
@@ -553,6 +565,17 @@ def run_scenario(
         "associative_priority_count": len(associative_priority),
         "assignment_count": len(decision.assignments),
         "deferred_count": len(decision.deferred),
+        "event_measurement": {
+            "event_token_count": len(event_token_ids),
+            "assigned_event_token_count": len(assigned_event_ids),
+            "deferred_event_token_count": len(deferred_event_ids),
+            "event_token_coverage_ratio": (
+                len(assigned_event_ids) / len(event_token_ids)
+                if event_token_ids else 1.0
+            ),
+        },
+        "assignment_token_ids": sorted(assigned_token_ids),
+        "deferred_token_ids": sorted(deferred_token_ids),
         "deferred_reasons": deferred_reasons,
         "sufficiency_counts": sufficiency_counts,
         "conflicting_token_count": sum(
