@@ -38,6 +38,7 @@ from protocol import (
 from receiver import (
     FileSourceSink,
     MemorySourceSink,
+    ReferenceOnlySourceSink,
     RadianceCheckpointStore,
     RadianceReceiver,
 )
@@ -334,6 +335,46 @@ MAX_ONE_FRAME = 64 * 1024 + 16 * 1024 * 1024 + PREFIX.size
 
 
 class RadianceRecoveryTests(unittest.TestCase):
+    def test_external_source_persistence_needs_no_local_raw_copy(self):
+        from filevisor import OperationLedger
+
+        with tempfile.TemporaryDirectory(prefix="pixel008-reference-only-") as temporary:
+            root = Path(temporary)
+            writer = JournalWriter(root / "stream.fvjr", root / "stream.fvji", stride=1)
+            artifacts = ArtifactStore(root / "artifacts")
+            ledger = OperationLedger(writer, artifacts)
+            data = source_bytes(1000)
+            memory = StructuralMemory("pixel-008-no-local-copy")
+            sink = ReferenceOnlySourceSink()
+            receiver = RadianceReceiver(
+                sink=sink, memory=memory, channel_handlers=channel_handlers()
+            )
+            emitter = make_emitter()
+            for frame in emitter.iter_source(
+                io.BytesIO(data), chunk_size=100,
+                observers=default_observers(frame_index_stride=100),
+            ):
+                receiver.ingest(frame)
+            self.assertEqual(sink.size, len(data))
+            self.assertFalse(hasattr(sink, "data"))
+            self.assertFalse(hasattr(sink, "path"))
+            self.assertEqual(receiver.source_offset, len(data))
+            self.assertEqual(memory.model_view()["evidence_count"], 10)
+
+            store = RadianceCheckpointStore(ledger)
+            store.checkpoint(receiver, logical_time=10)
+            resumed_sink = ReferenceOnlySourceSink()
+            restored, _receipt = store.restore_latest(
+                receiver.stream_id,
+                sink=resumed_sink,
+                channel_handlers=channel_handlers(),
+            )
+            self.assertEqual(resumed_sink.size, len(data))
+            self.assertEqual(restored.cursor(), receiver.cursor())
+            self.assertEqual(restored.memory.model_view(), memory.model_view())
+            writer.close()
+
+
     def test_checkpoint_couples_cursor_and_structural_memory(self):
         from filevisor import OperationLedger
 
