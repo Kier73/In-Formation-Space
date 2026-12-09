@@ -489,10 +489,16 @@ def evaluate_sufficiency(
     else:
         status = SufficiencyStatus.SUFFICIENT
 
+    witness_observation_digests = {
+        predicate: tuple(sorted(item.observation_digest for item in grouped[predicate]))
+        for predicate in intention.required_predicates
+    }
     body = {
         "schema": "pixel.sufficiency-receipt.v1",
         "token_id": token.token_id,
         "token_digest": token.token_digest,
+        "source_revision_id": token.source_revision_id,
+        "ground_version": token.ground_version,
         "intention_id": intention.intention_id,
         "intention_revision": intention.revision,
         "status": status.value,
@@ -500,16 +506,29 @@ def evaluate_sufficiency(
         "missing_predicates": missing,
         "conflicting_predicates": conflicts,
         "witness_lanes": {key: list(value) for key, value in sorted(witnesses.items())},
+        "witness_observation_digests": {
+            key: list(value)
+            for key, value in sorted(witness_observation_digests.items())
+        },
     }
-    return SufficiencyReceipt(
+    receipt = SufficiencyReceipt(
         token_id=token.token_id,
+        token_digest=token.token_digest,
+        source_revision_id=token.source_revision_id,
+        ground_version=token.ground_version,
+        intention_id=intention.intention_id,
+        intention_revision=intention.revision,
         status=status,
         covered_predicates=tuple(covered),
         missing_predicates=tuple(missing),
         conflicting_predicates=tuple(conflicts),
         witness_lanes=witnesses,
+        witness_observation_digests=witness_observation_digests,
         receipt_digest=digest(body),
     )
+    if not receipt.verify():
+        raise AssertionError("constructed sufficiency receipt failed digest verification")
+    return receipt
 
 
 __all__ = [
