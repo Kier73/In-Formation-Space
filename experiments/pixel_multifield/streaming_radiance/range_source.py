@@ -1,0 +1,179 @@
+"""Bounded binary read adapter over FileVisor's verified HTTPS range source."""
+from __future__ import annotations
+
+from typing import Any
+
+from filevisor import (
+    RangeObservation,
+    RemoteHTTPSource,
+    RevisionPin,
+    SourceChangedError,
+    SourceDescriptor,
+)
+
+
+class RadianceSourceError(IOError):
+    """FileVisor source cannot be represented as one stable radiance stream."""
+
+
+class FileVisorRangeStream:
+    """Binary read interface over sequential pinned FileVisor range observations.
+
+    Only one bounded range is resident at a time. Strong/weak revision pins
+    permit subsequent range reads. Unknown revision validators permit one
+    complete-object range only; they never permit stitching multiple
+    separately-observed ranges together.
+    """
+
+    def __init__(
+        self,
+        source: RemoteHTTPSource,
+        *,
+        chunk_size: int = 64 * 1024,
+        start_offset: int = 0,
+        expected_pin: RevisionPin | None = None,
+    ):
+        if not isinstance(source, RemoteHTTPSource):
+            raise TypeError("source must be a FileVisor RemoteHTTPSource")
+        if type(chunk_size) is not int or chunk_size < 1:
+            raise ValueError("chunk_size must be positive")
+        if type(start_offset) is not int or start_offset < 0:
+            raise ValueError("start_offset must be non-negative")
+        self.source = source
+        self.descriptor: SourceDescriptor = source.describe()
+        self.pin = RevisionPin.from_descriptor(self.descriptor)
+        if expected_pin is not None and expected_pin != self.pin:
+            raise SourceChangedError(
+                "remote source revision does not match the checkpointed radiance pin"
+            )
+        if chunk_size > source.budget.max_bytes or chunk_size > source.budget.max_memory_bytes:
+            raise RadianceSourceError(
+                "radiance chunk size exceeds FileVisor per-range or memory budget"
+            )
+        if self.descriptor.size is not None and start_offset > self.descriptor.size:
+            raise ValueError("start_offset is beyond the admitted source size")
+        if self.pin.strength == "unknown":
+            if start_offset != 0:
+                raise SourceChangedError(
+                    "an unversioned source cannot resume from a prior byte offset"
+                )
+            if self.descriptor.size is not None and self.descriptor.size > chunk_size:
+                raise SourceChangedError(
+                    "source has no stable revision validator and exceeds one bounded range"
+                )
+        self.chunk_size = chunk_size
+        self.offset = start_offset
+        self.total_size = self.descriptor.size
+        self.range_reads = 0
+        self.bytes_read = 0
+        self._finished = self.total_size == 0
+        self._unknown_range_consumed = False
+
+    @property
+    def source_id(self) -> str:
+        return self.descriptor.source_id
+
+    @property
+    def source_revision_id(self) -> str:
+        return self.pin.revision_id
+
+    @property
+    def source_revision(self) -> int:
+        # Local ordinal for the stream protocol. The cryptographic FileVisor
+        # revision_id, carried alongside it, is the actual remote revision pin.
+        return 0
+
+    @property
+    def eof(self) -> bool:
+        return self._finished
+
+    def tell(self) -> int:
+        return self.offset
+
+    def seek(self, offset: int) -> int:
+        """Allow only an explicit validated restart offset, never arbitrary rewind."""
+        if type(offset) is not int or offset < 0:
+            raise ValueError("offset must be non-negative")
+        if offset == self.offset:
+            return self.offset
+        if self.range_reads != 0:
+            raise RadianceSourceError(
+                "an active range stream cannot seek; construct a new stream with its checkpoint pin"
+            )
+        if offset and self.pin.strength == "unknown":
+            raise SourceChangedError("an unversioned source cannot seek to a later range")
+        if self.total_size is not None and offset > self.total_size:
+            raise ValueError("offset is beyond source length")
+        self.offset = offset
+        self._finished = self.total_size is not None and offset == self.total_size
+        return self.offset
+
+    def read(self, size: int = -1) -> bytes:
+        """Read at most one configured chunk; unbounded read-all is intentionally disabled."""
+        if type(size) is not int:
+            raise TypeError("read size must be an integer")
+        if size == 0 or self._finished:
+            return b""
+        if size < 0:
+            size = self.chunk_size
+        if size > self.chunk_size:
+            size = self.chunk_size
+
+        if self.pin.strength == "unknown":
+            if self._unknown_range_consumed:
+                self._finished = True
+                return b""
+            if self.total_size is not None:
+                request_length = self.total_size - self.offset
+            else:
+                request_length = size
+            if request_length < 1 or request_length > self.chunk_size:
+                raise RadianceSourceError(
+                    "unversioned source does not fit within one bounded complete-object range"
+                )
+        else:
+            if self.total_size is not None:
+                if self.offset >= self.total_size:
+                    self._finished = True
+                    return b""
+                request_length = min(size, self.total_size - self.offset)
+            else:
+                request_length = size
+
+        observation: RangeObservation = self.source.read_range(
+            self.offset, request_length, self.pin
+        )
+        self.range_reads += 1
+        if observation.source_id != self.descriptor.source_id:
+            raise SourceChangedError("FileVisor range belongs to another source")
+        if observation.revision_id != self.pin.revision_id:
+            raise SourceChangedError("FileVisor range revision differs from the admitted pin")
+        if observation.start != self.offset or observation.data is None:
+            raise RadianceSourceError("FileVisor did not return the requested source offset")
+        if len(observation.data) != observation.end - observation.start + 1:
+            raise RadianceSourceError("FileVisor range byte count is inconsistent")
+        if self.total_size is not None and observation.total_length != self.total_size:
+            raise SourceChangedError("remote source length changed within the radiance stream")
+        self.total_size = observation.total_length
+        if self.offset + len(observation.data) > self.total_size:
+            raise RadianceSourceError("range extends beyond admitted source length")
+
+        if self.pin.strength == "unknown":
+            self._unknown_range_consumed = True
+            if (
+                self.offset != 0
+                or observation.start != 0
+                or observation.end + 1 != observation.total_length
+                or len(observation.data) != observation.total_length
+            ):
+                raise SourceChangedError(
+                    "source revision is unknown and returned range is not a complete object"
+                )
+
+        self.offset += len(observation.data)
+        self.bytes_read += len(observation.data)
+        self._finished = self.offset == self.total_size
+        return observation.data
+
+
+__all__ = ["RadianceSourceError", "FileVisorRangeStream"]
