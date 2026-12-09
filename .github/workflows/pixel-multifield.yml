@@ -114,6 +114,17 @@ jobs:
           python experiments/pixel_multifield/streaming_memory/benchmark.py \
             --tokens 2048 --repetitions 5 \
             --output /tmp/pixel-007-streaming-memory-benchmark.json
+      - name: Run PIX-008 structural radiance protocol and recovery
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield/streaming_radiance -p 'test_*.py' -v
+      - name: Benchmark reversible structural radiance
+        run: |
+          python experiments/pixel_multifield/streaming_radiance/benchmark.py \
+            --data-bytes 1048576 --repetitions 3 \
+            --chunk-sizes 256,1024,4096,16384 \
+            --transport-chunk-bytes 2048 \
+            --output /tmp/pixel-008-radiance-benchmark.json
       - name: Run full 1,152-scene experiment and browser capture
         run: |
           python experiments/pixel_multifield/multifield_visual.py \
@@ -131,3 +142,4 @@ jobs:
             /tmp/pixel-multifield-browser-capture/
             /tmp/pixel-action-conditioned/
             /tmp/pixel-007-streaming-memory-benchmark.json
+            /tmp/pixel-008-radiance-benchmark.json
