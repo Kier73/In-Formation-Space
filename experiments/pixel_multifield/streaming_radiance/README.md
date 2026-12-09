@@ -241,10 +241,28 @@ Tests cover:
 The benchmark measures encode, incremental decode, raw sink reconstruction,
 two projection channels, and shared structural-memory pooling for several
 chunk sizes. It reports source bytes/s, radiance frames/s, wire expansion, and
-memory/evidence counts. These are local Python reference measurements; they
-exclude disk/network transport, GPU kernels, video decoding, and real parallel
-specialist execution. The analytic 1080p/4K/8K pixel rates are reported
-separately as workload requirements, never as achieved throughput.
+memory/evidence counts. One pinned 1 MiB / 3-repetition run on the hosted
+Python runner produced:
+
+| Raw chunk size | Source throughput | Wire expansion | Total radiance frames/s |
+|---:|---:|---:|---:|
+| 256 B | 1.16 MB/s | 11.41x | 13,542 |
+| 1 KiB | 4.59 MB/s | 3.60x | 13,459 |
+| 4 KiB | 17.34 MB/s | 1.65x | 12,715 |
+| 16 KiB | 49.66 MB/s | 1.16x | 9,140 |
+
+In the same run, the compact structural snapshots ranged from about 2.31 MB at
+256-byte chunks to about 37.8 KB at 16 KiB chunks. This fixture emits two
+claims per source chunk but keeps one evidence record per source chunk. The
+result makes the chunk-size tradeoff concrete: smaller chunks lower
+time-to-first-observation but multiply envelope, projection, and evidence
+metadata; larger chunks improve throughput and reduce wire expansion.
+
+These are local Python reference measurements; they exclude disk/network
+transport, GPU kernels, video decoding, and real parallel specialist
+execution. The analytic 1080p/4K/8K pixel rates are reported separately as
+workload requirements, never as achieved throughput. The verified run is
+[GitHub Actions #48199339684](https://github.com/Kier73/In-Formation-Space/actions/runs/48199339684).
 
 ## Composition with the Pixel line
 
