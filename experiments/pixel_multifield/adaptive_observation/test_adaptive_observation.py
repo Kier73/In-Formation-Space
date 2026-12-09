@@ -221,6 +221,7 @@ class ObserverLaneTests(unittest.TestCase):
             },
             model_contract_digest=model_digest,
             verifier=lambda _token, _predicate, _proposal: True,
+            verifier_contract_digest=digest({"verifier": "finite-audit-v1"}),
         )
         verified = certified.observe_batch(
             (token,), {token.token_id: ("edge.structure",)}, intention
@@ -313,6 +314,43 @@ class ObserverLaneTests(unittest.TestCase):
         adapter.write(token)
         self.assertEqual(engine.writes, 1)
         self.assertNotIsInstance(hint, LaneObservation)
+
+    def test_native_lane_requires_stable_implementation_digest(self):
+        with self.assertRaises(ValueError):
+            LaneSpec(
+                lane_id="native-without-identity",
+                backend="native",
+                modalities=("image",),
+                predicates=("edge.structure",),
+            )
+        spec = LaneSpec(
+            lane_id="native-with-identity",
+            backend="native",
+            modalities=("image",),
+            predicates=("edge.structure",),
+            implementation_digest=digest({"plugin": "edge-kernel", "version": 1}),
+        )
+        changed = replace(
+            spec,
+            implementation_digest=digest({"plugin": "edge-kernel", "version": 2}),
+        )
+        self.assertNotEqual(spec.contract_digest, changed.contract_digest)
+
+    def test_model_verifier_requires_separate_implementation_digest(self):
+        _units, tokens, _ = tokenize_scenario("quiet")
+        spec = LaneSpec(
+            lane_id="vip-verified",
+            backend="python",
+            modalities=("image",),
+            predicates=("edge.structure",),
+        )
+        with self.assertRaises(ValueError):
+            ModelHypothesisLane(
+                spec,
+                lambda _token, _predicate, _intention: {"value": "edge"},
+                model_contract_digest=digest({"model": "rg-atlas-v1"}),
+                verifier=lambda *_args: True,
+            )
 
     def test_native_c_abi_header_compiles_as_c_and_cpp_when_compilers_exist(self):
         header_dir = Path(__file__).resolve().parent / "native"
