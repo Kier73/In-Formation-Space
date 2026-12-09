@@ -197,6 +197,8 @@ class AsyncLaneHost:
             not isinstance(key, str) or not key
             or not isinstance(runtime.contract_digest, str)
             or len(runtime.contract_digest) != 64
+            or type(runtime.max_batch) is not int
+            or runtime.max_batch < 1
             or not callable(getattr(runtime, "submit", None))
             or not callable(getattr(runtime, "poll", None))
             or not callable(getattr(runtime, "cancel", None))
@@ -330,7 +332,7 @@ class AsyncLaneHost:
             ))
             for start in range(0, len(assignments), runtime.max_batch):
                 group = assignments[start:start + runtime.max_batch]
-                if self.pending_count + len(created) >= self.max_outstanding_batches:
+                if self.pending_count >= self.max_outstanding_batches:
                     raise RuntimeError("async host outstanding-batch budget exceeded")
                 request = self._make_request(
                     decision.plan_digest,
@@ -449,6 +451,10 @@ class AsyncLaneHost:
                 if state is None:
                     self._metrics["late_completions"] += 1
                     rejected.append((completion.request_id, "unknown_request"))
+                    continue
+                if state.request.lane_id != lane_id:
+                    rejected.append((completion.request_id, "wrong_runtime_lane"))
+                    self._metrics["rejected_results"] += len(completion.observations) or 1
                     continue
                 if state.status in {
                     LaneRequestStatus.CANCELLED,
