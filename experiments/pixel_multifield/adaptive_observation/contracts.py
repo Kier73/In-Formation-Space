@@ -407,7 +407,7 @@ class LaneObservation:
         _nonnegative_int(self.confidence_ppm, "confidence_ppm")
         if self.confidence_ppm > 1_000_000:
             raise ValueError("confidence_ppm cannot exceed 1,000,000")
-        if self.status not in {"observed", "ambiguous", "failed"}:
+        if self.status not in {"observed", "verified", "hypothesis", "ambiguous", "failed"}:
             raise ValueError("unsupported lane observation status")
         refs = tuple(self.evidence_refs)
         if not refs or any(not isinstance(ref, str) or not ref for ref in refs):
