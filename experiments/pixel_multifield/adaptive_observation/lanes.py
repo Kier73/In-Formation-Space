@@ -1,6 +1,7 @@
 """Observer lane adapters and task-relative sufficiency evaluation."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Callable, Mapping, Protocol, Sequence, runtime_checkable
 
 from experiments.pixel_multifield.affordance_replay.contracts import digest
