@@ -273,7 +273,7 @@ def simulate_lane_service(
     assignments = sorted(
         decision.assignments,
         key=lambda item: (
-            token_map[item.token_id].first_sequence,
+            token_map[item.token_id].last_sequence,
             item.lane_id,
             item.token_id,
         ),
@@ -291,7 +291,9 @@ def simulate_lane_service(
         available_heap = [(when, index) for index, when in enumerate(workers[lane.spec.lane_id])]
         heapq.heapify(available_heap)
         available_at, worker_index = heapq.heappop(available_heap)
-        arrival = token.first_sequence * unit_arrival_interval_ns
+        # A coalesced token is available only when its final member unit has
+        # arrived; using first_sequence would understate queueing latency.
+        arrival = token.last_sequence * unit_arrival_interval_ns
         started = max(arrival, available_at)
         service = lane.spec.service_ns_per_unit * token.resolution_units
         completed = started + service
