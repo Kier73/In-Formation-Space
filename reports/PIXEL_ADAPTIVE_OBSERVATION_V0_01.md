@@ -42,9 +42,9 @@ The deterministic image-like fixture uses 8×8 patches per frame and five regime
 - **sparse motion:** localized motion events should remain addressable at finer resolution;
 - **occlusion:** boundary/entropy transitions should trigger fine measurements;
 - **disagreement:** two motion lanes disagree only on event-bearing regions, and those tokens must remain conflicts;
-- **burst:** an 8-frame source saturates lane queues and resource budgets; the scheduler must defer work rather than silently build an unbounded backlog.
+- **burst:** an 8-frame high-rate source contains sparse urgent motion events and saturates lane queues/resource budgets; the scheduler must protect critical event work where possible and explicitly defer the rest rather than silently build an unbounded backlog.
 
-The scheduler uses eight deterministic reference lanes: two independent lane implementations for each of appearance, edge, motion and occlusion predicates. The same workload can run with Structural-Vision/SummerDeltaAttention advisory input enabled or disabled. The ablation reports assignment count, event-token coverage and deferrals. It does not claim semantic accuracy.
+The scheduler uses eight deterministic reference lanes: two independent lane implementations for each of appearance, edge, motion and occlusion predicates. The same workload can run with Structural-Vision/SummerDeltaAttention advisory input enabled or disabled. The ablation reports assignment count, event-token coverage and deferrals. V.I.P's actual Allen-Cahn operator is separately used to propose morphological neighborhoods as hypotheses. These experiments do not claim semantic accuracy.
 
 The virtual service model estimates worker utilization, response latency and queue delay from declared service costs, worker counts, token arrival cadence and queue capacities. These are model outputs, not CPU/GPU benchmark measurements.
 
@@ -66,7 +66,7 @@ The host state manifest is digest-bound. Native plugin state is exported/importe
 
 - **Structural-Vision:** actual pinned OnlineObserver is used in virtual experiments for predict-before-update residual/novelty routes. These change inspection priority only.
 - **SummerDeltaAttention:** actual pinned bounded associative engine is queried before write; similarity hints can affect scheduling priority but cannot satisfy a predicate.
-- **V.I.P:** ModelHypothesisLane gives physical/topological/weak-form operators a common interface. Model and verifier implementation digests bind the lane; unverified outputs remain hypotheses.
+- **V.I.P:** the virtual lab now invokes its pinned Allen-Cahn morphogen-weighted geodesic operator. It proposes nearest-token neighborhoods through ModelHypothesisLane. With no verifier attached, every result remains a hypothesis and none can satisfy task sufficiency. The broader ModelHypothesisLane also supports physical/topological/weak-form operators with separately pinned model and verifier digests.
 - **FileVisor:** remains the durable source and cursor/recovery authority.
 - **StructuralMemory:** remains the accepted evidence graph. Associative memory does not replace it.
 
