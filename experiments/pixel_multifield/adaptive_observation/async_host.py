@@ -190,8 +190,9 @@ class AsyncLaneHost:
     ):
         if type(max_outstanding_batches) is not int or max_outstanding_batches < 1:
             raise ValueError("max_outstanding_batches must be positive")
+        runtimes = tuple(runtimes)
         self.runtimes = {runtime.lane_id: runtime for runtime in runtimes}
-        if len(self.runtimes) != len(tuple(runtimes)):
+        if len(self.runtimes) != len(runtimes):
             raise ValueError("runtime lane IDs must be unique")
         if any(
             not isinstance(key, str) or not key
