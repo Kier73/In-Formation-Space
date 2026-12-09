@@ -270,11 +270,13 @@ class RadianceIntegrationTests(unittest.TestCase):
         self.assertEqual(memory.evidence_count, 1)
         self.assertEqual(len(memory.model_view()["evidence_manifest"]), 1)
         self.assertEqual(
-            {claim["specialist_id"] for claim in memory.query(
-                "file-object-008", "chunk.byte_length"
-            )},
-            set(),
-        )  # model queries expose episodes, not individual claim objects
+            memory.query("file-object-008", "chunk.byte_length")[0]["supporting_specialists"],
+            ["chunk-length"],
+        )
+        self.assertEqual(
+            memory.query("file-object-008", "chunk.first_byte_class")[0]["supporting_specialists"],
+            ["first-byte-class"],
+        )
         self.assertEqual(receiver.metrics()["raw_source_bytes"], 9)
 
     def test_source_and_projection_channels_remain_distinct(self):
