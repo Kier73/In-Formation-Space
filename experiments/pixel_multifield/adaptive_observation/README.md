@@ -50,6 +50,22 @@ The layers have distinct responsibilities:
 
 ## 2. Source-linked units and adaptive tokens
 
+RadianceObservationAdapter is the bridge from PIX-008 PXRD frames into this
+unit stream. It verifies the current Ground/Intention and source revision,
+then calls a modality extractor for one or more ObservationDescriptions.
+Every resulting unit is pinned to the raw frame's source revision, sequence,
+byte offset, payload digest, and radiance URI. The adapter's small state
+snapshot retains its next unit sequence and last raw-frame identity so a
+restarted reader can reproduce stable unit IDs after replaying from the last
+FileVisor checkpoint.
+
+RawByteWindowAdapter is the first executable extractor. It emits bounded
+window statistics (byte entropy, transitions, printable/zero fractions and
+related features) without retaining the source bytes. It is a deliberately
+non-semantic baseline for binary streams, not a document or image parser.
+Future image/video/document adapters can emit region-level features and
+relationships into the same ObservationUnit contract.
+
 A modality adapter emits an ObservationUnit for an inspectable patch, event, byte window, object, or relation. Each unit binds:
 - source ID, numeric source revision, and exact revision digest;
 - Ground and Intention ID/revision;
