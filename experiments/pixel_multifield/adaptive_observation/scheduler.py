@@ -196,6 +196,7 @@ class AdaptiveObservationScheduler:
                 if not selected:
                     deferred.append(DeferredMeasurement(
                         token_id=token.token_id,
+                        token_digest=token.token_digest,
                         predicate=predicate,
                         reason="latency_budget" if candidates else "no_capable_lane",
                         priority_ppm=priority,
@@ -272,6 +273,7 @@ class AdaptiveObservationScheduler:
                 assignments.append(ScheduleAssignment(
                     lane_id=lane_id,
                     token_id=token.token_id,
+                    token_digest=token.token_digest,
                     predicates=tuple(sorted(draft["predicates"])),
                     priority_ppm=int(draft["priority"]),
                     estimated_service_ns=service_ns,
@@ -285,6 +287,7 @@ class AdaptiveObservationScheduler:
             for predicate in sorted(draft["predicates"]):
                 deferred.append(DeferredMeasurement(
                     token_id=draft["token"].token_id,
+                    token_digest=draft["token"].token_digest,
                     predicate=predicate,
                     reason=reason,
                     priority_ppm=int(draft["priority"]),
@@ -302,30 +305,15 @@ class AdaptiveObservationScheduler:
             "intention_id": intention.intention_id,
             "intention_revision": intention.revision,
             "ground_version": intention.ground_version,
-            "assignments": [
-                {
-                    "lane_id": item.lane_id,
-                    "token_id": item.token_id,
-                    "predicates": list(item.predicates),
-                    "priority_ppm": item.priority_ppm,
-                    "estimated_service_ns": item.estimated_service_ns,
-                    "estimated_memory_bytes": item.estimated_memory_bytes,
-                }
-                for item in assignments_tuple
-            ],
-            "deferred": [
-                {
-                    "token_id": item.token_id,
-                    "predicate": item.predicate,
-                    "reason": item.reason,
-                    "priority_ppm": item.priority_ppm,
-                }
-                for item in deferred_tuple
-            ],
+            "assignments": [item.to_dict() for item in assignments_tuple],
+            "deferred": [item.to_dict() for item in deferred_tuple],
             "estimated_service_ns": total_service,
             "estimated_memory_bytes": total_memory,
         }
         return ScheduleDecision(
+            intention_id=intention.intention_id,
+            intention_revision=intention.revision,
+            ground_version=intention.ground_version,
             assignments=assignments_tuple,
             deferred=deferred_tuple,
             estimated_service_ns=total_service,
@@ -346,12 +334,28 @@ class AdaptiveObservationScheduler:
         asynchronously; this method intentionally executes synchronously so
         virtual experiments remain reproducible and easy to audit.
         """
+        if not decision.verify():
+            raise ValueError("schedule decision digest verification failed")
+        if (
+            decision.intention_id != intention.intention_id
+            or decision.intention_revision != intention.revision
+            or decision.ground_version != intention.ground_version
+        ):
+            raise ValueError("schedule decision belongs to another Ground or Intention")
         token_map = {token.token_id: token for token in tokens}
         lane_map = {lane.spec.lane_id: lane for lane in lanes}
         by_lane: dict[str, list[ScheduleAssignment]] = {}
+        seen_assignments = set()
         for assignment in decision.assignments:
             if assignment.token_id not in token_map or assignment.lane_id not in lane_map:
                 raise ValueError("schedule refers to an unregistered token or lane")
+            token = token_map[assignment.token_id]
+            if not token.verify() or token.token_digest != assignment.token_digest:
+                raise ValueError("schedule assignment token digest mismatch")
+            key = (assignment.lane_id, assignment.token_id)
+            if key in seen_assignments:
+                raise ValueError("schedule contains a duplicate lane/token assignment")
+            seen_assignments.add(key)
             by_lane.setdefault(assignment.lane_id, []).append(assignment)
 
         observations: list[LaneObservation] = []
