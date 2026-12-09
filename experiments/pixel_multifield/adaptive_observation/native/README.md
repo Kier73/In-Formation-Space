@@ -1,4 +1,4 @@
- # Native observer lane ABI
+# Native observer lane ABI
 
 PIX-009 defines a small C ABI so the scheduler can dispatch the same
 source-bound adaptive tokens to Python, native CPU, CUDA, or remote lanes.
@@ -85,6 +85,7 @@ The local hardware test harness should eventually include:
 - queue-full, partial-result, deadline and cancellation behavior;
 - stale token, source revision, Ground and Intention rejection;
 - malformed claim bytes, wrong lane digest and missing evidence rejection;
+- implementation-digest mismatch and verifier-digest mismatch rejection;
 - export/import checkpoint parity and configuration mismatch refusal;
 - CPU-vs-GPU numerical parity with declared tolerances;
 - concurrent batch throughput and memory high-water measurements;
