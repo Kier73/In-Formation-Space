@@ -311,8 +311,8 @@ class RadianceCursor:
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "RadianceCursor":
         expected = {
-            "schema", "stream_id", "source_id", "source_revision", "ground_version",
-            "intention_id", "intention_revision", "next_sequence", "channel_offsets",
+            "schema", "stream_id", "source_id", "source_revision", "source_revision_id",
+            "ground_version", "intention_id", "intention_revision", "next_sequence", "channel_offsets",
             "chain_digest", "recent_origins", "raw_frame_count",
             "source_chain_digest", "ended",
         }
