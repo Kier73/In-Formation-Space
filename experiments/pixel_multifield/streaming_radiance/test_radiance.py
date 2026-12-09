@@ -84,7 +84,8 @@ def consume_stream(data: bytes, *, chunk_size: int = 13):
         sink=sink, memory=memory, channel_handlers=channel_handlers()
     )
     frames = tuple(emitter.iter_source(
-        io.BytesIO(data), chunk_size=chunk_size, observers=default_observers()
+        io.BytesIO(data), chunk_size=chunk_size,
+        observers=default_observers(frame_index_stride=chunk_size)
     ))
     for frame in decode_all(frames):
         receiver.ingest(frame)
@@ -111,7 +112,7 @@ def crash_worker(root: Path):
     checkpoint_saved = False
 
     for frame in emitter.iter_source(
-        source, chunk_size=7, observers=default_observers()
+        source, chunk_size=7, observers=default_observers(frame_index_stride=7)
     ):
         receiver.ingest(frame)
         if (
@@ -339,7 +340,8 @@ class RadianceRecoveryTests(unittest.TestCase):
                 sink=sink, memory=memory, channel_handlers=channel_handlers()
             )
             for frame in list(emitter.iter_source(
-                io.BytesIO(source_bytes(30)), chunk_size=10, observers=default_observers()
+                io.BytesIO(source_bytes(30)), chunk_size=10,
+                observers=default_observers(frame_index_stride=10)
             ))[:3]:
                 receiver.ingest(frame)
             store = RadianceCheckpointStore(ledger)
@@ -394,7 +396,7 @@ class RadianceRecoveryTests(unittest.TestCase):
                     source_stream.seek(receiver.source_offset)
                     emitter = RadianceEmitter.resume(receiver.cursor())
                     for frame in emitter.iter_source(
-                        source_stream, chunk_size=7, observers=default_observers()
+                        source_stream, chunk_size=7, observers=default_observers(frame_index_stride=7)
                     ):
                         receiver.ingest(frame)
 
@@ -423,7 +425,8 @@ class RadianceRecoveryTests(unittest.TestCase):
                 channel_handlers=channel_handlers(),
             )
             for frame in make_emitter().iter_source(
-                io.BytesIO(b"repeat"), chunk_size=6, observers=default_observers()
+                io.BytesIO(b"repeat"), chunk_size=6,
+                observers=default_observers(frame_index_stride=6)
             ):
                 receiver.ingest(frame)
             store = RadianceCheckpointStore(ledger)
