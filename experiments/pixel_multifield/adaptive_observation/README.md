@@ -128,7 +128,46 @@ The host checkpoint keeps three state families distinct:
 
 A plugin-private state snapshot cannot replace either source recovery or structural-memory recovery.
 
-## 6. Virtual experiments
+## 6. Asynchronous host execution
+
+The Python reference scheduler produces a digest-bound ScheduleDecision.
+AsyncLaneHost turns its assignments into bounded LaneBatchRequests grouped by
+lane and max_batch. Each request binds the schedule digest, lane implementation
+digest, token IDs and full token digests, requested predicates, source/Ground/
+Intention context, and a deadline.
+
+A runtime implements submit/poll/cancel:
+- ACCEPTED moves a request to SUBMITTED;
+- QUEUE_FULL leaves the request QUEUED for an explicit retry;
+- a partial completion admits only validated results and keeps the request open;
+- a final completion closes the request, even when some requested predicates
+  remain unobserved;
+- a deadline expires the request before polling, so late results cannot become
+  admissible retroactively;
+- cancellation is best-effort, but any later result for a cancelled request is
+  rejected;
+- an Intention context change cancels outstanding old-context requests;
+- wrong lane, token, source revision, Ground, Intention, evidence, or predicate
+  bindings are rejected before sufficiency.
+
+The host does not interpret a plugin's returned bytes as facts automatically.
+Each LaneObservation is checked against its exact request and lane digest.
+Only OBSERVED or VERIFIED results contribute to task sufficiency. HYPOTHESIS,
+AMBIGUOUS, and FAILED records remain visible but do not satisfy the task.
+
+AsyncLaneHost.state_manifest() creates a digest-bound checkpoint manifest of
+pending/terminal request states, lane contract identities, accepted observer
+result digests, and metrics. Plugin-private queues/model state is kept
+separately through each runtime's ABI export_state/import_state. The source
+cursor, StructuralMemory, host request manifest, and plugin-private state are
+separate checkpoint components; none substitutes for another.
+
+The native runtime conformance tests use deterministic fake lanes in Python.
+They verify full/partial completion, queue-full retry, timeout, cancellation,
+late/stale result rejection and state-manifest changes. These exercise the host
+contract, not a compiled CUDA lane.
+
+## 7. Virtual experiments
 
 The deterministic reference suite currently includes:
 - quiet visual fields, where adjacent patches should coalesce;
@@ -137,7 +176,7 @@ The deterministic reference suite currently includes:
 - deliberate observer disagreement, which must remain a conflict;
 - burst input, where lane queues saturate and deferred measurements remain visible.
 
-The discrete-event model uses declared service_ns_per_unit, worker_count, source arrival cadence, queue capacities and assignment budgets to estimate queue delay, response latency, worker utilization, and completion horizon. These are model outputs, not measurements of the user's CPU/GPU or real network.
+The discrete-event model uses declared service_ns_per_unit, worker_count, source arrival cadence, queue capacities and assignment budgets to estimate queue delay, response latency, worker utilization, and completion horizon. The asynchronous reference host separately exercises real request/partial-result/cancellation state transitions using fake runtimes. These are contract/virtual results, not measurements of the user's CPU/GPU or real network.
 
 When the pinned packages are installed, the run also uses:
 - Structural-Vision OnlineObserver for real predictive residual and novelty state evolution over the virtual tokens;
@@ -145,7 +184,7 @@ When the pinned packages are installed, the run also uses:
 
 The two cross-repository components are advisory only. The suite records whether they ran, their route/hint counts, and their state/behavioural summaries. It never calls a novelty route or a nearest-neighbour result a source fact.
 
-## 7. Reproduction
+## 8. Reproduction
 
 From the repository root with the pinned ecosystem packages installed:
 
@@ -165,7 +204,7 @@ python experiments/pixel_multifield/adaptive_observation/run_virtual_experiments
 
 The C ABI header tests compile as C11 and C++17 when local compilers are available. Native plugin load/queue/cancel/recovery parity and actual CUDA tests are deliberately left for a machine with native toolchains and the target device.
 
-## 8. Next frontier and current limits
+## 9. Next frontier and current limits
 
 PIX-009 v0.1 is a reference architecture plus deterministic virtual workloads. It does not yet contain a production C plugin, CUDA kernels, real parallel Python workers, live browser/camera adapters, or trained visual specialists. It has not yet shown that its scheduler improves real-world accuracy or hardware throughput.
 
