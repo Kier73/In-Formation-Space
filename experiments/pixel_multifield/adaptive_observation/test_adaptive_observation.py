@@ -38,6 +38,7 @@ from experiments.pixel_multifield.adaptive_observation.simulation import (
     make_lanes,
     make_virtual_units,
     run_scenario,
+    run_advisory_ablation,
     run_virtual_experiments,
     tokenize_scenario,
 )
@@ -619,6 +620,41 @@ class VirtualExperimentTests(unittest.TestCase):
             row["service"]["is_hardware_measurement"]
             for row in rows.values()
         ))
+
+    def test_virtual_suite_reports_event_coverage_and_advisory_ablation(self):
+        report = run_virtual_experiments(
+            scenarios=("quiet", "sparse_motion", "occlusion", "disagreement", "burst"),
+            use_cross_repository_adapters=True,
+            include_advisory_ablation=True,
+        )
+        rows = {item["scenario"]: item for item in report["scenario_results"]}
+        self.assertEqual(rows["quiet"]["event_measurement"]["event_token_count"], 0)
+        self.assertGreater(
+            rows["sparse_motion"]["event_measurement"]["event_token_count"], 0
+        )
+        self.assertGreater(
+            rows["occlusion"]["event_measurement"]["event_token_count"], 0
+        )
+        conflict_row = rows["disagreement"]
+        self.assertGreater(conflict_row["conflicting_token_count"], 0)
+        self.assertLess(
+            conflict_row["conflicting_token_count"],
+            conflict_row["token_count"],
+            "deliberate disagreement should remain localized to event-bearing tokens",
+        )
+        ablation = report["advisory_ablation"]
+        self.assertEqual(len(ablation["scenarios"]), 3)
+        for comparison in ablation["scenarios"]:
+            self.assertIn("event_coverage_ratio", comparison["delta"])
+            self.assertGreaterEqual(
+                comparison["advisory"]["event_measurement"]["event_token_coverage_ratio"],
+                0.0,
+            )
+            self.assertLessEqual(
+                comparison["advisory"]["event_measurement"]["event_token_coverage_ratio"],
+                1.0,
+            )
+        self.assertIn("do not establish improved semantic accuracy", ablation["interpretation"])
 
     def test_virtual_suite_can_use_cross_repository_adapters_when_installed(self):
         report = run_virtual_experiments(use_cross_repository_adapters=True)
