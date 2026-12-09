@@ -873,6 +873,47 @@ class AsyncLaneHostTests(unittest.TestCase):
         self.assertIn((request_id, "stale_source_or_intention"), report.rejected_completions)
         self.assertEqual(host.metrics()["rejected_results"], 1)
 
+    def test_async_host_state_manifest_binds_pending_and_accepted_results(self):
+        _units, tokens, _ = tokenize_scenario("quiet")
+        token = tokens[0]
+        intention = IntentionSpec(
+            intention_id=token.intention_id,
+            revision=token.intention_revision,
+            ground_version=token.ground_version,
+            required_predicates=("appearance.energy",),
+        )
+        lane = FeatureRuleLane(
+            LaneSpec(
+                lane_id="manifest-lane",
+                backend="python",
+                modalities=("image",),
+                predicates=("appearance.energy",),
+            ),
+            {"appearance.energy": "luma_mean"},
+        )
+        decision = AdaptiveObservationScheduler().plan((token,), intention, (lane,))
+        runtime = FakeAsyncRuntime(lane, intention)
+        host = AsyncLaneHost((runtime,))
+        request_id = host.dispatch(decision, (token,), intention, now_ns=0)[0]
+        before = host.state_manifest()
+        self.assertEqual(before["schema"], "pixel.async-lane-host-state.v1")
+        self.assertEqual(before["requests"][0]["request_id"], request_id)
+        self.assertEqual(
+            before["requests"][0]["status"],
+            LaneRequestStatus.SUBMITTED.value,
+        )
+        before_body = {key: value for key, value in before.items() if key != "state_digest"}
+        self.assertEqual(before["state_digest"], digest(before_body))
+
+        runtime.complete_request(request_id)
+        host.poll(now_ns=1)
+        after = host.state_manifest()
+        after_body = {key: value for key, value in after.items() if key != "state_digest"}
+        self.assertEqual(after["state_digest"], digest(after_body))
+        self.assertEqual(after["accepted_results"][0]["token_id"], token.token_id)
+        self.assertEqual(after["requests"][0]["status"], LaneRequestStatus.COMPLETED.value)
+        self.assertNotEqual(before["state_digest"], after["state_digest"])
+
     def test_invalid_or_duplicate_lane_runtime_identity_is_rejected(self):
         class BadRuntime:
             lane_id = "bad"
