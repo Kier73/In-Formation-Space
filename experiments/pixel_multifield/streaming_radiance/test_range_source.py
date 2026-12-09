@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import hashlib
 import unittest
 
 from filevisor import (
@@ -44,7 +45,11 @@ class FakeRangeSource(RemoteHTTPSource):
             etag='"stable-revision"' if strength == "strong" else None,
             last_modified="Tue, 08 Dec 2026 12:00:00 GMT" if strength == "weak" else None,
             range_advertised=True,
-            revision_id=digest({"fake-revision": strength, "length": len(data)}),
+            revision_id=digest({
+                "fake-revision": strength,
+                "length": len(data),
+                "content_sha256": hashlib.sha256(data).hexdigest(),
+            }),
             revision_strength=strength,
         )
         self.mutate_after = mutate_after
@@ -239,6 +244,90 @@ class FileVisorRangeStreamTests(unittest.TestCase):
                 start_offset=5,
                 expected_revision_id=cursor_revision_id,
             )
+
+    def test_remote_range_stream_resumes_from_radiance_cursor_checkpoint(self):
+        from filevisor import ArtifactStore, OperationLedger
+        from filevisor.journal import JournalReader, JournalWriter
+
+        from experiments.pixel_multifield.affordance_replay.contracts import canonical_bytes
+        from experiments.pixel_multifield.streaming_memory.active_vision import StructuralMemory
+        from protocol import RadianceCursor
+        from receiver import RadianceCheckpointStore, RadianceReceiver, ReferenceOnlySourceSink
+
+        data = bytes((i * 23 + 5) % 256 for i in range(113))
+        initial_remote = FakeRangeSource(data, strength="strong")
+        first_stream = FileVisorRangeStream(initial_remote, chunk_size=17)
+        first_emitter = RadianceEmitter(
+            stream_id="range-resume-stream",
+            source_id=first_stream.source_id,
+            source_revision=first_stream.source_revision,
+            source_revision_id=first_stream.source_revision_id,
+            ground_version="range-resume-ground",
+            intention_id="range-resume-intention",
+            intention_revision=1,
+        )
+        writer = None
+        with tempfile.TemporaryDirectory(prefix="pixel008-range-resume-") as temporary:
+            root = Path(temporary)
+            writer = JournalWriter(root / "stream.fvjr", root / "stream.fvji", stride=1)
+            artifacts = ArtifactStore(root / "artifacts")
+            ledger = OperationLedger(writer, artifacts)
+            memory = StructuralMemory("pixel008-range-resume-memory")
+            sink = ReferenceOnlySourceSink()
+            receiver = RadianceReceiver(
+                sink=sink, memory=memory, channel_handlers=channel_handlers()
+            )
+            # Stop at a raw-chunk boundary after two complete chunks and their
+            # projection frames, keeping the source intentionally incomplete.
+            for frame in first_emitter.iter_source(
+                first_stream, chunk_size=17,
+                observers=default_observers(frame_index_stride=17),
+            ):
+                if receiver.source_offset >= 34 and frame.channel == "observer.first-byte-class":
+                    break
+                receiver.ingest(frame)
+            self.assertEqual(receiver.source_offset, 34)
+            self.assertFalse(receiver.ended)
+
+            store = RadianceCheckpointStore(ledger)
+            receipt = store.checkpoint(receiver, logical_time=10)
+            cursor = receiver.cursor()
+            saved_cursor = RadianceCursor.from_dict(cursor.to_dict())
+            self.assertEqual(saved_cursor, cursor)
+
+            # Fresh HTTP range session; source identity and revision must be
+            # re-admitted before reading from byte 34.
+            resumed_remote = FakeRangeSource(data, strength="strong")
+            resumed_stream = FileVisorRangeStream(
+                resumed_remote,
+                chunk_size=17,
+                start_offset=cursor.source_offset,
+                expected_revision_id=cursor.source_revision_id,
+            )
+            restored_sink = ReferenceOnlySourceSink()
+            restored, restored_receipt = store.restore_latest(
+                cursor.stream_id,
+                sink=restored_sink,
+                channel_handlers=channel_handlers(),
+            )
+            self.assertEqual(restored_receipt, receipt)
+            self.assertEqual(restored.cursor(), cursor)
+            self.assertEqual(resumed_stream.tell(), cursor.source_offset)
+
+            resumed_emitter = RadianceEmitter.resume(cursor)
+            for frame in resumed_emitter.iter_source(
+                resumed_stream, chunk_size=17,
+                observers=default_observers(frame_index_stride=17),
+            ):
+                restored.ingest(frame)
+
+            self.assertEqual(restored.source_offset, len(data))
+            self.assertTrue(restored.ended)
+            self.assertEqual(restored.source_revision_id, resumed_stream.source_revision_id)
+            self.assertEqual(restored.memory.evidence_count, (len(data) + 16) // 17)
+            self.assertEqual(restored.memory.claim_count, 2 * ((len(data) + 16) // 17))
+            self.assertEqual(restored_sink.size, len(data))
+            writer.close()
 
     def test_unversioned_small_object_is_admitted_as_one_complete_range(self):
         data = b"small complete object"
