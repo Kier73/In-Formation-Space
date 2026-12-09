@@ -84,7 +84,7 @@ class FileSourceSink:
                 stream.flush()
                 os.fsync(stream.fileno())
             return
-        if current_size >= end:
+        if current_size == end:
             with self.path.open("rb") as stream:
                 stream.seek(offset)
                 existing = stream.read(len(payload))
