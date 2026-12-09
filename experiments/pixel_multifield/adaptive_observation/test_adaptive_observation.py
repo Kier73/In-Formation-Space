@@ -27,6 +27,12 @@ from experiments.pixel_multifield.adaptive_observation.lanes import (
     evaluate_sufficiency,
 )
 from experiments.pixel_multifield.adaptive_observation.scheduler import AdaptiveObservationScheduler
+from experiments.pixel_multifield.adaptive_observation.async_host import (
+    AsyncLaneHost,
+    LaneCompletion,
+    LaneRequestStatus,
+    LaneSubmitStatus,
+)
 from experiments.pixel_multifield.adaptive_observation.simulation import (
     make_intention,
     make_lanes,
@@ -631,6 +637,250 @@ class VirtualExperimentTests(unittest.TestCase):
                 adapter_status["summer_delta_attention"]["enabled"],
                 (True, False),
             )
+
+
+class FakeAsyncRuntime:
+    def __init__(self, lane, intention, *, queue_full_count=0, mutate_result=None):
+        self.lane = lane
+        self.intention = intention
+        self.lane_id = lane.spec.lane_id
+        self.contract_digest = lane.contract_digest
+        self.max_batch = lane.spec.max_batch
+        self.queue_full_count = queue_full_count
+        self.mutate_result = mutate_result
+        self.pending = {}
+        self.completions = []
+        self.cancelled = []
+
+    def submit(self, request):
+        if self.queue_full_count:
+            self.queue_full_count -= 1
+            return LaneSubmitStatus.QUEUE_FULL
+        self.pending[request.request_id] = request
+        return LaneSubmitStatus.ACCEPTED
+
+    def complete_request(self, request_id, *, partial=False, first_only=False):
+        request = self.pending[request_id]
+        observations = self.lane.observe_batch(
+            request.tokens,
+            request.predicates_by_token,
+            self.intention,
+        )
+        if first_only:
+            observations = observations[:1]
+        if self.mutate_result and observations:
+            observations = (self.mutate_result(observations[0]),) + observations[1:]
+        self.completions.append(LaneCompletion(
+            request_id=request_id,
+            observations=tuple(observations),
+            complete=not partial,
+        ))
+        if not partial:
+            self.pending.pop(request_id, None)
+
+    def poll(self, max_completions=16):
+        result = self.completions[:max_completions]
+        self.completions = self.completions[max_completions:]
+        return tuple(result)
+
+    def cancel(self, request_id):
+        self.cancelled.append(request_id)
+        return request_id in self.pending
+
+
+class AsyncLaneHostTests(unittest.TestCase):
+    def test_async_submit_poll_and_sufficiency_match_reference_execution(self):
+        _units, tokens, _metrics = tokenize_scenario("quiet")
+        intention = make_intention()
+        lanes = make_lanes()
+        scheduler = AdaptiveObservationScheduler()
+        decision = scheduler.plan(tokens, intention, lanes)
+        runtimes = tuple(FakeAsyncRuntime(lane, intention) for lane in lanes)
+        host = AsyncLaneHost(runtimes, max_outstanding_batches=256)
+        request_ids = host.dispatch(decision, tokens, intention, now_ns=100)
+        self.assertTrue(request_ids)
+        self.assertEqual(host.pending_count, len(request_ids))
+
+        for runtime in runtimes:
+            for request_id in tuple(runtime.pending):
+                runtime.complete_request(request_id)
+        report = host.poll(now_ns=200)
+        self.assertEqual(len(report.completed_request_ids), len(request_ids))
+        self.assertFalse(report.rejected_completions)
+        receipts = host.sufficiency(tokens, intention)
+        self.assertTrue(all(
+            receipt.status == SufficiencyStatus.SUFFICIENT and receipt.verify()
+            for receipt in receipts.values()
+        ))
+        self.assertEqual(host.pending_count, 0)
+        self.assertEqual(host.metrics()["completed"], len(request_ids))
+
+    def test_queue_full_submission_is_retained_and_retried_without_loss(self):
+        _units, tokens, _metrics = tokenize_scenario("quiet")
+        intention = make_intention()
+        lane = make_lanes()[0]
+        scheduler = AdaptiveObservationScheduler()
+        decision = scheduler.plan((tokens[0],), intention, (lane,))
+        runtime = FakeAsyncRuntime(lane, intention, queue_full_count=1)
+        host = AsyncLaneHost((runtime,))
+        request_ids = host.dispatch(decision, (tokens[0],), intention, now_ns=0)
+        self.assertEqual(host.metrics()["queue_full"], 1)
+        self.assertEqual(host.metrics()["pending"], 1)
+        retried = host.retry_queued(now_ns=100)
+        self.assertEqual(retried, request_ids)
+        self.assertEqual(host.metrics()["submitted"], 1)
+        runtime.complete_request(request_ids[0])
+        host.poll(now_ns=200)
+        self.assertEqual(host.pending_count, 0)
+
+    def test_partial_completion_is_retained_until_final_batch_completion(self):
+        _units, tokens, _ = tokenize_scenario("quiet")
+        token = tokens[0]
+        intention = IntentionSpec(
+            intention_id=token.intention_id,
+            revision=token.intention_revision,
+            ground_version=token.ground_version,
+            required_predicates=("appearance.energy", "edge.structure"),
+        )
+        spec = LaneSpec(
+            lane_id="two-predicate-lane",
+            backend="python",
+            modalities=("image",),
+            predicates=("appearance.energy", "edge.structure"),
+        )
+        lane = FeatureRuleLane(
+            spec,
+            {
+                "appearance.energy": "luma_mean",
+                "edge.structure": "edge_energy",
+            },
+        )
+        scheduler = AdaptiveObservationScheduler()
+        decision = scheduler.plan((token,), intention, (lane,))
+        runtime = FakeAsyncRuntime(lane, intention)
+        host = AsyncLaneHost((runtime,))
+        request_id = host.dispatch(decision, (token,), intention, now_ns=0)[0]
+
+        runtime.complete_request(request_id, partial=True, first_only=True)
+        first = host.poll(now_ns=1)
+        self.assertEqual(len(first.accepted_observations), 1)
+        self.assertEqual(host.metrics()["partial_completions"], 1)
+        self.assertEqual(host.pending_count, 1)
+        self.assertEqual(
+            host.sufficiency((token,), intention)[token.token_id].status,
+            SufficiencyStatus.UNDER_OBSERVED,
+        )
+
+        runtime.complete_request(request_id, first_only=False)
+        second = host.poll(now_ns=2)
+        self.assertEqual(len(second.accepted_observations), 1)
+        self.assertEqual(host.pending_count, 0)
+        self.assertEqual(
+            host.sufficiency((token,), intention)[token.token_id].status,
+            SufficiencyStatus.SUFFICIENT,
+        )
+
+    def test_late_result_after_cancellation_is_rejected(self):
+        _units, tokens, _ = tokenize_scenario("quiet")
+        token = tokens[0]
+        intention = IntentionSpec(
+            intention_id=token.intention_id,
+            revision=token.intention_revision,
+            ground_version=token.ground_version,
+            required_predicates=("appearance.energy",),
+        )
+        lane = FeatureRuleLane(
+            LaneSpec(
+                lane_id="cancel-lane",
+                backend="python",
+                modalities=("image",),
+                predicates=("appearance.energy",),
+            ),
+            {"appearance.energy": "luma_mean"},
+        )
+        decision = AdaptiveObservationScheduler().plan((token,), intention, (lane,))
+        runtime = FakeAsyncRuntime(lane, intention)
+        host = AsyncLaneHost((runtime,))
+        request_id = host.dispatch(decision, (token,), intention, now_ns=0)[0]
+        self.assertEqual(host.cancel_all(reason="intention_superseded"), (request_id,))
+        runtime.complete_request(request_id)
+        report = host.poll(now_ns=1)
+        self.assertFalse(report.accepted_observations)
+        self.assertIn((request_id, "cancelled_request"), report.rejected_completions)
+        self.assertEqual(host.sufficiency((token,), intention)[token.token_id].status,
+                         SufficiencyStatus.UNDER_OBSERVED)
+
+    def test_deadline_expires_request_before_late_completion_can_be_admitted(self):
+        _units, tokens, _ = tokenize_scenario("quiet")
+        token = tokens[0]
+        intention = IntentionSpec(
+            intention_id=token.intention_id,
+            revision=token.intention_revision,
+            ground_version=token.ground_version,
+            required_predicates=("appearance.energy",),
+            max_latency_ns=100,
+        )
+        lane = FeatureRuleLane(
+            LaneSpec(
+                lane_id="deadline-lane",
+                backend="python",
+                modalities=("image",),
+                predicates=("appearance.energy",),
+            ),
+            {"appearance.energy": "luma_mean"},
+        )
+        decision = AdaptiveObservationScheduler().plan((token,), intention, (lane,))
+        runtime = FakeAsyncRuntime(lane, intention)
+        host = AsyncLaneHost((runtime,))
+        request_id = host.dispatch(decision, (token,), intention, now_ns=10)[0]
+        timeout = host.poll(now_ns=110)
+        self.assertEqual(timeout.timed_out_request_ids, (request_id,))
+        runtime.complete_request(request_id)
+        late = host.poll(now_ns=111)
+        self.assertFalse(late.accepted_observations)
+        self.assertIn((request_id, "terminal_request"), late.rejected_completions)
+        self.assertIn(request_id, runtime.cancelled)
+
+    def test_wrong_source_revision_result_is_rejected(self):
+        _units, tokens, _ = tokenize_scenario("quiet")
+        token = tokens[0]
+        intention = IntentionSpec(
+            intention_id=token.intention_id,
+            revision=token.intention_revision,
+            ground_version=token.ground_version,
+            required_predicates=("appearance.energy",),
+        )
+        lane = FeatureRuleLane(
+            LaneSpec(
+                lane_id="stale-result-lane",
+                backend="python",
+                modalities=("image",),
+                predicates=("appearance.energy",),
+            ),
+            {"appearance.energy": "luma_mean"},
+        )
+        decision = AdaptiveObservationScheduler().plan((token,), intention, (lane,))
+        runtime = FakeAsyncRuntime(
+            lane,
+            intention,
+            mutate_result=lambda result: replace(result, source_revision_id="f" * 64),
+        )
+        host = AsyncLaneHost((runtime,))
+        request_id = host.dispatch(decision, (token,), intention, now_ns=0)[0]
+        runtime.complete_request(request_id)
+        report = host.poll(now_ns=1)
+        self.assertFalse(report.accepted_observations)
+        self.assertIn((request_id, "stale_source_or_intention"), report.rejected_completions)
+        self.assertEqual(host.metrics()["rejected_results"], 1)
+
+    def test_invalid_or_duplicate_lane_runtime_identity_is_rejected(self):
+        class BadRuntime:
+            lane_id = "bad"
+            contract_digest = "not-a-digest"
+            max_batch = 0
+
+        with self.assertRaises(TypeError):
+            AsyncLaneHost((BadRuntime(),))
 
 
 if __name__ == "__main__":
