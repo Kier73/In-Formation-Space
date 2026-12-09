@@ -1,0 +1,446 @@
+"""Deterministic virtual workloads for the PIX-009 adaptive-observation architecture."""
+from __future__ import annotations
+
+import heapq
+import statistics
+from typing import Any, Mapping, Sequence
+
+from experiments.pixel_multifield.affordance_replay.contracts import digest
+from .contracts import (
+    IntentionSpec,
+    LaneSpec,
+    NoveltyReceipt,
+    SchedulerBudget,
+)
+from .lanes import FeatureRuleLane
+from .scheduler import AdaptiveObservationScheduler
+from .tokenizer import AdaptiveTokenizer, TokenizerConfig
+from .contracts import ObservationUnit
+
+
+PREDICATES = (
+    "appearance.energy",
+    "edge.structure",
+    "motion.event",
+    "occlusion.state",
+)
+
+
+def make_intention(*, revision: int = 1, max_latency_ns: int = 2_000_000) -> IntentionSpec:
+    return IntentionSpec(
+        intention_id="inspect-visual-scene",
+        revision=revision,
+        ground_version="virtual-image-ground-v1",
+        required_predicates=PREDICATES,
+        critical_predicates=("motion.event", "occlusion.state"),
+        predicate_weights={
+            "appearance.energy": 0.8,
+            "edge.structure": 1.0,
+            "motion.event": 1.5,
+            "occlusion.state": 1.5,
+        },
+        min_independent_witnesses=1,
+        min_confidence_ppm=700_000,
+        detail_threshold=0.62,
+        max_latency_ns=max_latency_ns,
+    )
+
+
+def make_virtual_units(
+    scenario: str,
+    *,
+    frame_count: int | None = None,
+    patches_per_frame: int = 64,
+) -> tuple[ObservationUnit, ...]:
+    """Generate deterministic, source-linked patches for one virtual source."""
+    if scenario not in {"quiet", "sparse_motion", "occlusion", "disagreement", "burst"}:
+        raise ValueError("unknown virtual scenario")
+    if patches_per_frame != 64:
+        raise ValueError("the reference fixture currently uses an 8x8 patch grid")
+    if frame_count is None:
+        frame_count = 8 if scenario == "burst" else 3
+    if type(frame_count) is not int or frame_count < 1:
+        raise ValueError("frame_count must be positive")
+
+    source_id = "virtual-source-" + scenario
+    source_revision = 0
+    source_revision_id = digest({
+        "schema": "pixel.virtual-source-revision.v1",
+        "source_id": source_id,
+        "revision": source_revision,
+        "scenario": scenario,
+    })
+    units: list[ObservationUnit] = []
+    sequence = 0
+
+    for frame_index in range(frame_count):
+        for local_index in range(patches_per_frame):
+            grid_y, grid_x = divmod(local_index, 8)
+            luma = 0.28 + ((grid_x * 3 + grid_y * 5 + frame_index) % 13) / 100.0
+            edge_energy = 0.12 + ((grid_x + 2 * grid_y) % 5) / 100.0
+            motion_energy = 0.025
+            occlusion_entropy = 0.12 + (grid_y % 3) / 100.0
+            task_relevance = 0.18
+            semantic_salience = 0.22
+            texture_entropy = 0.30 + (grid_x % 4) / 100.0
+            novelty = 0.04
+            event_flags: tuple[str, ...] = ()
+
+            if scenario in {"sparse_motion", "disagreement"}:
+                if frame_index in {1, 2} and local_index in {18, 19, 26, 27}:
+                    motion_energy = 0.94 if frame_index == 1 else 0.72
+                    novelty = 0.91 if frame_index == 1 else 0.63
+                    task_relevance = 0.95
+                    semantic_salience = 0.88
+                    event_flags = ("motion_onset",) if local_index == 18 else ()
+            elif scenario == "occlusion":
+                if frame_index == 1 and 24 <= local_index <= 31:
+                    occlusion_entropy = 0.96
+                    edge_energy = 0.82
+                    novelty = 0.89
+                    task_relevance = 0.97
+                    semantic_salience = 0.92
+                    event_flags = ("occlusion_transition",) if local_index == 24 else ()
+                elif frame_index == 2 and 24 <= local_index <= 31:
+                    occlusion_entropy = 0.73
+                    edge_energy = 0.62
+                    novelty = 0.51
+                    task_relevance = 0.88
+
+            features = {
+                "luma_mean": luma,
+                "edge_energy": edge_energy,
+                "motion_energy": motion_energy,
+                "occlusion_entropy": occlusion_entropy,
+                "texture_entropy": texture_entropy,
+                "semantic_salience": semantic_salience,
+                "task_relevance": task_relevance,
+                "novelty": novelty,
+            }
+            frame_digest = digest({
+                "schema": "pixel.virtual-frame-patch.v1",
+                "source_revision_id": source_revision_id,
+                "frame_index": frame_index,
+                "local_index": local_index,
+                "features": features,
+                "grid_x": grid_x,
+                "grid_y": grid_y,
+            })
+            units.append(ObservationUnit(
+                unit_id=f"{scenario}:unit:{sequence:06d}",
+                source_id=source_id,
+                source_revision=source_revision,
+                source_revision_id=source_revision_id,
+                ground_version="virtual-image-ground-v1",
+                intention_id="inspect-visual-scene",
+                intention_revision=1,
+                sequence=sequence,
+                frame_index=frame_index,
+                modality="image",
+                kind="patch",
+                evidence_ref=(
+                    f"radiance://{source_id}/revision/{source_revision_id}"
+                    f"/frame/{frame_index}/patch/{local_index}"
+                ),
+                frame_digest=frame_digest,
+                features=features,
+                position={
+                    "grid_x": float(grid_x),
+                    "grid_y": float(grid_y),
+                    "x_norm": grid_x / 7.0,
+                    "y_norm": grid_y / 7.0,
+                },
+                event_flags=event_flags,
+                estimated_payload_bytes=32,
+            ))
+            sequence += 1
+    return tuple(units)
+
+
+def tokenize_scenario(
+    scenario: str,
+    *,
+    frame_count: int | None = None,
+    config: TokenizerConfig | None = None,
+):
+    units = make_virtual_units(scenario, frame_count=frame_count)
+    tokenizer = AdaptiveTokenizer(config or TokenizerConfig(
+        max_units_per_token=8,
+        split_complexity_threshold=0.62,
+        feature_change_threshold=0.42,
+        event_singletons=True,
+    ))
+    tokens = list(tokenizer.push_many(units))
+    tokens.extend(tokenizer.flush())
+    return units, tuple(tokens), tokenizer.metrics()
+
+
+def make_lanes(*, scenario: str = "quiet", burst: bool = False) -> tuple[FeatureRuleLane, ...]:
+    """Two independent lanes per task predicate; disagreement is injectable."""
+    specs = (
+        ("colour.fast", "appearance.energy", 18_000, 2, 930_000),
+        ("colour.reference", "appearance.energy", 35_000, 1, 900_000),
+        ("edge.fast", "edge.structure", 20_000, 2, 920_000),
+        ("edge.geometry", "edge.structure", 42_000, 1, 910_000),
+        ("motion.fast", "motion.event", 13_000, 2, 940_000),
+        ("motion.phase", "motion.event", 31_000, 2, 910_000),
+        ("occlusion.fast", "occlusion.state", 22_000, 2, 920_000),
+        ("occlusion.topology", "occlusion.state", 55_000, 1, 900_000),
+    )
+    lanes = []
+    for lane_id, predicate, service_ns, workers, confidence in specs:
+        if scenario == "burst" and burst:
+            workers = 1
+            queue_capacity = 2
+        else:
+            queue_capacity = 128
+        feature = {
+            "appearance.energy": "luma_mean",
+            "edge.structure": "edge_energy",
+            "motion.event": "motion_energy",
+            "occlusion.state": "occlusion_entropy",
+        }[predicate]
+        thresholds = {
+            "edge.structure": 0.42,
+            "motion.event": 0.50,
+            "occlusion.state": 0.55,
+        }
+        invert = (
+            ("motion.event",)
+            if scenario == "disagreement" and lane_id == "motion.phase"
+            else ()
+        )
+        spec = LaneSpec(
+            lane_id=lane_id,
+            backend="python",
+            modalities=("image",),
+            predicates=(predicate,),
+            worker_count=workers,
+            max_batch=32,
+            queue_capacity=queue_capacity,
+            service_ns_per_unit=service_ns,
+            memory_bytes_per_unit=512,
+            confidence_hint_ppm=confidence,
+            priority=0,
+            deterministic=True,
+        )
+        lanes.append(FeatureRuleLane(
+            spec,
+            {predicate: feature},
+            boolean_thresholds={key: value for key, value in thresholds.items() if key == predicate},
+            invert_boolean=invert,
+        ))
+    return tuple(lanes)
+
+
+def _novelty_receipts(tokens, scenario: str) -> dict[str, NoveltyReceipt]:
+    receipts = {}
+    for token in tokens:
+        score = int(round(token.novelty * 1_000_000))
+        if score < 250_000 and not token.event_flags:
+            continue
+        route = "NOVEL" if score >= 750_000 else "INSPECT"
+        receipts[token.token_id] = NoveltyReceipt(
+            token_id=token.token_id,
+            stream_id="virtual-" + scenario,
+            sequence=token.last_sequence,
+            route=route,
+            residual=float(token.novelty),
+            surprise_ratio=1.0 + 4.0 * token.novelty,
+            novelty_ppm=score,
+            settled=False,
+            source_revision_id=token.source_revision_id,
+            ground_version=token.ground_version,
+            intention_id=token.intention_id,
+            intention_revision=token.intention_revision,
+        )
+    return receipts
+
+
+def simulate_lane_service(
+    decision,
+    tokens,
+    lanes,
+    *,
+    unit_arrival_interval_ns: int = 5_000,
+) -> dict[str, Any]:
+    """Discrete-event, deterministic service model; not a hardware measurement."""
+    if type(unit_arrival_interval_ns) is not int or unit_arrival_interval_ns < 1:
+        raise ValueError("unit_arrival_interval_ns must be a positive integer")
+    token_map = {token.token_id: token for token in tokens}
+    lane_map = {lane.spec.lane_id: lane for lane in lanes}
+    assignments = sorted(
+        decision.assignments,
+        key=lambda item: (
+            token_map[item.token_id].first_sequence,
+            item.lane_id,
+            item.token_id,
+        ),
+    )
+    workers: dict[str, list[int]] = {
+        lane_id: [0] * lane.spec.worker_count
+        for lane_id, lane in lane_map.items()
+    }
+    per_lane_service: dict[str, int] = {lane_id: 0 for lane_id in lane_map}
+    completions = []
+    total_service = 0
+    for assignment in assignments:
+        lane = lane_map[assignment.lane_id]
+        token = token_map[assignment.token_id]
+        available_heap = [(when, index) for index, when in enumerate(workers[lane.spec.lane_id])]
+        heapq.heapify(available_heap)
+        available_at, worker_index = heapq.heappop(available_heap)
+        arrival = token.first_sequence * unit_arrival_interval_ns
+        started = max(arrival, available_at)
+        service = lane.spec.service_ns_per_unit * token.resolution_units
+        completed = started + service
+        workers[lane.spec.lane_id][worker_index] = completed
+        per_lane_service[lane.spec.lane_id] += service
+        total_service += service
+        completions.append({
+            "lane_id": lane.spec.lane_id,
+            "token_id": token.token_id,
+            "first_sequence": token.first_sequence,
+            "arrival_ns": arrival,
+            "start_ns": started,
+            "finish_ns": completed,
+            "queue_delay_ns": started - arrival,
+            "response_latency_ns": completed - arrival,
+            "service_ns": service,
+            "worker_index": worker_index,
+        })
+
+    finish_horizon = max((item["finish_ns"] for item in completions), default=0)
+    latencies = [item["response_latency_ns"] for item in completions]
+    queue_delays = [item["queue_delay_ns"] for item in completions]
+    latencies_sorted = sorted(latencies)
+    p95_latency = (
+        latencies_sorted[max(0, math.ceil(0.95 * len(latencies_sorted)) - 1)]
+        if latencies_sorted else 0
+    )
+    per_lane = {}
+    for lane_id, total in per_lane_service.items():
+        lane = lane_map[lane_id]
+        per_lane[lane_id] = {
+            "scheduled_tasks": sum(1 for item in completions if item["lane_id"] == lane_id),
+            "workers": lane.spec.worker_count,
+            "busy_service_ns": total,
+            "utilization": (
+                total / (lane.spec.worker_count * finish_horizon)
+                if finish_horizon else 0.0
+            ),
+            "estimated_queue_capacity": lane.spec.queue_capacity,
+        }
+    return {
+        "model": "deterministic-discrete-event-service-v1",
+        "is_hardware_measurement": False,
+        "scheduled_tasks": len(completions),
+        "deferred_measurements": len(decision.deferred),
+        "simulated_finish_horizon_ns": finish_horizon,
+        "total_service_work_ns": total_service,
+        "mean_response_latency_ns": statistics.fmean(latencies) if latencies else 0.0,
+        "p95_response_latency_ns": p95_latency,
+        "max_queue_delay_ns": max(queue_delays, default=0),
+        "per_lane": per_lane,
+        "trace": completions,
+    }
+
+
+def run_scenario(scenario: str) -> dict[str, Any]:
+    is_burst = scenario == "burst"
+    units, tokens, tokenizer_metrics = tokenize_scenario(
+        scenario,
+        frame_count=8 if is_burst else 3,
+    )
+    intention = make_intention()
+    lanes = make_lanes(scenario=scenario, burst=is_burst)
+    if is_burst:
+        budget = SchedulerBudget(
+            max_assignments=36,
+            max_service_ns=3_000_000,
+            max_memory_bytes=1_000_000,
+            max_queue_tokens_per_lane=2,
+        )
+    else:
+        budget = SchedulerBudget(
+            max_assignments=1024,
+            max_service_ns=40_000_000,
+            max_memory_bytes=32_000_000,
+            max_queue_tokens_per_lane=128,
+        )
+    scheduler = AdaptiveObservationScheduler(detail_witness_threshold=2)
+    novelty = _novelty_receipts(tokens, scenario)
+    decision = scheduler.plan(
+        tokens,
+        intention,
+        lanes,
+        novelty_receipts=novelty,
+        budget=budget,
+    )
+    execution = scheduler.execute(decision, tokens, intention, lanes)
+    service = simulate_lane_service(decision, tokens, lanes)
+
+    sufficiency_counts = {
+        status.value: sum(
+            1 for receipt in execution.sufficiency.values()
+            if receipt.status == status
+        )
+        for status in (
+            __import__("experiments.pixel_multifield.adaptive_observation.contracts", fromlist=["SufficiencyStatus"]).SufficiencyStatus
+        )
+    }
+    deferred_reasons: dict[str, int] = {}
+    for item in decision.deferred:
+        deferred_reasons[item.reason] = deferred_reasons.get(item.reason, 0) + 1
+    scenario_body = {
+        "schema": "pixel009.virtual-scenario.v1",
+        "scenario": scenario,
+        "unit_count": len(units),
+        "token_count": len(tokens),
+        "tokenizer": tokenizer_metrics,
+        "assignment_count": len(decision.assignments),
+        "deferred_count": len(decision.deferred),
+        "deferred_reasons": deferred_reasons,
+        "sufficiency_counts": sufficiency_counts,
+        "conflicting_token_count": sum(
+            receipt.status.value == "conflict"
+            for receipt in execution.sufficiency.values()
+        ),
+        "schedule_digest": decision.plan_digest,
+        "service": {
+            key: value for key, value in service.items() if key != "trace"
+        },
+        "lane_contract_digests": {
+            lane.spec.lane_id: lane.contract_digest
+            for lane in lanes
+        },
+    }
+    scenario_body["result_digest"] = digest(scenario_body)
+    scenario_body["service_trace"] = service["trace"]
+    return scenario_body
+
+
+def run_virtual_experiments(scenarios: Sequence[str] = (
+    "quiet", "sparse_motion", "occlusion", "disagreement", "burst",
+)) -> dict[str, Any]:
+    results = [run_scenario(scenario) for scenario in scenarios]
+    return {
+        "schema": "pixel009.virtual-experiment-suite.v1",
+        "experiment": "adaptive-resolution-and-observer-scheduling",
+        "scenario_count": len(results),
+        "scenario_results": results,
+        "boundaries": {
+            "execution": "deterministic Python reference lanes",
+            "timing": "discrete-event model from declared service_ns_per_unit and worker_count",
+            "hardware": "no native/CUDA hardware measurements",
+            "semantics": "synthetic image-like features; not image classifier accuracy",
+            "memory": "structural sufficiency receipts are synthetic task-relative witnesses",
+        },
+    }
+
+
+__all__ = [
+    "PREDICATES", "make_intention", "make_virtual_units",
+    "tokenize_scenario", "make_lanes", "simulate_lane_service",
+    "run_scenario", "run_virtual_experiments",
+]
