@@ -88,9 +88,7 @@ def structural_claim_handler(frame: RadianceFrame, memory) -> None:
     pin = SourcePin(
         frame.source_id,
         frame.source_revision,
-        __import__("hashlib").sha256(
-            (frame.source_id + ":" + str(frame.source_revision)).encode("utf-8")
-        ).hexdigest(),
+        frame.source_revision_id,
     )
     claim = StructuralClaim.create(
         entity_id=frame.source_id,
