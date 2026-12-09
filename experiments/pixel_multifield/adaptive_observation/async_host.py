@@ -588,12 +588,7 @@ class AsyncLaneHost:
                     "request_body": state.request.body,
                     "status": state.status.value,
                     "accepted_observations": [
-                        {
-                            "token_id": observation.token_id,
-                            "predicate": observation.predicate,
-                            "lane_id": observation.lane_id,
-                            "observation_digest": observation.observation_digest,
-                        }
+                        observation.to_dict()
                         for _key, observation in sorted(state.accepted.items())
                     ],
                     "rejected_results": state.rejected_results,
@@ -605,12 +600,7 @@ class AsyncLaneHost:
                 key: value.value for key, value in sorted(self._terminal.items())
             },
             "accepted_results": [
-                {
-                    "token_id": observation.token_id,
-                    "predicate": observation.predicate,
-                    "lane_id": observation.lane_id,
-                    "observation_digest": observation.observation_digest,
-                }
+                observation.to_dict()
                 for _key, observation in sorted(self._accepted.items())
             ],
             "metrics": dict(self._metrics),
