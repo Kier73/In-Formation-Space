@@ -24,6 +24,11 @@ from .lanes import (
 )
 from .scheduler import AdaptiveObservationScheduler, SchedulerExecution
 from .tokenizer import AdaptiveTokenizer, TokenizerConfig
+from .radiance_adapter import (
+    ObservationDescription,
+    RadianceObservationAdapter,
+    RawByteWindowAdapter,
+)
 
 __all__ = [
     "AdaptiveToken", "DeferredMeasurement", "IntentionSpec", "LaneObservation",
@@ -33,5 +38,6 @@ __all__ = [
     "ModelHypothesisLane", "ObservationLane", "StructuralVisionNoveltyAdapter",
     "SummerDeltaHintAdapter", "evaluate_sufficiency",
     "AdaptiveObservationScheduler", "SchedulerExecution",
-    "AdaptiveTokenizer", "TokenizerConfig",
+    "AdaptiveTokenizer", "TokenizerConfig", "ObservationDescription",
+    "RadianceObservationAdapter", "RawByteWindowAdapter",
 ]
