@@ -66,6 +66,7 @@ class AdaptiveObservationScheduler:
         predicate: str,
         intention: IntentionSpec,
         novelty: NoveltyReceipt | None,
+        associative_priority_ppm: int = 0,
     ) -> int:
         task_relevance = min(
             1.0,
@@ -79,10 +80,13 @@ class AdaptiveObservationScheduler:
             novelty_score = max(novelty_score, novelty.novelty_ppm / 1_000_000.0)
         # Keep the three sources separate in the token. This score is a
         # scheduling priority, not a calibrated probability of correctness.
+        if type(associative_priority_ppm) is not int or not 0 <= associative_priority_ppm <= 1_000_000:
+            raise ValueError("associative_priority_ppm must be in [0, 1,000,000]")
         base = (
-            0.35 * token.complexity
-            + 0.40 * novelty_score
-            + 0.25 * task_relevance
+            0.30 * token.complexity
+            + 0.35 * novelty_score
+            + 0.20 * task_relevance
+            + 0.15 * (associative_priority_ppm / 1_000_000.0)
         )
         weight = float(intention.predicate_weights.get(predicate, 1.0))
         return max(0, min(1_000_000, int(round(base * weight * 1_000_000))))
@@ -135,11 +139,13 @@ class AdaptiveObservationScheduler:
         *,
         novelty_receipts: Mapping[str, NoveltyReceipt] | None = None,
         budget: SchedulerBudget | None = None,
+        associative_priority_ppm: Mapping[str, int] | None = None,
     ) -> ScheduleDecision:
         tokens = tuple(tokens)
         lanes = tuple(lanes)
         budget = budget or SchedulerBudget()
         novelty_receipts = dict(novelty_receipts or {})
+        associative_priority_ppm = dict(associative_priority_ppm or {})
         if len({lane.spec.lane_id for lane in lanes}) != len(lanes):
             raise ValueError("observer lane IDs must be unique")
         if any(not isinstance(lane, ObservationLane) for lane in lanes):
@@ -175,14 +181,25 @@ class AdaptiveObservationScheduler:
                 needed = intention.witnesses_for(predicate)
                 if detail_requested:
                     needed = max(needed, self.detail_witness_threshold)
+                associative_priority = associative_priority_ppm.get(token.token_id, 0)
+                priority = self._priority_ppm(
+                    token, predicate, intention, novelty, associative_priority
+                )
                 candidates = self._lane_candidates(token, predicate, lanes)
-                selected = candidates[:needed]
+                deadline_candidates = tuple(
+                    lane for lane in candidates
+                    if math.ceil(
+                        lane.spec.service_ns_per_unit * token.resolution_units
+                        / lane.spec.worker_count
+                    ) <= intention.max_latency_ns
+                )
+                selected = deadline_candidates[:needed]
                 if not selected:
                     deferred.append(DeferredMeasurement(
                         token_id=token.token_id,
                         predicate=predicate,
-                        reason="no_capable_lane",
-                        priority_ppm=self._priority_ppm(token, predicate, intention, novelty),
+                        reason="latency_budget" if candidates else "no_capable_lane",
+                        priority_ppm=priority,
                     ))
                     continue
                 if len(selected) < needed:
@@ -190,7 +207,7 @@ class AdaptiveObservationScheduler:
                         token_id=token.token_id,
                         predicate=predicate,
                         reason="insufficient_independent_lanes",
-                        priority_ppm=self._priority_ppm(token, predicate, intention, novelty),
+                        priority_ppm=priority,
                     ))
                 for lane in selected:
                     key = (lane.spec.lane_id, token.token_id)
@@ -219,7 +236,7 @@ class AdaptiveObservationScheduler:
                     draft["predicates"].add(predicate)
                     draft["priority"] = max(
                         int(draft["priority"]),
-                        self._priority_ppm(token, predicate, intention, novelty),
+                        priority,
                     )
 
         ordered = sorted(
