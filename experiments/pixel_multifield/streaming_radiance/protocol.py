@@ -215,13 +215,7 @@ class RadianceFrameDecoder:
     def buffered_bytes(self) -> int:
         return len(self._buffer)
 
-    def feed(self, chunk: bytes) -> tuple[RadianceFrame, ...]:
-        if not isinstance(chunk, bytes):
-            raise TypeError("decoder input must be bytes")
-        if len(self._buffer) + len(chunk) > self.max_buffer_bytes:
-            raise RadianceProtocolError("decoder buffer limit exceeded")
-        self._buffer.extend(chunk)
-        frames = []
+    def _drain(self, frames: list[RadianceFrame]) -> None:
         while len(self._buffer) >= PREFIX.size:
             magic, version, flags, header_len, payload_len = PREFIX.unpack_from(self._buffer)
             if magic != MAGIC or version != VERSION or flags != 0:
@@ -229,11 +223,28 @@ class RadianceFrameDecoder:
             if header_len > MAX_HEADER_BYTES or payload_len > MAX_PAYLOAD_BYTES:
                 raise RadianceProtocolError("stream frame exceeds configured size limits")
             frame_len = PREFIX.size + header_len + payload_len
+            if frame_len > self.max_buffer_bytes:
+                raise RadianceProtocolError("one complete frame exceeds decoder buffer limit")
             if len(self._buffer) < frame_len:
                 break
             encoded = bytes(self._buffer[:frame_len])
             del self._buffer[:frame_len]
             frames.append(RadianceFrame.decode(encoded))
+
+    def feed(self, chunk: bytes) -> tuple[RadianceFrame, ...]:
+        if not isinstance(chunk, bytes):
+            raise TypeError("decoder input must be bytes")
+        frames: list[RadianceFrame] = []
+        position = 0
+        while position < len(chunk):
+            self._drain(frames)
+            capacity = self.max_buffer_bytes - len(self._buffer)
+            if capacity <= 0:
+                raise RadianceProtocolError("decoder cannot advance within configured buffer limit")
+            take = min(capacity, len(chunk) - position)
+            self._buffer.extend(chunk[position:position + take])
+            position += take
+            self._drain(frames)
         return tuple(frames)
 
     def finish(self) -> None:
