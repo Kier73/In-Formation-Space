@@ -174,15 +174,16 @@ The deterministic reference suite currently includes:
 - sparse motion, where salient transitions should remain individually addressable;
 - occlusion transitions, where boundary/entropy changes require finer measurement;
 - deliberate observer disagreement, which must remain a conflict;
-- burst input, where lane queues saturate and deferred measurements remain visible.
+- burst input with sparse urgent motion events embedded in a high-rate source, where lane queues saturate and the scheduler must protect event work or explicitly defer it.
 
 The discrete-event model uses declared service_ns_per_unit, worker_count, source arrival cadence, queue capacities and assignment budgets to estimate queue delay, response latency, worker utilization, and completion horizon. The asynchronous reference host separately exercises real request/partial-result/cancellation state transitions using fake runtimes. These are contract/virtual results, not measurements of the user's CPU/GPU or real network.
 
 When the pinned packages are installed, the run also uses:
 - Structural-Vision OnlineObserver for real predictive residual and novelty state evolution over the virtual tokens;
-- SummerDeltaAttention's actual reference engine for causal query-before-write associative hints with a bounded reservoir.
+- SummerDeltaAttention's actual reference engine for causal query-before-write associative hints with a bounded reservoir;
+- V.I.P's actual Allen-Cahn morphogen-weighted geodesic operator to propose nearest-token structural neighborhoods through ModelHypothesisLane.
 
-The two cross-repository components are advisory only. The suite records whether they ran, their route/hint counts, and their state/behavioural summaries. It never calls a novelty route or a nearest-neighbour result a source fact.
+All three are epistemically bounded. Structural-Vision and SummerDeltaAttention only affect advisory scheduling context. V.I.P emits HYPOTHESIS neighborhood relations bound to the pinned operator commit; no verifier is attached, so its results cannot satisfy an Intention predicate. The suite records whether each adapter ran and its output count/state. It never calls a novelty route, associative match, or morphogen neighborhood a source fact.
 
 ## 8. Reproduction
 
