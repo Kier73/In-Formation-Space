@@ -466,6 +466,7 @@ class ScheduleAssignment:
     lane_id: str
     token_id: str
     token_digest: str
+    lane_contract_digest: str
     predicates: tuple[str, ...]
     priority_ppm: int
     estimated_service_ns: int
@@ -475,6 +476,7 @@ class ScheduleAssignment:
         _text(self.lane_id, "lane_id")
         _text(self.token_id, "token_id")
         _sha(self.token_digest, "token_digest")
+        _sha(self.lane_contract_digest, "lane_contract_digest")
         predicates = tuple(sorted(set(self.predicates)))
         if not predicates or any(not isinstance(item, str) or not item for item in predicates):
             raise ValueError("assignment must request at least one valid predicate")
@@ -488,6 +490,7 @@ class ScheduleAssignment:
             "lane_id": self.lane_id,
             "token_id": self.token_id,
             "token_digest": self.token_digest,
+            "lane_contract_digest": self.lane_contract_digest,
             "predicates": list(self.predicates),
             "priority_ppm": self.priority_ppm,
             "estimated_service_ns": self.estimated_service_ns,
