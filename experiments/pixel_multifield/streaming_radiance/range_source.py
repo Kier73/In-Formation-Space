@@ -40,15 +40,39 @@ class FileVisorRangeStream:
         if type(start_offset) is not int or start_offset < 0:
             raise ValueError("start_offset must be non-negative")
         self.source = source
-        self.descriptor: SourceDescriptor = source.describe()
+        if chunk_size > source.budget.max_bytes or chunk_size > source.budget.max_memory_bytes:
+            raise RadianceSourceError(
+                "radiance chunk size exceeds FileVisor per-range or memory budget"
+            )
+        self.chunk_size = chunk_size
+        self.offset = start_offset
+        self.range_reads = 0
+        self.bytes_read = 0
+        self._pending_observation: RangeObservation | None = None
+        self._unknown_range_consumed = False
+
+        # Prefer FileVisor's range-first discovery on a fresh source. The first
+        # verified 206 response supplies both source revision metadata and the
+        # first bytes, avoiding a separate HEAD round trip. A resumed stream
+        # must rediscover and compare its saved pin before reading.
+        descriptor = source.cached_descriptor
+        if descriptor is None and start_offset == 0 and expected_pin is None:
+            first_observation = source.read_range(0, chunk_size, None)
+            descriptor = source.cached_descriptor
+            if descriptor is None:
+                raise RadianceSourceError(
+                    "FileVisor range-first read did not establish a source descriptor"
+                )
+            self._pending_observation = first_observation
+            self.range_reads = 1
+        elif descriptor is None:
+            descriptor = source.describe()
+
+        self.descriptor: SourceDescriptor = descriptor
         self.pin = RevisionPin.from_descriptor(self.descriptor)
         if expected_pin is not None and expected_pin != self.pin:
             raise SourceChangedError(
                 "remote source revision does not match the checkpointed radiance pin"
-            )
-        if chunk_size > source.budget.max_bytes or chunk_size > source.budget.max_memory_bytes:
-            raise RadianceSourceError(
-                "radiance chunk size exceeds FileVisor per-range or memory budget"
             )
         if self.descriptor.size is not None and start_offset > self.descriptor.size:
             raise ValueError("start_offset is beyond the admitted source size")
@@ -61,13 +85,8 @@ class FileVisorRangeStream:
                 raise SourceChangedError(
                     "source has no stable revision validator and exceeds one bounded range"
                 )
-        self.chunk_size = chunk_size
-        self.offset = start_offset
         self.total_size = self.descriptor.size
-        self.range_reads = 0
-        self.bytes_read = 0
         self._finished = self.total_size == 0
-        self._unknown_range_consumed = False
 
     @property
     def source_id(self) -> str:
@@ -140,10 +159,14 @@ class FileVisorRangeStream:
             else:
                 request_length = size
 
-        observation: RangeObservation = self.source.read_range(
-            self.offset, request_length, self.pin
-        )
-        self.range_reads += 1
+        if self._pending_observation is not None:
+            observation = self._pending_observation
+            self._pending_observation = None
+        else:
+            observation = self.source.read_range(
+                self.offset, request_length, self.pin
+            )
+            self.range_reads += 1
         if observation.source_id != self.descriptor.source_id:
             raise SourceChangedError("FileVisor range belongs to another source")
         if observation.revision_id != self.pin.revision_id:
