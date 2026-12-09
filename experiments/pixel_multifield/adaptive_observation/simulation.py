@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import heapq
+import math
 import statistics
 from typing import Any, Mapping, Sequence
 
@@ -385,9 +386,7 @@ def run_scenario(scenario: str) -> dict[str, Any]:
             1 for receipt in execution.sufficiency.values()
             if receipt.status == status
         )
-        for status in (
-            __import__("experiments.pixel_multifield.adaptive_observation.contracts", fromlist=["SufficiencyStatus"]).SufficiencyStatus
-        )
+        for status in SufficiencyStatus
     }
     deferred_reasons: dict[str, int] = {}
     for item in decision.deferred:
