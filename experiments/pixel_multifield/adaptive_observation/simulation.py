@@ -591,8 +591,8 @@ def run_scenario(
             for lane in lanes
         },
     }
-    scenario_body["result_digest"] = digest(scenario_body)
     scenario_body["service_trace"] = service["trace"]
+    scenario_body["result_digest"] = digest(scenario_body)
     return scenario_body
 
 
@@ -669,7 +669,7 @@ def run_virtual_experiments(
         run_scenario(scenario, use_cross_repository_adapters=use_cross_repository_adapters)
         for scenario in scenarios
     ]
-    return {
+    report = {
         "schema": "pixel009.virtual-experiment-suite.v1",
         "experiment": "adaptive-resolution-and-observer-scheduling",
         "scenario_count": len(results),
@@ -691,6 +691,8 @@ def run_virtual_experiments(
             ),
         },
     }
+    report["result_digest"] = digest(report)
+    return report
 
 
 __all__ = [
