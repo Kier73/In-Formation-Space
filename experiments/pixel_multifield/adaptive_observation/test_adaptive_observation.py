@@ -361,7 +361,7 @@ class ObserverLaneTests(unittest.TestCase):
         _units, tokens, _metrics = tokenize_scenario("disagreement")
         intention = make_intention()
         lanes = make_lanes(scenario="disagreement")
-        token = tokens[0]
+        token = next(token for token in tokens if token.event_flags)
         scheduler = AdaptiveObservationScheduler()
         decision = scheduler.plan((token,), intention, lanes)
         execution = scheduler.execute(decision, (token,), intention, lanes)
