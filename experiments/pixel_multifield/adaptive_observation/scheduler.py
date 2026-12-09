@@ -275,6 +275,7 @@ class AdaptiveObservationScheduler:
                     lane_id=lane_id,
                     token_id=token.token_id,
                     token_digest=token.token_digest,
+                    lane_contract_digest=lane.contract_digest,
                     predicates=tuple(sorted(draft["predicates"])),
                     priority_ppm=int(draft["priority"]),
                     estimated_service_ns=service_ns,
@@ -350,6 +351,8 @@ class AdaptiveObservationScheduler:
         for assignment in decision.assignments:
             if assignment.token_id not in token_map or assignment.lane_id not in lane_map:
                 raise ValueError("schedule refers to an unregistered token or lane")
+            if lane_map[assignment.lane_id].contract_digest != assignment.lane_contract_digest:
+                raise ValueError("schedule lane implementation digest mismatch")
             token = token_map[assignment.token_id]
             if not token.verify() or token.token_digest != assignment.token_digest:
                 raise ValueError("schedule assignment token digest mismatch")
