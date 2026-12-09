@@ -400,12 +400,12 @@ class RadianceRecoveryTests(unittest.TestCase):
                     ):
                         receiver.ingest(frame)
 
+                expected_chunks = (len(source) + 6) // 7
                 self.assertEqual(sink.path.read_bytes(), source)
                 self.assertEqual(receiver.source_offset, len(source))
                 self.assertTrue(receiver.ended)
                 self.assertEqual(receiver.raw_frame_count, expected_chunks)
                 self.assertGreater(receiver.next_sequence, receipt["next_sequence"])
-                expected_chunks = (len(source) + 6) // 7
                 self.assertEqual(receiver.memory.claim_count, expected_chunks * 2)
                 self.assertEqual(receiver.memory.evidence_count, expected_chunks)
             finally:
