@@ -550,7 +550,7 @@ class RadianceCheckpointStore:
 
 
 __all__ = [
-    "RadianceSinkError", "RadianceCheckpointError", "MemorySourceSink",
+    "SourceSink", "RadianceSinkError", "RadianceCheckpointError", "MemorySourceSink",
     "FileSourceSink", "ReferenceOnlySourceSink", "RadianceReceiver",
     "RadianceCheckpointStore",
 ]
