@@ -244,6 +244,7 @@ class ModelHypothesisLane:
         *,
         model_contract_digest: str,
         verifier: Callable[[AdaptiveToken, str, object], bool] | None = None,
+        verifier_contract_digest: str | None = None,
     ):
         if not isinstance(spec, LaneSpec):
             raise TypeError("spec must be LaneSpec")
@@ -257,11 +258,21 @@ class ModelHypothesisLane:
             or any(ch not in "0123456789abcdef" for ch in model_contract_digest)
         ):
             raise ValueError("model_contract_digest must be a lowercase SHA-256 digest")
+        if verifier is not None:
+            if (
+                not isinstance(verifier_contract_digest, str)
+                or len(verifier_contract_digest) != 64
+                or any(ch not in "0123456789abcdef" for ch in verifier_contract_digest)
+            ):
+                raise ValueError("a verifier requires its own contract digest")
+        elif verifier_contract_digest is not None:
+            raise ValueError("verifier_contract_digest requires a verifier")
         self._spec = spec
         self._contract_digest = digest({
             "schema": "pixel.model-hypothesis-lane.v1",
             "lane_spec_digest": spec.contract_digest,
             "model_contract_digest": model_contract_digest,
+            "verifier_contract_digest": verifier_contract_digest,
             "has_verifier": verifier is not None,
         })
         self.propose = propose
