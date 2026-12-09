@@ -874,6 +874,34 @@ class AsyncLaneHostTests(unittest.TestCase):
         self.assertIn((request_id, "stale_source_or_intention"), report.rejected_completions)
         self.assertEqual(host.metrics()["rejected_results"], 1)
 
+    def test_plan_cannot_be_replayed_against_replaced_lane_implementation(self):
+        _units, tokens, _ = tokenize_scenario("quiet")
+        token = tokens[0]
+        intention = IntentionSpec(
+            intention_id=token.intention_id,
+            revision=token.intention_revision,
+            ground_version=token.ground_version,
+            required_predicates=("appearance.energy",),
+        )
+        spec = LaneSpec(
+            lane_id="replaceable-lane",
+            backend="python",
+            modalities=("image",),
+            predicates=("appearance.energy",),
+        )
+        original_lane = FeatureRuleLane(spec, {"appearance.energy": "luma_mean"})
+        changed_lane = FeatureRuleLane(spec, {"appearance.energy": "edge_energy"})
+        scheduler = AdaptiveObservationScheduler()
+        decision = scheduler.plan((token,), intention, (original_lane,))
+        self.assertNotEqual(original_lane.contract_digest, changed_lane.contract_digest)
+        with self.assertRaises(ValueError):
+            scheduler.execute(decision, (token,), intention, (changed_lane,))
+
+        changed_runtime = FakeAsyncRuntime(changed_lane, intention)
+        host = AsyncLaneHost((changed_runtime,))
+        with self.assertRaises(ValueError):
+            host.dispatch(decision, (token,), intention, now_ns=0)
+
     def test_async_host_state_manifest_binds_pending_and_accepted_results(self):
         _units, tokens, _ = tokenize_scenario("quiet")
         token = tokens[0]
