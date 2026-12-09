@@ -59,6 +59,41 @@ class MemorySourceSink:
         del self.data[offset:]
 
 
+class ReferenceOnlySourceSink:
+    """Non-retaining sink for data whose persistence remains at the external source.
+
+    It advances only a byte cursor. It deliberately stores no source payload.
+    Recovery resets the cursor to the committed radiance checkpoint offset;
+    the external source and its revision pin are responsible for reacquiring
+    the bytes after that cut.
+    """
+
+    def __init__(self, initial_offset: int = 0):
+        if type(initial_offset) is not int or initial_offset < 0:
+            raise ValueError("initial_offset must be non-negative")
+        self._size = initial_offset
+
+    @property
+    def size(self) -> int:
+        return self._size
+
+    def write_at(self, offset: int, payload: bytes) -> None:
+        if type(offset) is not int or offset < 0 or not isinstance(payload, bytes):
+            raise ValueError("invalid reference-only sink write")
+        if offset != self._size:
+            raise RadianceSinkError(
+                "reference-only sink requires contiguous source offsets"
+            )
+        self._size += len(payload)
+
+    def truncate_to(self, offset: int) -> None:
+        if type(offset) is not int or offset < 0:
+            raise ValueError("truncate offset must be non-negative")
+        # No bytes are retained here. This moves only the interpreter's
+        # checkpointed source cursor; the external source remains unchanged.
+        self._size = offset
+
+
 class FileSourceSink:
     """Durable sequential source sink with idempotent same-offset writes."""
 
@@ -121,8 +156,16 @@ class RadianceReceiver:
         cursor: RadianceCursor | None = None,
         recent_origin_capacity: int = 256,
     ):
-        if not isinstance(sink, (MemorySourceSink, FileSourceSink)):
-            raise TypeError("sink must implement a supported source sink")
+        if not (
+            callable(getattr(sink, "write_at", None))
+            and callable(getattr(sink, "truncate_to", None))
+            and isinstance(getattr(sink, "size", None), int)
+            and getattr(sink, "size", -1) >= 0
+        ):
+            raise TypeError(
+                "sink must expose a non-negative size, write_at(offset, bytes), "
+                "and truncate_to(offset)"
+            )
         if memory is not None and not isinstance(memory, StructuralMemory):
             raise TypeError("memory must be StructuralMemory")
         if type(recent_origin_capacity) is not int or recent_origin_capacity < 1:
@@ -499,5 +542,6 @@ class RadianceCheckpointStore:
 
 __all__ = [
     "RadianceSinkError", "RadianceCheckpointError", "MemorySourceSink",
-    "FileSourceSink", "RadianceReceiver", "RadianceCheckpointStore",
+    "FileSourceSink", "ReferenceOnlySourceSink", "RadianceReceiver",
+    "RadianceCheckpointStore",
 ]
