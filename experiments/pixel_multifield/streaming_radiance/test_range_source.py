@@ -172,6 +172,18 @@ class FileVisorRangeStreamTests(unittest.TestCase):
         self.assertEqual(stream.bytes_read, len(data))
         self.assertEqual(stream.range_reads, 5)
 
+    def test_read_never_returns_more_than_requested_and_buffers_only_one_range(self):
+        data = b"0123456789abcdefghijklmnop"
+        remote = RangeFirstFakeSource(data)
+        stream = FileVisorRangeStream(remote, chunk_size=8)
+        self.assertEqual(stream.read(3), data[:3])
+        self.assertEqual(stream.read(2), data[3:5])
+        self.assertEqual(stream.range_reads, 1)
+        self.assertEqual(stream.read(8), data[5:8])
+        self.assertEqual(stream.range_reads, 1)
+        self.assertEqual(stream.read(8), data[8:16])
+        self.assertEqual(stream.range_reads, 2)
+
     def test_filevisor_revision_pin_is_required_to_resume_at_nonzero_offset(self):
         data = b"0123456789abcdefghij"
         remote = FakeRangeSource(data, strength="strong")
