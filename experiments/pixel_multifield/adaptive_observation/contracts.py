@@ -207,6 +207,23 @@ class AdaptiveToken:
         if self.parent_token_id is not None:
             _text(self.parent_token_id, "parent_token_id")
 
+    def identity_body(self) -> dict[str, Any]:
+        return {
+            "schema": "pixel.adaptive-token-identity.v1",
+            "source_id": self.source_id,
+            "source_revision": self.source_revision,
+            "source_revision_id": self.source_revision_id,
+            "ground_version": self.ground_version,
+            "intention_id": self.intention_id,
+            "intention_revision": self.intention_revision,
+            "modality": self.modality,
+            "frame_index": self.frame_index,
+            "first_sequence": self.first_sequence,
+            "last_sequence": self.last_sequence,
+            "unit_ids": list(self.unit_ids),
+            "parent_token_id": self.parent_token_id,
+        }
+
     def body(self) -> dict[str, Any]:
         return {
             "schema": "pixel.adaptive-token.v1",
@@ -235,7 +252,10 @@ class AdaptiveToken:
         }
 
     def verify(self) -> bool:
-        return self.token_id == digest(self.body()) and self.token_digest == digest(self.body())
+        return (
+            self.token_id == digest(self.identity_body())
+            and self.token_digest == digest(self.body())
+        )
 
     @property
     def context_key(self) -> tuple[str, int, str, str, str, int]:
