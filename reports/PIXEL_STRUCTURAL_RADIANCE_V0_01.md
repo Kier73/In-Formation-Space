@@ -1,6 +1,6 @@
 # PIX-008 — Structural Radiance
 
-**Status:** implementation on branch pixel-008-structural-radiance; final integrated CI pending.  
+**Status:** verified by pinned integrated workflow run #48200481954 on 9 December 2026. PIX-001–PIX-008, all 1,152 procedural scenes, Chromium capture, and evidence retention passed.  
 **Date:** 9 December 2026.  
 **Lineage:** PIX-004 source-bound actions → PIX-005 effect recovery → PIX-006 compatible observer joins → PIX-007 rolling/structural memory → PIX-008 reversible multiplexed source ingestion.
 
@@ -40,6 +40,14 @@ its own handler. A pair of fixture observers currently emits independent
 chunk-length and first-byte-class projections. Both update the same
 StructuralMemory. The memory retains two specialist claims but one shared
 evidence record for each raw source frame.
+
+Three sink modes are implemented: an in-memory test sink, a durable file sink
+for reconstruction/copying, and a reference-only sink that advances only a
+byte cursor and retains no raw source payload. The reference-only mode is
+intended for already-persistent FileVisor sources; the interpreter retains
+only its structural state, evidence references, and source cursor. A
+destination-specific upload sink can implement the same write/truncate
+contract without changing the frame protocol.
 
 The bounded frame buffer signals backpressure instead of dropping frames.
 This preserves the source's ability to pause/resume or let a higher-level
@@ -118,9 +126,42 @@ unversioned ranges into one supposed source revision.
 
 ## 7. Verification
 
-Pinned CI is pending. The workflow runs the PIX-008 test suite and a 1 MiB
-multi-chunk transfer benchmark, then retains the benchmark JSON alongside the
-existing PIX-002 browser captures and PIX-007 memory benchmark.
+Pinned integrated workflow:
+https://github.com/Kier73/In-Formation-Space/actions/runs/48200481954
+
+The current-head run completed successfully:
+- PIX-001 baseline token-ground tests: 5 passed;
+- PIX-002 cross-repository conformance: 18 passed;
+- PIX-003 action-conditioned visual sufficiency: 9 passed;
+- PIX-004 affordance and crash recovery: 9 passed;
+- PIX-005 action lifecycle and effect reconciliation: 8 passed;
+- PIX-006 multi-observer join and partial recovery: 12 passed;
+- PIX-007 rolling cache and structural memory: 24 passed;
+- PIX-008 structural radiance protocol, FileVisor range adapter, and recovery: 29 passed;
+- PIX-007 and PIX-008 benchmarks: passed;
+- full 1,152-scene visual experiment and Chromium evidence capture: passed.
+
+The run retained artifact
+[pixel-multifield-ground-run](https://github.com/Kier73/In-Formation-Space/actions/runs/48200481954/artifacts/16235069457),
+794,799 bytes, SHA-256
+`00b6f71165ec8620661fecc17e34dee1670101965923bc56e4caf4d2e2611901`.
+
+The 1 MiB radiance benchmark, three repetitions, measured:
+
+| Raw chunk | Source bytes/s | Wire expansion | Time to first projection | Radiance frames/s |
+|---:|---:|---:|---:|---:|
+| 256 B | 849,175 | 11.41x | 349 us | 9,952 |
+| 1 KiB | 3,293,599 | 3.60x | 306 us | 9,652 |
+| 4 KiB | 13,147,033 | 1.65x | 299 us | 9,642 |
+| 16 KiB | 39,316,026 | 1.16x | 349 us | 7,236 |
+
+These are local Python reference timings of encoding, packetized decoding,
+source-sink writes, two projection observers, and shared memory pooling.
+They do not measure network throughput, disk I/O, GPU classifiers, or a real
+camera/browser capture. The first-projection measurement uses an in-memory
+source, so it is CPU/processing time rather than remote time-to-first-byte.
+The large-chunk throughput gain is real for this test path; the data does not
+establish 4K/8K visual understanding rates.
 
 ## 8. Next frontier
 
