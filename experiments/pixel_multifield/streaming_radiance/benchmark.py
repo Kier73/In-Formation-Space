@@ -40,6 +40,7 @@ def benchmark_case(
         raise ValueError("benchmark parameters must be positive")
     data = _source_payload(data_bytes)
     elapsed_samples = []
+    first_projection_samples = []
     final_metrics = None
     final_wire_bytes = 0
     final_frames = 0
@@ -67,6 +68,7 @@ def benchmark_case(
         raw_frames = 0
         projection_bytes = 0
         start = time.perf_counter_ns()
+        first_projection_ns = None
 
         for frame in emitter.iter_source(
             io.BytesIO(data),
@@ -84,9 +86,18 @@ def benchmark_case(
                 packet = encoded[offset:offset + transport_chunk_size]
                 for decoded in decoder.feed(packet):
                     receiver.ingest(decoded)
+                    if (
+                        first_projection_ns is None
+                        and decoded.channel != "source.raw"
+                        and decoded.kind != "stream-end"
+                    ):
+                        first_projection_ns = time.perf_counter_ns() - start
 
         decoder.finish()
         elapsed = time.perf_counter_ns() - start
+        if first_projection_ns is None:
+            raise AssertionError("radiance stream emitted no observer projection")
+        first_projection_samples.append(first_projection_ns)
         if bytes(sink.data) != data:
             raise AssertionError("radiance benchmark failed byte-exact reconstruction")
         elapsed_samples.append(elapsed)
@@ -121,6 +132,7 @@ def benchmark_case(
         "projection_payload_bytes": final_projection_bytes,
         "wire_expansion_ratio": final_wire_bytes / data_bytes,
         "median_elapsed_ns": median_ns,
+        "median_time_to_first_projection_ns": statistics.median(first_projection_samples),
         "median_source_bytes_per_second": data_bytes * 1e9 / median_ns,
         "median_radiance_frames_per_second": final_frames * 1e9 / median_ns,
         "median_raw_chunks_per_second": chunks * 1e9 / median_ns,
