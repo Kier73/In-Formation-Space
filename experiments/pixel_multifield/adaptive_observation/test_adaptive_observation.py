@@ -1,0 +1,413 @@
+"""PIX-009 contract, tokenizer, scheduler, adapter and virtual-load tests."""
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+import unittest
+from dataclasses import replace
+from types import SimpleNamespace
+
+from experiments.pixel_multifield.affordance_replay.contracts import digest
+from experiments.pixel_multifield.adaptive_observation.contracts import (
+    AdaptiveToken,
+    IntentionSpec,
+    LaneObservation,
+    LaneSpec,
+    SchedulerBudget,
+    SufficiencyStatus,
+)
+from experiments.pixel_multifield.adaptive_observation.lanes import (
+    AssociativeHint,
+    FeatureRuleLane,
+    ModelHypothesisLane,
+    StructuralVisionNoveltyAdapter,
+    SummerDeltaHintAdapter,
+    evaluate_sufficiency,
+)
+from experiments.pixel_multifield.adaptive_observation.scheduler import AdaptiveObservationScheduler
+from experiments.pixel_multifield.adaptive_observation.simulation import (
+    make_intention,
+    make_lanes,
+    make_virtual_units,
+    run_scenario,
+    run_virtual_experiments,
+    tokenize_scenario,
+)
+from experiments.pixel_multifield.adaptive_observation.tokenizer import (
+    AdaptiveTokenizer,
+    TokenizerConfig,
+)
+
+
+class AdaptiveTokenizerTests(unittest.TestCase):
+    def test_quiet_source_coalesces_without_losing_any_source_witness(self):
+        units, tokens, metrics = tokenize_scenario("quiet")
+        self.assertLess(len(tokens), len(units))
+        self.assertGreater(metrics["coalescing_ratio"], 1.0)
+        self.assertTrue(all(token.verify() for token in tokens))
+        flattened = [unit_id for token in tokens for unit_id in token.unit_ids]
+        self.assertEqual(flattened, [unit.unit_id for unit in units])
+        self.assertTrue(all(len(token.evidence_refs) == token.resolution_units for token in tokens))
+        self.assertTrue(all(len(token.frame_digests) == token.resolution_units for token in tokens))
+        self.assertTrue(all(token.token_kind == "aggregate" for token in tokens))
+
+    def test_sparse_motion_becomes_an_individual_event_token(self):
+        units, tokens, _metrics = tokenize_scenario("sparse_motion")
+        target = next(
+            unit for unit in units
+            if "motion_onset" in unit.event_flags
+        )
+        event_tokens = [
+            token for token in tokens
+            if target.unit_id in token.unit_ids
+        ]
+        self.assertEqual(len(event_tokens), 1)
+        self.assertEqual(event_tokens[0].token_kind, "event")
+        self.assertEqual(event_tokens[0].resolution_units, 1)
+        self.assertIn("motion_onset", event_tokens[0].event_flags)
+
+    def test_occlusion_transition_is_preserved_at_fine_resolution(self):
+        units, tokens, _metrics = tokenize_scenario("occlusion")
+        target = next(
+            unit for unit in units
+            if "occlusion_transition" in unit.event_flags
+        )
+        token = next(token for token in tokens if target.unit_id in token.unit_ids)
+        self.assertEqual(token.token_kind, "event")
+        self.assertEqual(token.resolution_units, 1)
+        self.assertGreaterEqual(token.complexity, 0.62)
+
+    def test_refinement_is_exact_partition_and_rejects_missing_or_reordered_evidence(self):
+        units, tokens, _metrics = tokenize_scenario("quiet")
+        parent = next(token for token in tokens if token.resolution_units > 1)
+        by_id = {unit.unit_id: unit for unit in units}
+        members = tuple(by_id[unit_id] for unit_id in parent.unit_ids)
+        tokenizer = AdaptiveTokenizer()
+        children = tokenizer.refine(parent, members, max_units_per_child=1)
+        self.assertEqual(tuple(unit for child in children for unit in child.unit_ids), parent.unit_ids)
+        self.assertTrue(all(child.parent_token_id == parent.token_id for child in children))
+        self.assertTrue(all(child.resolution_units == 1 for child in children))
+        with self.assertRaises(ValueError):
+            tokenizer.refine(parent, members[:-1], max_units_per_child=1)
+        with self.assertRaises(ValueError):
+            tokenizer.refine(parent, tuple(reversed(members)), max_units_per_child=1)
+
+    def test_source_or_intention_revision_change_forces_token_boundary(self):
+        units = make_virtual_units("quiet", frame_count=1)
+        first = list(units[:3])
+        changed = replace(
+            units[3],
+            intention_revision=2,
+            intention_id="changed-intention",
+        )
+        tokenizer = AdaptiveTokenizer(TokenizerConfig(max_units_per_token=8))
+        tokens = list(tokenizer.push_many(first))
+        tokens.extend(tokenizer.push(changed))
+        tokens.extend(tokenizer.flush())
+        self.assertEqual(len(tokens), 2)
+        self.assertEqual(tokens[0].intention_revision, 1)
+        self.assertEqual(tokens[1].intention_revision, 2)
+
+    def test_sequence_gap_causes_boundary_not_silent_coalescing(self):
+        units = make_virtual_units("quiet", frame_count=1)
+        tokenizer = AdaptiveTokenizer(TokenizerConfig(max_units_per_token=8))
+        tokens = list(tokenizer.push(units[0]))
+        tokens.extend(tokenizer.push(units[2]))
+        tokens.extend(tokenizer.flush())
+        self.assertEqual(len(tokens), 2)
+        self.assertEqual(tokens[0].unit_ids, (units[0].unit_id,))
+        self.assertEqual(tokens[1].unit_ids, (units[2].unit_id,))
+
+
+class ObserverLaneTests(unittest.TestCase):
+    def test_lane_implementation_mapping_changes_contract_digest(self):
+        spec = LaneSpec(
+            lane_id="feature-lane",
+            backend="python",
+            modalities=("image",),
+            predicates=("test.value",),
+        )
+        left = FeatureRuleLane(spec, {"test.value": "luma_mean"})
+        right = FeatureRuleLane(spec, {"test.value": "edge_energy"})
+        self.assertNotEqual(left.contract_digest, right.contract_digest)
+
+    def test_reference_scheduler_satisfies_quiet_intention_with_independent_witnesses(self):
+        _units, tokens, _metrics = tokenize_scenario("quiet")
+        intention = make_intention()
+        lanes = make_lanes()
+        scheduler = AdaptiveObservationScheduler()
+        decision = scheduler.plan(tokens, intention, lanes)
+        execution = scheduler.execute(decision, tokens, intention, lanes)
+        self.assertTrue(decision.assignments)
+        self.assertTrue(all(
+            receipt.status == SufficiencyStatus.SUFFICIENT
+            for receipt in execution.sufficiency.values()
+        ))
+        for predicate in ("motion.event", "occlusion.state"):
+            self.assertTrue(all(
+                len(receipt.witness_lanes[predicate]) >= 2
+                for receipt in execution.sufficiency.values()
+            ))
+
+    def test_high_complexity_token_receives_more_observer_lanes(self):
+        _quiet_units, quiet_tokens, _ = tokenize_scenario("quiet")
+        _motion_units, motion_tokens, _ = tokenize_scenario("sparse_motion")
+        intention = make_intention()
+        lanes = make_lanes(scenario="sparse_motion")
+        scheduler = AdaptiveObservationScheduler()
+        quiet_plan = scheduler.plan((quiet_tokens[0],), intention, lanes)
+        event_token = next(token for token in motion_tokens if token.event_flags)
+        event_plan = scheduler.plan((event_token,), intention, lanes)
+        self.assertGreater(
+            len(event_plan.assignments),
+            len(quiet_plan.assignments),
+        )
+        self.assertEqual(len(event_plan.assignments), 8)
+
+    def test_contradictory_observers_remain_conflict_without_majority_vote(self):
+        _units, tokens, _metrics = tokenize_scenario("disagreement")
+        intention = make_intention()
+        lanes = make_lanes(scenario="disagreement")
+        token = tokens[0]
+        scheduler = AdaptiveObservationScheduler()
+        decision = scheduler.plan((token,), intention, lanes)
+        execution = scheduler.execute(decision, (token,), intention, lanes)
+        receipt = execution.sufficiency[token.token_id]
+        self.assertEqual(receipt.status, SufficiencyStatus.CONFLICT)
+        self.assertIn("motion.event", receipt.conflicting_predicates)
+        witnesses = receipt.witness_lanes["motion.event"]
+        self.assertEqual(len(witnesses), 2)
+
+    def test_uncertified_model_output_remains_hypothesis_not_sufficient(self):
+        _units, tokens, _ = tokenize_scenario("quiet")
+        token = tokens[0]
+        intention = IntentionSpec(
+            intention_id=token.intention_id,
+            revision=token.intention_revision,
+            ground_version=token.ground_version,
+            required_predicates=("edge.structure",),
+        )
+        spec = LaneSpec(
+            lane_id="vip-hypothesis",
+            backend="python",
+            modalities=("image",),
+            predicates=("edge.structure",),
+        )
+        model_digest = digest({"operator": "weak-form-rg-atlas", "revision": 1})
+        proposed = ModelHypothesisLane(
+            spec,
+            lambda _token, _predicate, _intention: {
+                "value": "edge",
+                "confidence_ppm": 950_000,
+            },
+            model_contract_digest=model_digest,
+        )
+        hypothesis = proposed.observe_batch(
+            (token,), {token.token_id: ("edge.structure",)}, intention
+        )[0]
+        self.assertEqual(hypothesis.status, "hypothesis")
+        self.assertNotEqual(hypothesis.lane_contract_digest, spec.contract_digest)
+        self.assertEqual(
+            evaluate_sufficiency(token, intention, (hypothesis,)).status,
+            SufficiencyStatus.UNDER_OBSERVED,
+        )
+
+        certified = ModelHypothesisLane(
+            spec,
+            lambda _token, _predicate, _intention: {
+                "value": "edge",
+                "confidence_ppm": 950_000,
+            },
+            model_contract_digest=model_digest,
+            verifier=lambda _token, _predicate, _proposal: True,
+        )
+        verified = certified.observe_batch(
+            (token,), {token.token_id: ("edge.structure",)}, intention
+        )[0]
+        self.assertEqual(verified.status, "verified")
+        self.assertEqual(
+            evaluate_sufficiency(token, intention, (verified,)).status,
+            SufficiencyStatus.SUFFICIENT,
+        )
+
+    def test_stale_lane_result_is_rejected_before_sufficiency(self):
+        _units, tokens, _ = tokenize_scenario("quiet")
+        token = tokens[0]
+        intention = make_intention()
+        lanes = make_lanes()
+        lane = next(item for item in lanes if "appearance.energy" in item.spec.predicates)
+        result = lane.observe_batch(
+            (token,), {token.token_id: ("appearance.energy",)}, intention
+        )[0]
+        stale = replace(result, source_revision_id="f" * 64)
+        with self.assertRaises(ValueError):
+            evaluate_sufficiency(token, intention, (stale,))
+
+    def test_structural_vision_adapter_uses_predictive_route_not_truth_claim(self):
+        try:
+            from structural_vision.models import ObservationUnit as SVUnit
+        except ImportError:
+            self.skipTest("Structural-Vision package is not installed")
+        _units, tokens, _ = tokenize_scenario("sparse_motion")
+        token = tokens[0]
+
+        class FakeOnlineObserver:
+            stream_id = "fake-sv-stream"
+
+            def observe(self, unit):
+                self.last_unit = unit
+                return SimpleNamespace(
+                    stream_id=self.stream_id,
+                    sequence=1,
+                    route=SimpleNamespace(value="INSPECT"),
+                    residual=0.25,
+                    surprise_ratio=3.0,
+                    settled=False,
+                )
+
+            def state_dict(self):
+                return {"sequence": 1}
+
+            def load_state_dict(self, state):
+                self.restored = dict(state)
+
+        observer = FakeOnlineObserver()
+        adapter = StructuralVisionNoveltyAdapter(observer=observer)
+        receipt = adapter.observe(token)
+        self.assertIsInstance(observer.last_unit, SVUnit)
+        self.assertEqual(receipt.route, "INSPECT")
+        self.assertGreater(receipt.novelty_ppm, 0)
+        self.assertEqual(receipt.token_id, token.token_id)
+        self.assertEqual(adapter.state_dict(), {"sequence": 1})
+
+    def test_summer_delta_hint_is_advisory_and_does_not_create_lane_claims(self):
+        _units, tokens, _ = tokenize_scenario("quiet")
+        token = tokens[0]
+
+        class FakeSDA:
+            def __init__(self):
+                self.writes = 0
+
+            def read(self, key, *, details=False):
+                info = {
+                    "accepted": True,
+                    "similarity": 0.91,
+                    "archive_size": 4,
+                }
+                return (key.copy(), info) if details else key.copy()
+
+            def write(self, key, value):
+                self.writes += 1
+
+        engine = FakeSDA()
+        adapter = SummerDeltaHintAdapter(
+            engine,
+            key_encoder=lambda item: [float(item.features.get("luma_mean", 1.0)), 1.0],
+            value_encoder=lambda item: [float(item.features.get("edge_energy", 0.1)), 1.0],
+        )
+        hint = adapter.query(token)
+        self.assertIsInstance(hint, AssociativeHint)
+        self.assertTrue(hint.accepted)
+        self.assertEqual(hint.similarity_ppm, 910_000)
+        adapter.write(token)
+        self.assertEqual(engine.writes, 1)
+        self.assertNotIsInstance(hint, LaneObservation)
+
+    def test_native_c_abi_header_compiles_as_c_and_cpp_when_compilers_exist(self):
+        header_dir = Path(__file__).resolve().parent / "native"
+        c_compiler = shutil.which("cc") or shutil.which("gcc")
+        cpp_compiler = shutil.which("c++") or shutil.which("g++")
+        source_c = (
+            '#include "pixel_observer_lane_v1.h"\n'
+            '_Static_assert(sizeof(PixelDigest256V1) == 32, "digest width");\n'
+            '_Static_assert(PIXEL_OBSERVER_LANE_ABI_VERSION == 1u, "ABI version");\n'
+            'int main(void) { return PIXEL_LANE_OK; }\n'
+        )
+        source_cpp = (
+            '#include "pixel_observer_lane_v1.h"\n'
+            'static_assert(sizeof(PixelDigest256V1) == 32, "digest width");\n'
+            'static_assert(PIXEL_OBSERVER_LANE_ABI_VERSION == 1u, "ABI version");\n'
+            'int main() { return PIXEL_LANE_OK; }\n'
+        )
+        if c_compiler:
+            run = subprocess.run(
+                [c_compiler, "-std=c11", "-Werror", "-fsyntax-only", "-I", str(header_dir), "-x", "c", "-"],
+                input=source_c, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(run.returncode, 0, run.stderr)
+        else:
+            self.skipTest("C compiler is not installed")
+        if cpp_compiler:
+            run = subprocess.run(
+                [cpp_compiler, "-std=c++17", "-Werror", "-fsyntax-only", "-I", str(header_dir), "-x", "c++", "-"],
+                input=source_cpp, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(run.returncode, 0, run.stderr)
+
+
+class VirtualExperimentTests(unittest.TestCase):
+    def test_burst_pressure_is_explicitly_deferred_and_resource_bounded(self):
+        result = run_scenario("burst", use_cross_repository_adapters=False)
+        self.assertLessEqual(result["assignment_count"], 36)
+        self.assertGreater(result["deferred_count"], 0)
+        self.assertIn("lane_queue_full", result["deferred_reasons"])
+        self.assertLessEqual(result["service"]["scheduled_tasks"], 36)
+        self.assertFalse(result["service"]["is_hardware_measurement"])
+
+    def test_strict_intention_latency_causes_defer_not_hidden_backlog(self):
+        _units, tokens, _ = tokenize_scenario("quiet")
+        intention = make_intention(max_latency_ns=1)
+        lanes = make_lanes()
+        scheduler = AdaptiveObservationScheduler()
+        decision = scheduler.plan(
+            (tokens[0],),
+            intention,
+            lanes,
+            budget=SchedulerBudget(max_assignments=100),
+        )
+        self.assertEqual(decision.assignments, ())
+        self.assertTrue(decision.deferred)
+        self.assertTrue(all(item.reason == "latency_budget" for item in decision.deferred))
+
+    def test_virtual_suite_distinguishes_quiet_sparse_occlusion_conflict_and_burst(self):
+        report = run_virtual_experiments(use_cross_repository_adapters=False)
+        self.assertEqual(report["scenario_count"], 5)
+        rows = {item["scenario"]: item for item in report["scenario_results"]}
+        self.assertGreater(
+            rows["quiet"]["tokenizer"]["coalescing_ratio"],
+            rows["sparse_motion"]["tokenizer"]["coalescing_ratio"],
+        )
+        self.assertGreater(rows["sparse_motion"]["token_count"], 0)
+        self.assertGreater(rows["occlusion"]["token_count"], 0)
+        self.assertGreater(rows["disagreement"]["conflicting_token_count"], 0)
+        self.assertGreater(rows["burst"]["deferred_count"], 0)
+        self.assertTrue(all(
+            row["result_digest"] for row in rows.values()
+        ))
+        self.assertFalse(any(
+            row["service"]["is_hardware_measurement"]
+            for row in rows.values()
+        ))
+
+    def test_virtual_suite_can_use_cross_repository_adapters_when_installed(self):
+        report = run_virtual_experiments(use_cross_repository_adapters=True)
+        self.assertEqual(report["scenario_count"], 5)
+        for row in report["scenario_results"]:
+            adapter_status = row["cross_repository_adapters"]
+            self.assertIn("structural_vision", adapter_status)
+            self.assertIn("summer_delta_attention", adapter_status)
+            # Optional packages may be absent in a local test environment.
+            # Their absence is explicit; they are never silently simulated.
+            self.assertIn(
+                adapter_status["structural_vision"]["enabled"],
+                (True, False),
+            )
+            self.assertIn(
+                adapter_status["summer_delta_attention"]["enabled"],
+                (True, False),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
