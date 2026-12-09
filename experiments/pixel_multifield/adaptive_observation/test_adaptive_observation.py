@@ -195,6 +195,13 @@ class RadianceObservationAdapterTests(unittest.TestCase):
                 extractor=RawByteWindowAdapter(window_bytes=4),
                 intention=intention,
             ).load_state_dict(state)
+        with self.assertRaises(ValueError):
+            RadianceObservationAdapter(
+                modality="bytes",
+                extractor_id="raw-byte-window-v1",
+                extractor=RawByteWindowAdapter(window_bytes=8),
+                intention=intention,
+            ).load_state_dict(state)
 
     def test_byte_units_flow_through_tokenizer_and_task_scheduler(self):
         source_revision_id = digest({"source": "byte-stream-for-scheduling"})
