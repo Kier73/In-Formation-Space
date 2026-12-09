@@ -411,6 +411,11 @@ class AsyncLaneHost:
             or observation.lane_contract_digest != request.lane_contract_digest
         ):
             return "lane_contract_mismatch"
+        # Async plugins are not allowed to self-certify. They can emit
+        # OBSERVED or HYPOTHESIS results; a host-side verifier must promote
+        # them through a separately bound verification path.
+        if observation.status == "verified":
+            return "plugin_self_certified"
         if (
             observation.token_digest != token.token_digest
             or observation.source_id != token.source_id
