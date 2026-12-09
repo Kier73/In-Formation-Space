@@ -112,6 +112,13 @@ class RadianceFrame:
                 raise ValueError("raw source frames must identify themselves as their origin")
             if self.origin_digest != self.payload_digest:
                 raise ValueError("raw source origin digest must match payload")
+        if self.kind == "stream-end":
+            if (
+                self.channel != "stream.control"
+                or self.origin_sequence != self.sequence
+                or self.origin_digest != self.payload_digest
+            ):
+                raise ValueError("stream-end marker identity is invalid")
 
     @property
     def payload_digest(self) -> str:
@@ -428,6 +435,8 @@ class RadianceEmitter:
         offset = self.channel_offsets.get(channel, 0)
         sequence = self.next_sequence
         if channel == RAW_CHANNEL:
+            if kind == "stream-end":
+                raise ValueError("stream-end markers must use stream.control")
             if origin is not None:
                 raise ValueError("raw source frame is its own origin")
             payload_digest = hashlib.sha256(payload).hexdigest()
