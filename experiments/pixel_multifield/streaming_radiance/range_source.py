@@ -1,8 +1,6 @@
 """Bounded binary read adapter over FileVisor's verified HTTPS range source."""
 from __future__ import annotations
 
-from typing import Any
-
 from filevisor import (
     RangeObservation,
     RemoteHTTPSource,
@@ -32,6 +30,7 @@ class FileVisorRangeStream:
         chunk_size: int = 64 * 1024,
         start_offset: int = 0,
         expected_pin: RevisionPin | None = None,
+        expected_revision_id: str | None = None,
     ):
         if not isinstance(source, RemoteHTTPSource):
             raise TypeError("source must be a FileVisor RemoteHTTPSource")
@@ -70,6 +69,12 @@ class FileVisorRangeStream:
 
         self.descriptor: SourceDescriptor = descriptor
         self.pin = RevisionPin.from_descriptor(self.descriptor)
+        if expected_pin is not None and expected_revision_id is not None:
+            raise ValueError("supply expected_pin or expected_revision_id, not both")
+        if expected_revision_id is not None and expected_revision_id != self.pin.revision_id:
+            raise SourceChangedError(
+                "remote source revision digest does not match the radiance cursor"
+            )
         if expected_pin is not None and expected_pin != self.pin:
             raise SourceChangedError(
                 "remote source revision does not match the checkpointed radiance pin"
