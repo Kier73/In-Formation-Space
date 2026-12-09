@@ -423,6 +423,27 @@ class LaneObservation:
         object.__setattr__(self, "evidence_refs", refs)
         canonical_bytes(self.value)
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema": "pixel.lane-observation.v1",
+            "lane_id": self.lane_id,
+            "lane_contract_digest": self.lane_contract_digest,
+            "token_id": self.token_id,
+            "token_digest": self.token_digest,
+            "source_id": self.source_id,
+            "source_revision": self.source_revision,
+            "source_revision_id": self.source_revision_id,
+            "ground_version": self.ground_version,
+            "intention_id": self.intention_id,
+            "intention_revision": self.intention_revision,
+            "predicate": self.predicate,
+            "value": self.value,
+            "confidence_ppm": self.confidence_ppm,
+            "evidence_refs": list(self.evidence_refs),
+            "status": self.status,
+            "observation_digest": self.observation_digest,
+        }
+
     @property
     def value_digest(self) -> str:
         return digest({"value": self.value})
