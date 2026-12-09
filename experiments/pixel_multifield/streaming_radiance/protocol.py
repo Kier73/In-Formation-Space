@@ -266,6 +266,9 @@ class RadianceCursor:
     channel_offsets: Mapping[str, int]
     chain_digest: str
     recent_origins: Mapping[str, Mapping[str, Any]]
+    raw_frame_count: int
+    source_chain_digest: str
+    ended: bool
 
     @property
     def source_offset(self) -> int:
@@ -286,6 +289,9 @@ class RadianceCursor:
             "recent_origins": {
                 str(key): dict(value) for key, value in sorted(self.recent_origins.items(), key=lambda item: int(item[0]))
             },
+            "raw_frame_count": self.raw_frame_count,
+            "source_chain_digest": self.source_chain_digest,
+            "ended": self.ended,
         }
 
     @classmethod
@@ -293,7 +299,8 @@ class RadianceCursor:
         expected = {
             "schema", "stream_id", "source_id", "source_revision", "ground_version",
             "intention_id", "intention_revision", "next_sequence", "channel_offsets",
-            "chain_digest", "recent_origins",
+            "chain_digest", "recent_origins", "raw_frame_count",
+            "source_chain_digest", "ended",
         }
         if not isinstance(value, Mapping) or set(value) != expected or value["schema"] != CURSOR_SCHEMA:
             raise RadianceProtocolError("radiance cursor schema mismatch")
@@ -303,6 +310,12 @@ class RadianceCursor:
             raise RadianceProtocolError("cursor recent origins must be a mapping")
         if not _sha(value["chain_digest"]):
             raise RadianceProtocolError("cursor chain digest is invalid")
+        if not _sha(value["source_chain_digest"]):
+            raise RadianceProtocolError("cursor source chain digest is invalid")
+        if type(value["raw_frame_count"]) is not int or value["raw_frame_count"] < 0:
+            raise RadianceProtocolError("cursor raw frame count is invalid")
+        if type(value["ended"]) is not bool:
+            raise RadianceProtocolError("cursor ended flag is invalid")
         for name in ("source_revision", "intention_revision", "next_sequence"):
             if type(value[name]) is not int or value[name] < 0:
                 raise RadianceProtocolError("cursor " + name + " is invalid")
@@ -329,6 +342,9 @@ class RadianceCursor:
             channel_offsets=offsets,
             chain_digest=value["chain_digest"],
             recent_origins=origins,
+            raw_frame_count=value["raw_frame_count"],
+            source_chain_digest=value["source_chain_digest"],
+            ended=value["ended"],
         )
         if not isinstance(value["channel_offsets"].get(RAW_CHANNEL, 0), int):
             raise RadianceProtocolError("cursor raw source offset is invalid")
@@ -349,6 +365,9 @@ class RadianceEmitter:
         intention_revision: int,
         next_sequence: int = 0,
         channel_offsets: Mapping[str, int] | None = None,
+        raw_frame_count: int = 0,
+        source_chain_digest: str = INITIAL_CHAIN_DIGEST,
+        ended: bool = False,
     ):
         self.stream_id = _nonempty(stream_id, "stream_id")
         self.source_id = _nonempty(source_id, "source_id")
@@ -366,6 +385,15 @@ class RadianceEmitter:
         if any(not isinstance(k, str) or not k or type(v) is not int or v < 0
                for k, v in self.channel_offsets.items()):
             raise ValueError("channel_offsets must contain non-negative integer offsets")
+        if type(raw_frame_count) is not int or raw_frame_count < 0:
+            raise ValueError("raw_frame_count must be non-negative")
+        if not _sha(source_chain_digest):
+            raise ValueError("source_chain_digest must be a SHA-256 digest")
+        if type(ended) is not bool:
+            raise ValueError("ended must be a boolean")
+        self.raw_frame_count = raw_frame_count
+        self.source_chain_digest = source_chain_digest
+        self.ended = ended
 
     @classmethod
     def resume(cls, cursor: RadianceCursor) -> "RadianceEmitter":
@@ -378,6 +406,9 @@ class RadianceEmitter:
             intention_revision=cursor.intention_revision,
             next_sequence=cursor.next_sequence,
             channel_offsets=cursor.channel_offsets,
+            raw_frame_count=cursor.raw_frame_count,
+            source_chain_digest=cursor.source_chain_digest,
+            ended=cursor.ended,
         )
 
     def emit(
@@ -392,6 +423,8 @@ class RadianceEmitter:
         _nonempty(channel, "channel")
         if not isinstance(payload, bytes):
             raise TypeError("payload must be bytes")
+        if self.ended:
+            raise RadianceProtocolError("cannot emit after the stream-end frame")
         offset = self.channel_offsets.get(channel, 0)
         sequence = self.next_sequence
         if channel == RAW_CHANNEL:
@@ -399,6 +432,11 @@ class RadianceEmitter:
                 raise ValueError("raw source frame is its own origin")
             payload_digest = hashlib.sha256(payload).hexdigest()
             origin_sequence, origin_offset, origin_digest = sequence, offset, payload_digest
+        elif channel == "stream.control" and kind == "stream-end":
+            if origin is not None:
+                raise ValueError("stream-end control frame does not take an observer origin")
+            payload_digest = hashlib.sha256(payload).hexdigest()
+            origin_sequence, origin_offset, origin_digest = sequence, self.channel_offsets.get(RAW_CHANNEL, 0), payload_digest
         else:
             if not isinstance(origin, RadianceFrame) or origin.channel != RAW_CHANNEL:
                 raise ValueError("projection frame requires its originating raw source frame")
@@ -424,7 +462,35 @@ class RadianceEmitter:
         )
         self.channel_offsets[channel] = offset + len(payload)
         self.next_sequence += 1
+        if channel == RAW_CHANNEL:
+            self.raw_frame_count += 1
+            self.source_chain_digest = digest({
+                "schema": "pixel.structural-radiance-source-chain.v1",
+                "previous": self.source_chain_digest,
+                "offset": frame.offset,
+                "payload_length": len(frame.payload),
+                "payload_digest": frame.payload_digest,
+            })
+        if kind == "stream-end":
+            self.ended = True
         return frame
+
+    def finish(self) -> RadianceFrame:
+        if self.ended:
+            raise RadianceProtocolError("stream has already ended")
+        body = {
+            "schema": "pixel.structural-radiance-end.v1",
+            "stream_id": self.stream_id,
+            "source_bytes": self.channel_offsets.get(RAW_CHANNEL, 0),
+            "raw_frame_count": self.raw_frame_count,
+            "source_chain_digest": self.source_chain_digest,
+        }
+        return self.emit(
+            "stream.control",
+            canonical_bytes(body),
+            kind="stream-end",
+            content_type="application/json",
+        )
 
     def iter_source(
         self,
@@ -433,6 +499,8 @@ class RadianceEmitter:
         chunk_size: int = 64 * 1024,
         observers: Sequence[Callable[[RadianceFrame], Iterable[RadianceProjection]]] = (),
     ) -> Iterator[RadianceFrame]:
+        if self.ended:
+            raise RadianceProtocolError("cannot resume a source iterator after stream end")
         if type(chunk_size) is not int or chunk_size < 1 or chunk_size > MAX_PAYLOAD_BYTES:
             raise ValueError("chunk_size is outside allowed frame payload limits")
         while True:
@@ -455,6 +523,7 @@ class RadianceEmitter:
                         kind="observation-projection",
                         content_type=projection.content_type,
                     )
+        yield self.finish()
 
     def snapshot(self, *, chain_digest: str, recent_origins: Mapping[str, Mapping[str, Any]]) -> RadianceCursor:
         return RadianceCursor(
@@ -468,6 +537,9 @@ class RadianceEmitter:
             channel_offsets=dict(self.channel_offsets),
             chain_digest=chain_digest,
             recent_origins=dict(recent_origins),
+            raw_frame_count=self.raw_frame_count,
+            source_chain_digest=self.source_chain_digest,
+            ended=self.ended,
         )
 
 
