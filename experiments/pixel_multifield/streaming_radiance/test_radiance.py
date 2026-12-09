@@ -318,7 +318,16 @@ class RadianceIntegrationTests(unittest.TestCase):
             [RAW_CHANNEL, "observer.chunk-length", "observer.first-byte-class"],
         )
         self.assertEqual(bytes(sink.data), data)
-        self.assertEqual(memory.fact_count, memory.claim_count)
+        self.assertEqual(memory.fact_count, 2)
+        self.assertEqual(memory.claim_count, 8)
+        self.assertEqual(memory.evidence_count, 4)
+        self.assertEqual(
+            {
+                row["predicate"]
+                for row in memory.facts()
+            },
+            {"chunk.byte_length", "chunk.first_byte_class"},
+        )
 
 
 MAX_ONE_FRAME = 64 * 1024 + 16 * 1024 * 1024 + PREFIX.size
