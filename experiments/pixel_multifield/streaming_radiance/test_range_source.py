@@ -283,9 +283,9 @@ class FileVisorRangeStreamTests(unittest.TestCase):
                 first_stream, chunk_size=17,
                 observers=default_observers(frame_index_stride=17),
             ):
+                receiver.ingest(frame)
                 if receiver.source_offset >= 34 and frame.channel == "observer.first-byte-class":
                     break
-                receiver.ingest(frame)
             self.assertEqual(receiver.source_offset, 34)
             self.assertFalse(receiver.ended)
 
