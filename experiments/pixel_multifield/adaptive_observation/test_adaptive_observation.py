@@ -690,6 +690,15 @@ class VirtualExperimentTests(unittest.TestCase):
                 adapter_status["summer_delta_attention"]["enabled"],
                 (True, False),
             )
+            self.assertIn("vip_morphogen", adapter_status)
+            if adapter_status["vip_morphogen"]["enabled"]:
+                vip = adapter_status["vip_morphogen"]
+                self.assertEqual(vip["hypothesis_count"], row["token_count"])
+                self.assertEqual(
+                    vip["hypothesis_status_counts"]["hypothesis"],
+                    vip["hypothesis_count"],
+                )
+                self.assertEqual(vip["hypothesis_status_counts"]["verified"], 0)
 
 
 class FakeAsyncRuntime:
