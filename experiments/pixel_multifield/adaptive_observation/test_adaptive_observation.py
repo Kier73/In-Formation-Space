@@ -584,6 +584,12 @@ class VirtualExperimentTests(unittest.TestCase):
         self.assertGreater(result["deferred_count"], 0)
         self.assertIn("lane_queue_full", result["deferred_reasons"])
         self.assertLessEqual(result["service"]["scheduled_tasks"], 36)
+        self.assertGreater(result["event_measurement"]["event_token_count"], 0)
+        self.assertGreater(
+            result["event_measurement"]["deferred_event_token_count"]
+            + result["event_measurement"]["assigned_event_token_count"],
+            0,
+        )
         self.assertFalse(result["service"]["is_hardware_measurement"])
 
     def test_strict_intention_latency_causes_defer_not_hidden_backlog(self):
