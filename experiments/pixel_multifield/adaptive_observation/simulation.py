@@ -99,6 +99,22 @@ def make_virtual_units(
                     task_relevance = 0.95
                     semantic_salience = 0.88
                     event_flags = ("motion_onset",) if local_index == 18 else ()
+            elif scenario == "burst":
+                # A high-rate source with sparse urgent events embedded in a
+                # large quiet field. The scheduler must protect these tokens
+                # even while its lane budgets are saturated.
+                if frame_index in {2, 5} and local_index in {18, 19, 26, 27}:
+                    motion_energy = 0.99
+                    novelty = 0.99
+                    task_relevance = 1.0
+                    semantic_salience = 0.99
+                    edge_energy = 0.91
+                    occlusion_entropy = 0.84
+                    event_flags = (
+                        ("critical_motion_onset",)
+                        if local_index == 18
+                        else ()
+                    )
             elif scenario == "occlusion":
                 if frame_index == 1 and 24 <= local_index <= 31:
                     occlusion_entropy = 0.96
