@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import hashlib
+import tempfile
 import unittest
 
 from filevisor import (
@@ -270,6 +271,7 @@ class FileVisorRangeStreamTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="pixel008-range-resume-") as temporary:
             root = Path(temporary)
             writer = JournalWriter(root / "stream.fvjr", root / "stream.fvji", stride=1)
+            self.addCleanup(writer.close)
             artifacts = ArtifactStore(root / "artifacts")
             ledger = OperationLedger(writer, artifacts)
             memory = StructuralMemory("pixel008-range-resume-memory")
@@ -327,7 +329,6 @@ class FileVisorRangeStreamTests(unittest.TestCase):
             self.assertEqual(restored.memory.evidence_count, (len(data) + 16) // 17)
             self.assertEqual(restored.memory.claim_count, 2 * ((len(data) + 16) // 17))
             self.assertEqual(restored_sink.size, len(data))
-            writer.close()
 
     def test_unversioned_small_object_is_admitted_as_one_complete_range(self):
         data = b"small complete object"
