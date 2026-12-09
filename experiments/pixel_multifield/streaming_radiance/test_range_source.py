@@ -82,6 +82,28 @@ class FakeRangeSource(RemoteHTTPSource):
         return observation
 
 
+class RangeFirstFakeSource(FakeRangeSource):
+    """Simulate an origin that supports ranges but not a separate HEAD request."""
+
+    def __init__(self, data: bytes, *, strength="strong"):
+        super().__init__(data, strength=strength)
+        self._discovered_descriptor = self._descriptor
+        self._descriptor = None
+        self.describe_calls = 0
+
+    def describe(self):
+        self.describe_calls += 1
+        raise AssertionError("range-first discovery should not issue a HEAD request")
+
+    def read_range(self, start, length, pin=None):
+        if self._descriptor is None:
+            if pin is not None:
+                raise SourceChangedError("first range discovery does not accept a pre-supplied pin")
+            self._descriptor = self._discovered_descriptor
+            pin = RevisionPin.from_descriptor(self._descriptor)
+        return super().read_range(start, length, pin)
+
+
 class FileVisorRangeStreamTests(unittest.TestCase):
     def test_bounded_range_reads_feed_radiance_without_materializing_source_file(self):
         source_bytes = bytes((i * 17 + 3) % 256 for i in range(257))
@@ -130,6 +152,25 @@ class FileVisorRangeStreamTests(unittest.TestCase):
         self.assertTrue(all(f.source_revision_id == remote.describe().revision_id for f in frames_seen))
         self.assertEqual(memory.claim_count, 18)
         self.assertEqual(memory.evidence_count, 9)
+
+    def test_first_range_is_also_source_discovery_without_a_head_request(self):
+        data = bytes((i * 9 + 1) % 256 for i in range(53))
+        remote = RangeFirstFakeSource(data)
+        stream = FileVisorRangeStream(remote, chunk_size=11)
+        self.assertEqual(remote.describe_calls, 0)
+        self.assertEqual(remote.range_read_count, 1)  # prefetched first source frame
+        self.assertEqual(stream.source_revision_id, remote._discovered_descriptor.revision_id)
+
+        pieces = [stream.read(11)]
+        while True:
+            piece = stream.read(11)
+            if not piece:
+                break
+            pieces.append(piece)
+        self.assertEqual(b"".join(pieces), data)
+        self.assertEqual(remote.describe_calls, 0)
+        self.assertEqual(stream.bytes_read, len(data))
+        self.assertEqual(stream.range_reads, 5)
 
     def test_filevisor_revision_pin_is_required_to_resume_at_nonzero_offset(self):
         data = b"0123456789abcdefghij"
