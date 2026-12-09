@@ -237,6 +237,7 @@ class AdaptiveToken:
             "intention_id": self.intention_id,
             "intention_revision": self.intention_revision,
             "modality": self.modality,
+            "token_kind": self.token_kind,
             "frame_index": self.frame_index,
             "first_sequence": self.first_sequence,
             "last_sequence": self.last_sequence,
@@ -333,6 +334,7 @@ class LaneSpec:
     confidence_hint_ppm: int = 800_000
     priority: int = 0
     deterministic: bool = True
+    implementation_digest: str | None = None
 
     def __post_init__(self) -> None:
         _text(self.lane_id, "lane_id")
@@ -355,6 +357,8 @@ class LaneSpec:
             raise ValueError("priority must be an integer")
         if type(self.deterministic) is not bool:
             raise ValueError("deterministic must be a boolean")
+        if self.implementation_digest is not None:
+            _sha(self.implementation_digest, "implementation_digest")
 
     @property
     def contract_digest(self) -> str:
@@ -533,6 +537,17 @@ class NoveltyReceipt:
         _nonnegative_int(self.sequence, "sequence")
         if self.route not in {"WARMUP", "ROUTINE", "INSPECT", "NOVEL"}:
             raise ValueError("unsupported novelty route")
+        for name in ("residual", "surprise_ratio"):
+            value = getattr(self, name)
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                or value < 0
+            ):
+                raise ValueError(name + " must be None or finite and non-negative")
+        if type(self.settled) is not bool:
+            raise ValueError("settled must be a boolean")
         _nonnegative_int(self.novelty_ppm, "novelty_ppm")
         if self.novelty_ppm > 1_000_000:
             raise ValueError("novelty_ppm cannot exceed 1,000,000")
