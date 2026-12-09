@@ -214,6 +214,170 @@ class StructuralVisionNoveltyAdapter:
         method(state)
 
 
+class ModelHypothesisLane:
+    """Wrap a model family while keeping uncertified outputs explicitly hypothetical.
+
+    This is the V.I.P-compatible seam: an operator callback can expose a
+    morphogen, sheaf, phase-coherence, or topological prediction. Without an
+    independent verifier returning True, its output remains a hypothesis and
+    cannot satisfy an Intention's measurement requirement.
+    """
+
+    def __init__(
+        self,
+        spec: LaneSpec,
+        propose: Callable[[AdaptiveToken, str, IntentionSpec], object],
+        *,
+        verifier: Callable[[AdaptiveToken, str, object], bool] | None = None,
+    ):
+        if not isinstance(spec, LaneSpec):
+            raise TypeError("spec must be LaneSpec")
+        if not callable(propose):
+            raise TypeError("propose must be callable")
+        if verifier is not None and not callable(verifier):
+            raise TypeError("verifier must be callable")
+        self._spec = spec
+        self.propose = propose
+        self.verifier = verifier
+
+    @property
+    def spec(self) -> LaneSpec:
+        return self._spec
+
+    def observe_batch(
+        self,
+        tokens: Sequence[AdaptiveToken],
+        predicates_by_token: Mapping[str, Sequence[str]],
+        intention: IntentionSpec,
+    ) -> tuple[LaneObservation, ...]:
+        results = []
+        for token in tokens:
+            if not token.verify():
+                raise ValueError("model lane received an invalid token")
+            if (
+                token.intention_id != intention.intention_id
+                or token.intention_revision != intention.revision
+                or token.ground_version != intention.ground_version
+            ):
+                raise ValueError("model lane received a token from another Ground or Intention")
+            for predicate in predicates_by_token.get(token.token_id, ()):
+                if predicate not in self._spec.predicates:
+                    raise ValueError("scheduler requested an unsupported model predicate")
+                proposal = self.propose(token, predicate, intention)
+                if proposal is None:
+                    continue
+                is_verified = self.verifier is not None and bool(
+                    self.verifier(token, predicate, proposal)
+                )
+                value = proposal.get("value") if isinstance(proposal, Mapping) and "value" in proposal else proposal
+                confidence = (
+                    int(proposal.get("confidence_ppm", self._spec.confidence_hint_ppm))
+                    if isinstance(proposal, Mapping)
+                    else self._spec.confidence_hint_ppm
+                )
+                results.append(LaneObservation(
+                    lane_id=self._spec.lane_id,
+                    lane_contract_digest=self._spec.contract_digest,
+                    token_id=token.token_id,
+                    token_digest=token.token_digest,
+                    source_id=token.source_id,
+                    source_revision=token.source_revision,
+                    source_revision_id=token.source_revision_id,
+                    ground_version=token.ground_version,
+                    intention_id=token.intention_id,
+                    intention_revision=token.intention_revision,
+                    predicate=predicate,
+                    value=value,
+                    confidence_ppm=confidence,
+                    evidence_refs=token.evidence_refs,
+                    status="verified" if is_verified else "hypothesis",
+                ))
+        return tuple(results)
+
+
+@dataclass(frozen=True)
+class AssociativeHint:
+    """Advisory retrieval result; it is not a source observation or a claim."""
+
+    accepted: bool
+    similarity_ppm: int
+    archive_size: int
+
+    def __post_init__(self):
+        if type(self.accepted) is not bool:
+            raise ValueError("accepted must be a boolean")
+        if type(self.similarity_ppm) is not int or not 0 <= self.similarity_ppm <= 1_000_000:
+            raise ValueError("similarity_ppm must be in [0, 1,000,000]")
+        if type(self.archive_size) is not int or self.archive_size < 0:
+            raise ValueError("archive_size must be non-negative")
+
+
+class SummerDeltaHintAdapter:
+    """Use SummerDeltaAttention only as bounded associative scheduling context.
+
+    The adapter does not turn a retrieved value into a structural fact. The
+    exact source/evidence graph remains StructuralMemory's responsibility.
+    Key/value encoders are supplied by the caller because the correct
+    embedding geometry is task-dependent.
+    """
+
+    def __init__(
+        self,
+        engine,
+        *,
+        key_encoder: Callable[[AdaptiveToken], object],
+        value_encoder: Callable[[AdaptiveToken], object] | None = None,
+    ):
+        if not callable(getattr(engine, "read", None)) or not callable(getattr(engine, "write", None)):
+            raise TypeError("engine must expose SummerDeltaAttention read/write methods")
+        if not callable(key_encoder):
+            raise TypeError("key_encoder must be callable")
+        if value_encoder is not None and not callable(value_encoder):
+            raise TypeError("value_encoder must be callable")
+        self.engine = engine
+        self.key_encoder = key_encoder
+        self.value_encoder = value_encoder
+
+    @staticmethod
+    def _vector(value, name: str):
+        try:
+            import numpy as np
+        except ImportError as exc:
+            raise RuntimeError("SummerDelta hint adapter requires NumPy") from exc
+        vector = np.asarray(value, dtype=float)
+        if vector.ndim != 1 or vector.size < 1 or not np.isfinite(vector).all():
+            raise ValueError(name + " must encode a finite one-dimensional vector")
+        if float(np.linalg.norm(vector)) == 0.0:
+            raise ValueError(name + " must have non-zero norm")
+        return vector
+
+    def query(self, token: AdaptiveToken) -> AssociativeHint:
+        if not token.verify():
+            raise ValueError("associative hint query requires a valid token")
+        key = self._vector(self.key_encoder(token), "key")
+        _value, info = self.engine.read(key, details=True)
+        accepted = bool(info.get("accepted", False))
+        similarity = info.get("similarity")
+        if similarity is None or not math.isfinite(float(similarity)):
+            similarity_ppm = 0
+        else:
+            similarity_ppm = max(0, min(1_000_000, int(round(float(similarity) * 1_000_000))))
+        return AssociativeHint(
+            accepted=accepted,
+            similarity_ppm=similarity_ppm,
+            archive_size=int(info.get("archive_size", 0)),
+        )
+
+    def write(self, token: AdaptiveToken) -> None:
+        if self.value_encoder is None:
+            raise RuntimeError("value_encoder is required before writing associative memory")
+        if not token.verify():
+            raise ValueError("associative hint write requires a valid token")
+        key = self._vector(self.key_encoder(token), "key")
+        value = self._vector(self.value_encoder(token), "value")
+        self.engine.write(key, value)
+
+
 def _values_conflict(values: Sequence[LaneObservation]) -> bool:
     if len(values) < 2:
         return False
@@ -256,7 +420,7 @@ def evaluate_sufficiency(
             raise ValueError("stale or mismatched observer result cannot enter sufficiency")
         if item.predicate not in grouped:
             raise ValueError("observer returned a predicate outside the active Intention")
-        if item.status == "observed" and item.confidence_ppm >= intention.min_confidence_ppm:
+        if item.status in {"observed", "verified"} and item.confidence_ppm >= intention.min_confidence_ppm:
             grouped[item.predicate].append(item)
 
     covered = []
@@ -307,5 +471,6 @@ def evaluate_sufficiency(
 
 __all__ = [
     "ObservationLane", "FeatureRuleLane", "StructuralVisionNoveltyAdapter",
+    "ModelHypothesisLane", "AssociativeHint", "SummerDeltaHintAdapter",
     "evaluate_sufficiency",
 ]
