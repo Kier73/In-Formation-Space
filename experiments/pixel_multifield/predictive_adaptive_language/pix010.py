@@ -307,7 +307,7 @@ def observation_units(
         if y + 1 < GRID:
             neighbours.append(_rgb_at(frame, x, y + 1))
         edge = max(
-            (max(abs(a - aa), abs(c - cc), abs(d - dd)) / 255.0
+            (max(abs(r - a), abs(g - c), abs(b - d)) / 255.0
              for (a, c, d) in neighbours),
             default=0.0,
         )
