@@ -1,7 +1,8 @@
 # PIX-010 — Predictive Adaptive Visual Language
 
-**Status:** deterministic reference experiment and regression suite added on branch
-\`pixel-010-predictive-adaptive-language\`; integrated workflow verification pending.
+**Status:** merged into main via PR #430; six PIX-010 regression tests, the
+standalone experiment, and the integrated 1,152-scene workflow passed on
+11 December 2026.
 **Lineage:** PIX-001 exact visual tokens → PIX-003 action-conditioned sufficiency →
 PIX-007 structural memory → PIX-008 Structural Radiance → PIX-009 Adaptive
 Observation → PIX-010 predictive adaptive visual language.
@@ -117,6 +118,30 @@ every source cell to decide whether to coalesce or split it. The reported
 reduction is in downstream observer dispatches, not camera reads, source
 bytes, pixel acquisition, wall-clock latency, or total computation. The
 experiment does not claim that adaptive preprocessing is free.
+
+## 5.1 Verified run and measured results
+
+The branch-head integrated workflow passed on 11 December 2026:
+
+- [GitHub Actions run #48718976020](https://github.com/Kier73/In-Formation-Space/actions/runs/48718976020):
+  PIX-001 through PIX-010, the full 1,152-scene Chromium regression, and
+  evidence retention all completed successfully.
+- PIX-010 regression suite: 6 tests passed.
+- PIX-010 experiment result digest:
+  4e479b899148c6b8a1ebb3c446fd11d76b1f36834db6fb524c82bcfb652c2237.
+- Combined evidence artifact:
+  pixel-multifield-ground-run, 841,328 bytes,
+  SHA-256 663dea9e354579b053ebe6442a9e9806b944d2a40f5940126a6ac1894ee014b7.
+
+| Intention | Candidate stable classes | Dense dispatches | Adaptive dispatches | Downstream dispatch reduction |
+|---|---:|---:|---:|---:|
+| Current view | 1 | 64 | 8 | 87.50% |
+| Presence inspection | 2 | 256 | 144 | 43.75% |
+| Trajectory tracking | 3 | 576 | 143 | 75.17% |
+
+These are reference-experiment counts, not measured wall-clock improvements.
+All source cells were still extracted and inspected by the tokenizer. The
+reduction applies only to the number of downstream observer dispatches.
 
 ## 6. Acceptance conditions
 
