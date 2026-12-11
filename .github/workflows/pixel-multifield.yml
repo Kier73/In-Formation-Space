@@ -133,6 +133,14 @@ jobs:
         run: |
           python experiments/pixel_multifield/adaptive_observation/run_virtual_experiments.py \
             --output /tmp/pixel-009-virtual-experiments.json
+      - name: Run PIX-010 predictive adaptive visual language tests
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield/predictive_adaptive_language -p 'test_*.py' -v
+      - name: Run PIX-010 predictive adaptive visual language experiment
+        run: |
+          python experiments/pixel_multifield/predictive_adaptive_language/run_experiment.py \
+            --output /tmp/pixel-010-predictive-adaptive-language.json
       - name: Run full 1,152-scene experiment and browser capture
         run: |
           python experiments/pixel_multifield/multifield_visual.py \
@@ -152,3 +160,4 @@ jobs:
             /tmp/pixel-007-streaming-memory-benchmark.json
             /tmp/pixel-008-radiance-benchmark.json
             /tmp/pixel-009-virtual-experiments.json
+            /tmp/pixel-010-predictive-adaptive-language.json
