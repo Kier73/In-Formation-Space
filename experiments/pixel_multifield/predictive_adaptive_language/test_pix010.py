@@ -92,7 +92,7 @@ class PredictiveAdaptiveLanguageTests(unittest.TestCase):
             result["schema"], "ifs.pixel-predictive-adaptive-language.v0.1"
         )
         self.assertTrue(result["assertions"]["same_initial_visual_source"])
-        self.assertIn("not a claim", result["scope"])
+        self.assertIn("not a claim", result["scope"].lower())
 
 
 if __name__ == "__main__":
