@@ -28,6 +28,7 @@ LIMITS = [
     "The solver enumerates exact policies only up to the declared action depth and frontier/combinations limits.",
     "No stochastic outcomes, unmodelled autonomous drift, concurrent probes, or external disturbances are inferred.",
     "The returned frontier is Pareto-nondominated only for the four declared cost dimensions and supplied model.",
+    "A probe with an explicit admissible=false transition is unavailable while any surviving hypothesis disables it; omitted admission fields default to true.",
     "A finite-model result is not evidence that its hypothesis set or transition table is complete for an external system.",
 ]
 
