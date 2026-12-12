@@ -2,6 +2,11 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 from experiments.pixel_multifield.multi_observer_admission.admission import (
@@ -12,8 +17,6 @@ from experiments.pixel_multifield.multi_observer_admission.admission import (
     admit_joined_proposal,
     create_observer_bundle,
     join_bundle,
-    run_experiment,
-    source_pin_for,
 )
 from experiments.pixel_multifield.observed_affordances.pix011 import (
     PIX011_HTML,
@@ -173,12 +176,26 @@ class MultiObserverAdmissionTests(unittest.TestCase):
         self.assertIn("invalid observer", joined.reason)
 
     def test_integration_runs_filevisor_join_and_action_lifecycles(self):
-        result = run_experiment()
+        # Run the integrated browser scenario in a clean interpreter. The
+        # individual test methods keep a class-level Sync Playwright session;
+        # nesting another Sync API manager in that process is unsupported.
+        script = Path(__file__).with_name("run_experiment.py")
+        env = dict(os.environ)
+        repo_root = str(Path(__file__).resolve().parents[3])
+        env["PYTHONPATH"] = repo_root + os.pathsep + env.get("PYTHONPATH", "")
+        completed = subprocess.run(
+            [sys.executable, str(script)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=env,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        result = json.loads(completed.stdout)
         self.assertTrue(all(result["acceptance"].values()))
-        self.assertTrue(result["trials"]["baseline"]["joins"])
-        self.assertTrue(result["trials"]["drift"]["joins"])
+        self.assertEqual(result["baseline_successors"], [True, True])
         self.assertEqual(
-            result["trials"]["drift"]["actions"][-1]["comparison"]["mismatches"],
+            result["drift_mismatches"],
             ["marker_position", "status_text"],
         )
 
