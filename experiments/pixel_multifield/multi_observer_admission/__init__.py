@@ -1,0 +1,1 @@
+"""PIX-012: source-pinned multi-observer action admission."""
