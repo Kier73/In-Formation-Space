@@ -149,6 +149,15 @@ jobs:
         run: |
           python experiments/pixel_multifield/observed_affordances/run_experiment.py \
             --output /tmp/pixel-011-observed-affordances.json
+      - name: Run PIX-012 source-pinned multi-observer admission tests
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield/multi_observer_admission \
+            -p 'test_*.py' -v
+      - name: Run PIX-012 multi-observer action-admission experiment
+        run: |
+          python experiments/pixel_multifield/multi_observer_admission/run_experiment.py \
+            --output /tmp/pixel-012-multi-observer-action-admission.json
       - name: Run full 1,152-scene experiment and browser capture
         run: |
           python experiments/pixel_multifield/multifield_visual.py \
@@ -170,3 +179,4 @@ jobs:
             /tmp/pixel-009-virtual-experiments.json
             /tmp/pixel-010-predictive-adaptive-language.json
             /tmp/pixel-011-observed-affordances.json
+            /tmp/pixel-012-multi-observer-action-admission.json
