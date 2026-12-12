@@ -71,7 +71,7 @@ PIX011_HTML = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PIX-011 observed affordance fixture</title>
 <style>
-  html, body { margin:0; width:520px; min-height:220px; }
+  html, body { margin:0; width:760px; min-height:220px; }
   body { box-sizing:border-box; padding:18px; background:#f4f1e8;
          color:#18212b; font:14px Arial,sans-serif; }
   #controls { display:flex; align-items:center; gap:8px; flex-wrap:nowrap; }
@@ -784,7 +784,7 @@ def run_trial(*, drift: bool) -> dict[str, Any]:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
             context = browser.new_context(
-                viewport={"width": 520, "height": 240},
+                viewport={"width": 760, "height": 240},
                 device_scale_factor=1,
                 color_scheme="light",
                 locale="en-US",
@@ -857,7 +857,7 @@ def run_experiment() -> dict[str, Any]:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         context = browser.new_context(
-            viewport={"width": 520, "height": 240},
+            viewport={"width": 760, "height": 240},
             device_scale_factor=1,
             color_scheme="light",
             locale="en-US",
