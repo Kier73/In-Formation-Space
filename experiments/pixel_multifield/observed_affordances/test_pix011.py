@@ -79,6 +79,12 @@ class ObservedAffordanceTests(unittest.TestCase):
             ACTION_MODELS["step"].model_digest,
         )
 
+
+
+@unittest.skipIf(sync_playwright is None, "Playwright is installed by the pinned PIX workflow")
+class IntegratedPredictiveInteractionTests(unittest.TestCase):
+    """Run the full CLI-equivalent experiment without an outer Playwright session."""
+
     def test_integrated_experiment_baseline_drift_and_refinement(self):
         result = run_experiment()
         self.assertTrue(result["acceptance"]["baseline_predictions_match"])
