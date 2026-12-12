@@ -80,6 +80,20 @@ A second fixture offers a safe probe with observation cost 3 and zero interventi
 - **Evidence-gated Observation Path** remains the execution/provenance boundary. Trial 08 produces a plan over a supplied model; it does not dispatch probes, construct Encounter Envelopes, or claim a real intervention occurred.
 - **Transition conformance bridge** compares completed admitted/interpreted attempts with the pinned Trial 08 transition table. Before/after state witnesses are references, not silently accepted state changes. Full mismatches can become proposed transition overrides, but they require explicit validation and activation into a new immutable model revision. Operation-span duration remains separate from intervention cost; see the [bridge design](../../../../bridges/observation-path/transition-conformance.md).
 
+## State-dependent action admission
+
+Transition rows may optionally include an `admissible` Boolean. When it is
+omitted, the legacy default is `true`. At each policy node, the solver will
+consider a probe only when it is admitted for **every** currently possible
+world state. This prevents dispatch decisions from depending on a hidden
+state that the observer has not distinguished. A prior observation may reduce
+the candidate set until a formerly unavailable probe becomes admissible.
+
+This is a conservative all-survivor gate, not a prediction that the probe will
+succeed. The returned outcome and next-state rows still describe the supplied
+deterministic model, and external effect evidence remains the responsibility
+of the Observation Path and effect-lifecycle layers.
+
 ## Interpretation limits
 
 - The model is finite, deterministic, and completely supplied by the caller.

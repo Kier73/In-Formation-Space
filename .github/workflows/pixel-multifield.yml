@@ -158,6 +158,20 @@ jobs:
         run: |
           python experiments/pixel_multifield/multi_observer_admission/run_experiment.py \
             --output /tmp/pixel-012-multi-observer-action-admission.json
+      - name: Run Trial 08 intervention-aware planner regressions
+        run: |
+          python -m unittest discover \
+            -s experiments/description-to-realization/trials/trial-08-intervention-aware-attention \
+            -p 'test_*.py' -v
+      - name: Run PIX-013 task-relative visual inquiry tests
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield/task_relative_inquiry \
+            -p 'test_*.py' -v
+      - name: Run PIX-013 task-relative visual inquiry experiment
+        run: |
+          python experiments/pixel_multifield/task_relative_inquiry/run_experiment.py \
+            --output /tmp/pixel-013-task-relative-inquiry.json
       - name: Run full 1,152-scene experiment and browser capture
         run: |
           python experiments/pixel_multifield/multifield_visual.py \
@@ -180,3 +194,4 @@ jobs:
             /tmp/pixel-010-predictive-adaptive-language.json
             /tmp/pixel-011-observed-affordances.json
             /tmp/pixel-012-multi-observer-action-admission.json
+            /tmp/pixel-013-task-relative-inquiry.json

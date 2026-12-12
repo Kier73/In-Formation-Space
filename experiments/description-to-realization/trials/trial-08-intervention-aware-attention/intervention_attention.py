@@ -28,6 +28,7 @@ LIMITS = [
     "The solver enumerates exact policies only up to the declared action depth and frontier/combinations limits.",
     "No stochastic outcomes, unmodelled autonomous drift, concurrent probes, or external disturbances are inferred.",
     "The returned frontier is Pareto-nondominated only for the four declared cost dimensions and supplied model.",
+    "A probe with an explicit admissible=false transition is unavailable while any surviving hypothesis disables it; omitted admission fields default to true.",
     "A finite-model result is not evidence that its hypothesis set or transition table is complete for an external system.",
 ]
 
@@ -240,12 +241,19 @@ def _normalize_model(
         normalized_transitions = {}
         for state in states:
             transition = transitions[state]
-            if not isinstance(transition, Mapping) or set(transition) != {
-                "outcome", "next_state", "intervention_cost"
-            }:
+            required_transition_fields = {"outcome", "next_state", "intervention_cost"}
+            supplied_transition_fields = set(transition) if isinstance(transition, Mapping) else set()
+            if supplied_transition_fields not in (
+                required_transition_fields,
+                required_transition_fields | {"admissible"},
+            ):
                 raise ValueError(
-                    f"{identifier}.transitions[{state}] must contain exactly outcome, next_state, intervention_cost"
+                    f"{identifier}.transitions[{state}] must contain outcome, next_state, "
+                    "intervention_cost, and optional admissible"
                 )
+            admissible = transition.get("admissible", True)
+            if not isinstance(admissible, bool):
+                raise ValueError(f"{identifier}.transitions[{state}].admissible must be boolean")
             outcome = _text(transition["outcome"], f"{identifier}.{state}.outcome")
             next_state = _text(transition["next_state"], f"{identifier}.{state}.next_state")
             if next_state not in state_set:
@@ -258,6 +266,8 @@ def _normalize_model(
                 "next_state": next_state,
                 "intervention_cost": _fraction_doc(intervention),
             }
+            if "admissible" in transition:
+                normalized_transitions[state]["admissible"] = admissible
         normalized = {
             "probe_id": identifier,
             "observation_cost": _fraction_doc(observation_cost),
@@ -274,6 +284,7 @@ def _normalize_model(
                     "intervention_cost": _fraction(
                         normalized_transitions[state]["intervention_cost"], "intervention_cost"
                     ),
+                    "admissible": normalized_transitions[state].get("admissible", True),
                 }
                 for state in states
             },
@@ -369,6 +380,16 @@ def build_intervention_attention_frontier(
         total_mass = sum((priors[identifier] for identifier in active_ids), Fraction(0))
         options: list[_Option] = []
         for probe_id, probe in probe_map.items():
+            # A probe is dispatchable only if its admission predicate holds
+            # for every still-possible world state. This is conservative:
+            # hidden-state knowledge cannot be used to pick a maybe-disabled
+            # operation. An earlier observation may shrink the candidate set
+            # until the probe becomes admissible for every survivor.
+            if any(
+                probe["transitions"][current_state]["admissible"] is not True
+                for _, current_state in candidates
+            ):
+                continue
             grouped: dict[str, list[tuple[str, str]]] = {}
             all_outcomes = set()
             all_next_states = set()
