@@ -172,6 +172,16 @@ jobs:
         run: |
           python experiments/pixel_multifield/task_relative_inquiry/run_experiment.py \
             --output /tmp/pixel-013-task-relative-inquiry.json
+      - name: Run PIX-014 empirical inquiry economics tests
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield/inquiry_economics \
+            -p 'test_*.py' -v
+      - name: Run PIX-014 calibrated inquiry economics experiment
+        run: |
+          python experiments/pixel_multifield/inquiry_economics/run_experiment.py \
+            --samples 9 \
+            --output /tmp/pixel-014-inquiry-economics.json
       - name: Run full 1,152-scene experiment and browser capture
         run: |
           python experiments/pixel_multifield/multifield_visual.py \
@@ -195,3 +205,4 @@ jobs:
             /tmp/pixel-011-observed-affordances.json
             /tmp/pixel-012-multi-observer-action-admission.json
             /tmp/pixel-013-task-relative-inquiry.json
+            /tmp/pixel-014-inquiry-economics.json
