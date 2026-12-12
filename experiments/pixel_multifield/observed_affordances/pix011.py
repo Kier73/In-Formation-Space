@@ -788,67 +788,73 @@ def run_trial(*, drift: bool) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="pixel011-") as temporary:
         root = Path(temporary)
         writer, ledger = _filevisor_runtime(root)
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
-            context = browser.new_context(
-                viewport={"width": 760, "height": 240},
-                device_scale_factor=1,
-                color_scheme="light",
-                locale="en-US",
-                timezone_id="UTC",
-                reduced_motion="reduce",
-            )
-            context.set_offline(True)
-            page = context.new_page()
-            page.set_content(PIX011_HTML, wait_until="domcontentloaded")
-            page.evaluate("(drift) => window.configureFixture({drift})", drift)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                try:
+                    context = browser.new_context(
+                        viewport={"width": 760, "height": 240},
+                        device_scale_factor=1,
+                        color_scheme="light",
+                        locale="en-US",
+                        timezone_id="UTC",
+                        reduced_motion="reduce",
+                    )
+                    try:
+                        context.set_offline(True)
+                        page = context.new_page()
+                        page.set_content(PIX011_HTML, wait_until="domcontentloaded")
+                        page.evaluate("(drift) => window.configureFixture({drift})", drift)
 
-            initial = observe_interface(page)
-            discovery = _candidate_discovery_summary(initial)
-            unknown_operation = next(
-                item for item in initial.affordances
-                if item.candidate.operation == "external_navigation"
-            )
-            unknown_decision = assess_candidate(unknown_operation, initial)
+                        initial = observe_interface(page)
+                        discovery = _candidate_discovery_summary(initial)
+                        unknown_operation = next(
+                            item for item in initial.affordances
+                            if item.candidate.operation == "external_navigation"
+                        )
+                        unknown_decision = assess_candidate(unknown_operation, initial)
 
-            reveal = initial.candidate("reveal")
-            after_reveal, reveal_record = _perform_action(
-                page, reveal, initial,
-                writer=writer, ledger=ledger, logical_time=1,
-            )
-            step = after_reveal.candidate("step")
-            after_step, step_record = _perform_action(
-                page, step, after_reveal,
-                writer=writer, ledger=ledger, logical_time=11,
-            )
+                        reveal = initial.candidate("reveal")
+                        after_reveal, reveal_record = _perform_action(
+                            page, reveal, initial,
+                            writer=writer, ledger=ledger, logical_time=1,
+                        )
+                        step = after_reveal.candidate("step")
+                        after_step, step_record = _perform_action(
+                            page, step, after_reveal,
+                            writer=writer, ledger=ledger, logical_time=11,
+                        )
 
-            residual = None
-            if not step_record["comparison"]["matches"]:
-                if after_step.marker_column is None or step_record["prediction"]["marker_column"] is None:
-                    raise AssertionError("PIX-011 residual could not be localized from rendered pixels")
-                residual = refine_prediction_residual(
-                    after_step,
-                    predicted_column=step_record["prediction"]["marker_column"],
-                    observed_column=after_step.marker_column,
-                    scenario="drift" if drift else "baseline",
-                )
+                        residual = None
+                        if not step_record["comparison"]["matches"]:
+                            if after_step.marker_column is None or step_record["prediction"]["marker_column"] is None:
+                                raise AssertionError("PIX-011 residual could not be localized from rendered pixels")
+                            residual = refine_prediction_residual(
+                                after_step,
+                                predicted_column=step_record["prediction"]["marker_column"],
+                                observed_column=after_step.marker_column,
+                                scenario="drift" if drift else "baseline",
+                            )
 
-            page_result = {
-                "scenario": "drift" if drift else "baseline",
-                "initial_observation": initial.summary(),
-                "candidate_discovery": discovery,
-                "unsupported_candidate": {
-                    "operation": unknown_operation.candidate.operation,
-                    "decision": unknown_decision.status,
-                    "dispatched": False,
-                },
-                "actions": [reveal_record, step_record],
-                "prediction_residual": residual,
-                "final_observation": after_step.summary(),
-            }
-            context.close()
-            browser.close()
-        writer.close()
+                        page_result = {
+                            "scenario": "drift" if drift else "baseline",
+                            "initial_observation": initial.summary(),
+                            "candidate_discovery": discovery,
+                            "unsupported_candidate": {
+                                "operation": unknown_operation.candidate.operation,
+                                "decision": unknown_decision.status,
+                                "dispatched": False,
+                            },
+                            "actions": [reveal_record, step_record],
+                            "prediction_residual": residual,
+                            "final_observation": after_step.summary(),
+                        }
+                    finally:
+                        context.close()
+                finally:
+                    browser.close()
+        finally:
+            writer.close()
     return page_result
 
 
