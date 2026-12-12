@@ -141,6 +141,14 @@ jobs:
         run: |
           python experiments/pixel_multifield/predictive_adaptive_language/run_experiment.py \
             --output /tmp/pixel-010-predictive-adaptive-language.json
+      - name: Run PIX-011 observed-affordance regression tests
+        run: |
+          python -m unittest discover \
+            -s experiments/pixel_multifield/observed_affordances -p 'test_*.py' -v
+      - name: Run PIX-011 observed-affordance predictive experiment
+        run: |
+          python experiments/pixel_multifield/observed_affordances/run_experiment.py \
+            --output /tmp/pixel-011-observed-affordances.json
       - name: Run full 1,152-scene experiment and browser capture
         run: |
           python experiments/pixel_multifield/multifield_visual.py \
@@ -161,3 +169,4 @@ jobs:
             /tmp/pixel-008-radiance-benchmark.json
             /tmp/pixel-009-virtual-experiments.json
             /tmp/pixel-010-predictive-adaptive-language.json
+            /tmp/pixel-011-observed-affordances.json
