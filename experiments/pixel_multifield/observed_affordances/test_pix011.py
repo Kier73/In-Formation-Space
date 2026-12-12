@@ -32,7 +32,7 @@ class ObservedAffordanceTests(unittest.TestCase):
 
     def setUp(self):
         self.context = self.browser.new_context(
-            viewport={"width": 520, "height": 240},
+            viewport={"width": 760, "height": 240},
             device_scale_factor=1,
             color_scheme="light",
             locale="en-US",
