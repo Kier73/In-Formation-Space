@@ -31,8 +31,15 @@ from experiments.pixel_multifield.affordance_replay.contracts import (
 # PIX-004's browser adapter uses its original local-module import convention.
 # Alias that exact module before importing it so ActionCandidate identity is shared.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "affordance_replay"))
+_previous_contracts_module = sys.modules.get("contracts")
 sys.modules["contracts"] = affordance_contracts
-from browser_ground import FIXTURE_HTML, capture_affordances  # noqa: E402
+try:
+    from browser_ground import FIXTURE_HTML, capture_affordances  # noqa: E402
+finally:
+    if _previous_contracts_module is None:
+        sys.modules.pop("contracts", None)
+    else:
+        sys.modules["contracts"] = _previous_contracts_module
 
 from experiments.pixel_multifield.action_lifecycle.lifecycle import (  # noqa: E402
     ActionLifecycle,
