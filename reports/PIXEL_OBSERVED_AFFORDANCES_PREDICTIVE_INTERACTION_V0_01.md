@@ -1,7 +1,8 @@
 # PIX-011 — Observed Affordances and Predictive Interaction
 
-**Status:** implementation and deterministic offline browser experiment added on
-branch \`pixel-011-observed-affordances\`; integrated verification pending.
+**Status:** merged into main via PR #431; all PIX-011 tests, the standalone
+experiment, and the integrated PIX-001–PIX-011 workflow passed on
+12 December 2026.
 **Lineage:** PIX-004 observed affordance candidates → PIX-005 action/effect
 lifecycle → PIX-009 source-bound adaptive observation → PIX-010
 Intention-conditioned predictive distinctions → PIX-011 observed interaction.
@@ -151,6 +152,31 @@ artifact ledger do not make arbitrary external effects transactional or
 exactly-once. A production executor would additionally require receiver
 authentication, source-authority policy, idempotency or effect-owner
 reconciliation, and recovery tests against the real application boundary.
+
+## 7.1 Verified run and measured result
+
+The final branch-head integrated workflow passed on 12 December 2026:
+
+- [GitHub Actions run #48910571809](https://github.com/Kier73/In-Formation-Space/actions/runs/48910571809):
+  all 36 workflow steps completed successfully, including PIX-001 through
+  PIX-011, the 1,152-scene Chromium regression, and evidence retention.
+- The PIX-011 regression suite and standalone experiment both passed.
+- Experiment result digest:
+  `c30bf3bf7549b519a4b7a02c30f196d85fa06419cb566de2b1245f82cfa88f4b`.
+- The drift trial predicted target column 4 and the fresh board-raster
+  observation found column 5. The mismatch was detected and the parent token
+  containing cells 4–7 was refined to verified single-cell children.
+- All PIX-011 acceptance conditions were true: baseline predictions matched,
+  injected drift was detected, localized refinement verified, action
+  lifecycles published, unsupported action refused, and stale candidate
+  refused despite unchanged visible channels.
+- Combined evidence artifact:
+  `pixel-multifield-ground-run`, 846,035 bytes,
+  SHA-256
+  `be6998918ec9bc113da14da3e92511caf54b403965cf24744a301968d90c1e19`.
+
+The workflow is the verification record for this fixture and its integrated
+regressions, not a general browser-agent accuracy or remote action guarantee.
 
 ## 8. Reproduction
 
