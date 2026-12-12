@@ -1,0 +1,16 @@
+{
+  "experiment": "PIX-012 multi-observer action admission",
+  "status": "deterministic synthetic fixture",
+  "passed": 6,
+  "total": 6,
+  "illustrative_wire_cost_bits": {"distance": 2, "alphabet_size": 8, "value": 6.0},
+  "scenarios": [
+    {"scenario":"three_distinct_observers","expected":"admit","observed":"admit","pass":true,"accepted_observers":["visual","accessibility","verifier"]},
+    {"scenario":"shared_renderer_disguised_as_three_modalities","expected":"refuse_correlated_observers","observed":"refuse_correlated_observers","pass":true},
+    {"scenario":"stale_intention","expected":"refuse_stale_evidence","observed":"refuse_stale_evidence","pass":true},
+    {"scenario":"observer_disagreement","expected":"refuse_observer_disagreement","observed":"refuse_observer_disagreement","pass":true},
+    {"scenario":"precondition_false_everywhere","expected":"refuse_model_precondition","observed":"refuse_model_precondition","pass":true},
+    {"scenario":"missing_accessibility","expected":"refuse_insufficient_observation","observed":"refuse_insufficient_observation","pass":true}
+  ],
+  "limitations": ["lineage IDs supplied by adapter, not authenticated","in-memory ledger only","no browser or external effect executed","geometric wire cost is a proxy, not measured transport cost"]
+}
