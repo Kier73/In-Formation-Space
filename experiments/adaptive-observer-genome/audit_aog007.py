@@ -37,7 +37,7 @@ def expected_events():
  add("RESULT_PUBLISHED",{"operation_id":op2,"source_revision":"r2","historical":False})
  add("INTENTION_CHANGED",{"intention":"parity_abcd","intention_revision":3})
  rs={f:read(f) for f in ("a","b","c")}
- op3=sha({"session":"aog007-session-1","intention_revision":3,"intention":"parity_abcd","source_revision":"r2","receipts":[rs[f] for f in ("a","b","c","d")]})
+ op3=sha({"session":"aog007-session-1","intention_revision":3,"intention":"parity_abcd","source_revision":"r2","receipts":[rs[f] for f in ("a","b","c")]+[rd]})
  add("OPERATION_COMMITTED",{"operation_id":op3,"source_revision":"r2","value":1,"intention":"parity_abcd"})
  add("RESULT_PUBLISHED",{"operation_id":op3,"source_revision":"r2","historical":False})
  return e,head,op1,op2,op3
