@@ -1,0 +1,106 @@
+{
+  "accounting": {
+    "backend_commits": 3,
+    "event_count": 20,
+    "event_head": "39c6b28134664959f7b14453de9b0d05f7e06bfec4bc0acb11ec587a6e1d07c2",
+    "source_reads_by_revision": {
+      "r1": 3,
+      "r2": 4
+    },
+    "total_source_reads": 7
+  },
+  "all_contracts_pass": true,
+  "experiment": "AOG-007",
+  "initial": {
+    "checkpoint_digest": "c0969cd7f1fb10614c475e42d819365f4758ea7015caf3396227abe720325e37",
+    "checkpoint_phase": "committed_before_publication",
+    "fields_observed": [
+      "a",
+      "b",
+      "c"
+    ],
+    "intention": "parity_abc",
+    "operation_id": "4394a91d5c42d2c562492e9db8d00f1ef6d8c96be27dd2e4367f7e28b18fcd23",
+    "source_reads": 3,
+    "value": 0
+  },
+  "invariants": {
+    "committed_operation_not_reexecuted": true,
+    "minimal_witness_only_read_for_bit_d": true,
+    "no_mixed_revision_derivation": true,
+    "old_observations_retained_as_history": true,
+    "stale_observations_not_reused": true
+  },
+  "new_intentions": {
+    "bit_d": {
+      "observed_fields": [
+        "d"
+      ],
+      "publication": {
+        "historical": false,
+        "operation_id": "e799ce6895e8a2d8f0e9576dac46705e20fce15c41d18bc5c3e981f9a4d57385",
+        "source_revision": "r2",
+        "status": "PUBLISHED",
+        "value": 1
+      },
+      "required_fields": [
+        "d"
+      ],
+      "value": 1
+    },
+    "parity_abcd": {
+      "current_revision_fields": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "mixed_revision_attempt": "MIXED_SOURCE_REVISIONS",
+      "publication": {
+        "historical": false,
+        "operation_id": "6e7e47d8712b67ffcf1aba1fbe8ed68dd6416aa39cadc2948b7724719d019bb7",
+        "source_revision": "r2",
+        "status": "PUBLISHED",
+        "value": 1
+      },
+      "required_fields": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "value": 1
+    }
+  },
+  "recovery": {
+    "checkpoint_verified": true,
+    "event_prefix_verified": true,
+    "old_result_is_historical": true,
+    "old_result_publication": {
+      "historical": true,
+      "operation_id": "4394a91d5c42d2c562492e9db8d00f1ef6d8c96be27dd2e4367f7e28b18fcd23",
+      "source_revision": "r1",
+      "status": "PUBLISHED",
+      "value": 0
+    },
+    "old_result_replay": "REPLAYED",
+    "replay_backend_entries": 0,
+    "revision_change": {
+      "current_revision": "r2",
+      "invalidated_fields": [
+        "a",
+        "b",
+        "c"
+      ],
+      "previous_revision": "r1",
+      "status": "REVISION_CHANGED"
+    }
+  },
+  "schema": "aog.streaming-observer-report.v1",
+  "source": {
+    "current_revision": "r2",
+    "id": "remote://aog-fixture/object-7",
+    "initial_revision": "r1",
+    "retained_remote_bytes": false
+  }
+}
