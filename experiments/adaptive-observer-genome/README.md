@@ -1,8 +1,7 @@
 # AOG — Adaptive Observer Genome
 
 **Project:** AOG-001, immutable observer program with gated, resumable measurement  
-**Status:** AOG-001 through AOG-005 implemented; 46 unit tests pass, AOG-001 and AOG-005 independent audits pass, and the combined GitHub Actions workflow is green.  
-**Location:** In-Formation-Space / experiments / adaptive-observer-genome
+**Status:** AOG-001 through AOG-006 implemented; AOG-006 adds observer-relative partial charts, explicit missing-witness obstructions, and separate evidence/resource refusal states. Combined CI includes independent audits for AOG-001, AOG-005 and AOG-006.
 
 ## Research question
 
@@ -80,10 +79,8 @@ From the repository root:
 
 ```bash
 python -m unittest discover -s experiments/adaptive-observer-genome -p 'test_*.py' -v
-python experiments/adaptive-observer-genome/run_experiment.py \
-  --output experiments/adaptive-observer-genome/results/aog001.json
-python experiments/adaptive-observer-genome/audit_aog001.py \
-  experiments/adaptive-observer-genome/results/aog001.json
+python experiments/adaptive-observer-genome/run_experiment.py --output experiments/adaptive-observer-genome/results/aog001.json
+python experiments/adaptive-observer-genome/audit_aog001.py experiments/adaptive-observer-genome/results/aog001.json
 ```
 
 The experiment uses only Python's standard library.
@@ -107,84 +104,28 @@ A result should be bound to all of them, not merely to a numerical value. Promot
 
 | Stage | Question | Deliverable / falsifier |
 |---|---|---|
-| **AOG-001 — done** | Can an immutable program suspend on a missing field and resume under a verified overlay? | Exact 16-state fixture; stale Ground/source/Intention rejection; separate result auditor. |
-| **AOG-002 — done** | When does an activated observer become a reusable state representation rather than a task-sufficient output? | Exact finite partition refinement; eight stable two-state classes; transition-congruence counterexample. |
-| **AOG-003 — done** | Does the same genome retain semantics across independent realizers? | Independent JavaScript realizer; 16/16 conformance, 8/8 restricted suspensions, checkpoint continuation. |
+| **AOG-001 — done** | Can an immutable program suspend on a missing field and resume under a verified overlay? | Exact finite fixture; stale Ground/source/Intention rejection; separate result auditor. |
+| **AOG-002 — done** | When does an activated observer become a reusable state representation rather than a task-sufficient output? | Exact finite partition refinement and a nontrivial behavioural quotient. |
+| **AOG-003 — done** | Does the same genome retain semantics across independent realizers? | Independent JavaScript realizer and cross-runtime checkpoint continuation. |
 | **AOG-004 — done** | Can approximate/compressed numeric observers adapt without losing task properties? | Nested interval precision; future-transition-aware refinement; exact-oracle checks. |
 | **AOG-005 — done** | Can distinct representations form an intention-directed operational atlas? | Binary, nonlinear, character and one-hot charts; transition/observer commutation; path independence; costed selection; independent audit. |
-| **AOG-006 — next** | Can lossy and partial representations participate in a verified atlas? | Observationally partial chart maps, transport obstructions, bounded precision certificates and refusal witnesses. |\n| **AOG-007** | Can this become a streaming observer with durable recovery? | Reuse FileVisor/E-CPU evidence, operation-ledger, and checkpoint contracts; distinguish replay from re-reading changed source. |
+| **AOG-006 — done** | Can lossy and partial representations participate in a verified atlas? | Observer-relative partial chart, explicit counterexample witnesses, minimal missing-bit recovery, and distinct semantic/evidence/resource refusal states. |
+| **AOG-007 — next** | Can this become a streaming observer with durable recovery? | Reuse FileVisor/E-CPU evidence, operation-ledger, and checkpoint contracts; distinguish replay from re-reading changed source. |
 
-## Boundaries
+## AOG-006 — observer-relative partial charts
 
-AOG-001 is a finite synthetic Boolean fixture; its exhaustive result applies only to the declared 16 states and Intention. The checkpoint is in-memory; crash durability, remote transport, and exactly-once external effects are not tested. No vDNA binary codons, VLD model container, SAVCE hardware detector, or I-Star algebra table is used yet; these remain possible future adapters. Zero-float exactness is not automatically superior to approximate realization. Neural cosine, compression ratio, group invariant, and cryptographic digest are different evidence types. The fixture does not establish a universal adaptive observer theorem.
+AOG-006 deliberately forgets one source coordinate. The exact four-bit Ground is projected to the three-bit chart (a,b,c); each chart value denotes two possible source states differing only in d. This chart is not globally invertible, but it is exact for the observer parity_abc = a XOR b XOR c and for all four coordinate-flip transitions after projection. The flip_d action becomes the identity on the quotient.
 
-## Revisions reviewed on 2026-12-13
+A second intention, bit_d = d, exposes the limit. Both members of every chart fibre have the same retained representation but different outputs. The system returns an explicit obstruction pair and identifies d as the one missing witness bit. It never selects one fibre member by convention. Supplying a verified d observation upgrades the chart to the exact four-bit state.
 
-- S.A.V.C.E: `7b256c5d42188e4eaf596835047e73c04c2e402c`
-- vDNA-Lang: `e8c95e13b7c3d92fba735c8ecca016efabca2dd5`
-- VLD-Genomic-Algebra: `7a9ea0d83d7590b96309d03f317ed4fe46e2d329`
-- I_Star: `4eaa07793fe673d1637840aca4abd2d3b974022c`
-- In-Formation-Space base reviewed: `ef35cf12cd635d914c33b9d9d2e919a98a059432`
+The result protocol keeps three failure meanings separate: a semantic obstruction means the available representation provably merges states the intention distinguishes; insufficient evidence means the fibre claim was not verified; budget refusal means the requested check was not admitted by the resource budget. Neither evidence nor budget refusal is reported as semantic impossibility.
 
-All four source repositories were left unchanged.
+**Exhaustive result:** 16/16 observer checks, 64/64 transition commutation checks, 8/8 fibre obstruction witnesses, and 16/16 witness upgrades. The independent auditor reconstructs the finite fixture without importing the producer. This is a finite exact result, not a general theorem for arbitrary lossy encoders.
 
+[AOG-006 specification](./AOG006.md) · [Implementation](./aog006.py) · [Independent auditor](./audit_aog006.py) · [Recorded result](./results/aog006.json)
 
-### AOG-002 interpretation refinement — a surviving symmetry
+## Boundaries and next stage
 
-The computed stable quotient is **eight classes of two states**, not sixteen singletons. The paired states have identical mode and differ by complementing x, p, and r together. This transformation preserves the task output and commutes with each coordinate-flip action at the quotient level. It therefore survives as a nontrivial behavioural symmetry.
+AOG-006 does not duplicate AOG-004's interval precision engine. The next integration should compose a partial-chart obstruction with task-margin refinement: preserve the verified coarse observation, request only the minimal missing witness, bind it to the source revision, and reject stale observations. Then connect the resulting observation receipt to E-CPU/FileVisor recovery so a resumed interpreter can distinguish replaying verified work from re-reading a changed source.
 
-This is a more useful result than a singleton quotient: transition-safe compression is possible here, but only after refining away distinctions that affect future behaviour while retaining the global complement symmetry. The two-state classes are equivalence classes, not evidence that the hidden concrete state can always be recovered.
-
-
-### Continuous verification record
-
-The repository workflow `.github/workflows/adaptive-observer-genome.yml` runs the combined unit suite, rebuilds and independently audits the AOG-001 report, and executes AOG-002. The run for commit `c3aede63b0320974757ba06cae9708917cd04a54` completed successfully: 20 tests passed, AOG-001 audit PASS, AOG-002 runner PASS. [Workflow run](https://github.com/Kier73/In-Formation-Space/actions/runs/49126460143).
-
-
-## AOG-003 — independent realizer conformance
-
-AOG-003 adds a second implementation of the AOG-001 instruction semantics in JavaScript, independent of the Python interpreter. The Python harness supplies the immutable instruction stream and all 16 Ground states to the JavaScript realizer, then compares result values, observed fields, and field-read counts against the Python reference.
-
-It also checks all eight mode-1 restricted-overlay cases: the JavaScript interpreter must suspend at the missing `r` observation rather than guess. Finally, Python creates a suspended checkpoint, verifies the expanded overlay, and the JavaScript interpreter resumes from that checkpoint. The resumed result and observation accounting must match the Python continuation.
-
-**Result:** 16/16 complete states match; 8/8 restricted mode-1 states suspend correctly; cross-runtime checkpoint continuation passes. The GitHub Actions run completed successfully with 21 unit tests, the independent AOG-001 report audit, AOG-002, and AOG-003 all passing.
-
-[Open AOG-003 source](./aog003_realizer.mjs) · [Open Python cross-realizer harness](./run_aog003.py) · [Successful workflow run](https://github.com/Kier73/In-Formation-Space/actions/runs/49126594554)
-
-This is semantic conformance on one finite Boolean genome. It does not establish equivalent performance, security isolation, malicious-input safety, general language compatibility, or production readiness. The JavaScript harness trusts the Python-side overlay verification result for this experiment; a production receiver must independently validate the certificate and its authority.
-
-
-## AOG-004 — adaptive precision and representation fidelity
-
-AOG-004 introduces interval-valued observations over a finite 8-bit Ground. Precision tiers (1, 2, 4, 8 bits) produce nested cells, not falsely exact point estimates. A task answer is emitted only when the entire interval agrees. Planned saturating shifts are propagated through the interval; if any future state crosses the task boundary, the observer escalates precision before proceeding.
-
-The key fixture is source value 100 with offsets (0,+40) and task x >= 128. The coarse 1-bit cell [0,127] answers the present task safely as false, but its shifted enclosure [40,167] is ambiguous. At 4 bits, [96,111] shifts to [136,151], allowing the complete plan to answer false then true. This demonstrates that current task sufficiency does not imply future transition sufficiency, and makes uncertainty an explicit REFINE instruction.
-
-The suite checks cell containment and nesting across all 256 values, all single-step answers, and every two-step plan from offsets {-40,-1,0,1,40}, comparing against an exact oracle. It also tests saturation, negative shifts, invalid inputs, and a case that must refine to exact precision.
-
-[Experiment specification](./AOG004.md) · [Implementation](./aog004.py) · [Result generator](./run_aog004.py)
-
-AOG-004 is a finite monotone interval experiment. It does not yet establish correctness for arbitrary nonlinear transforms, vector codecs, learned representations, or continuous domains. The next stage should test coupled vector transforms and distinguish task equivalence, transition congruence, bounded approximation, and representation identity.
-
-
-AOG-004's trajectory semantics are sequential: each offset is applied to the state produced by the preceding offset. The exact oracle follows the same cumulative path. Saturation clamps both interval endpoints into the Ground, including trajectories wholly beyond either boundary.
-
-
-## AOG-005 — representation atlas and transport
-
-The initial proposal was revised after examining the public Virtual Layer ecosystem. Existing projects already implement strong bisimulation, future-observer quotients, affine and nonlinear observer coordinates, character/one-hot representations, exact precision certificates, cross-realizer law transport, and intention-relative representation selection. AOG-005 therefore tests their missing common integration contract rather than duplicating another constructor.
-
-The fixture has sixteen source states and four bit-flip actions. It exposes the same Ground through four exact representations: binary source bits; a reversible nonlinear chart e = d XOR (a AND b AND c); sign characters over F_257; and a sixteen-dimensional one-hot basis. Three observer intentions have different readout complexity. The nonlinear chart makes one task a direct coordinate, while the binary chart makes another task a direct coordinate.
-
-The experiment exhaustively checks:
-- 16 source-state round trips in each of four representations;
-- 256 pairwise transport identities;
-- 256 action/representation commutation identities;
-- 192 observer naturality identities;
-- 1,024 two-hop path-independence identities.
-
-All checks pass. The symbolic cost selector chooses the nonlinear chart for the sheared-bit observer, but the binary chart for the original-d observer. This is the intended result: there is no single universally preferred representation in the fixture. Costs include conversion, transition, readout and a fixed symbolic verification charge; they are not wall-time measurements.
-
-[Public ecosystem review and revised research plan](./AOG005_ECOSYSTEM_REVIEW.md) · [Specification/implementation](./aog005.py) · [Independent auditor](./audit_aog005.py) · [Recorded result](./results/aog005.json) · [Successful workflow run](https://github.com/Kier73/In-Formation-Space/actions/runs/49130518127)
-
-The independent auditor does not import the producer. It reconstructs all states, representation maps, action laws, observers, path identities and cost selections from the declared experiment. The result is exact for this finite fixture; it is not a universal representation-selection theorem or a hardware benchmark.
+The four read-only repositories S.A.V.C.E, vDNA-Lang, VLD-Genomic-Algebra and I_Star remain unchanged.
