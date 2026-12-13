@@ -71,8 +71,16 @@ def obs(rep,v,o):
         if o=="sheared_bit": return e
         if o=="original_d": return e^(a&b&c)
         if o=="parity": return a^b^c^e^(a&b&c)
-    if rep in ("character","one_hot"):
+    if rep=="character":
+        if o=="original_d":
+            z=v[3]
+            if type(z) is not int or z not in (1,P-1): raise ValueError("bad character")
+            return 0 if z==1 else 1
         return obs_source(dec(rep,v),o)
+    if rep=="one_hot":
+        if len(v)!=16 or any(type(z) is not int or z not in (0,1) for z in v) or sum(v)!=1:
+            raise ValueError("bad one-hot")
+        return sum(v[i]*obs_source(tuple((i>>s)&1 for s in (3,2,1,0)),o) for i in range(16))
     raise ValueError("bad observation")
 
 def c_decode(r,o):
