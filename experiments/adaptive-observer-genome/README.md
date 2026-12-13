@@ -1,7 +1,7 @@
 # AOG — Adaptive Observer Genome
 
 **Project:** AOG-001, immutable observer program with gated, resumable measurement  
-**Status:** AOG-001 finite reference experiment implemented; 12 unit tests and an independent report audit pass.  
+**Status:** AOG-001 and AOG-002 implemented; 20 unit tests pass, AOG-001's independent report audit passes, and the AOG GitHub Actions workflow is green.  
 **Location:** In-Formation-Space / experiments / adaptive-observer-genome
 
 ## Research question
@@ -134,3 +134,8 @@ All four source repositories were left unchanged.
 The computed stable quotient is **eight classes of two states**, not sixteen singletons. The paired states have identical mode and differ by complementing x, p, and r together. This transformation preserves the task output and commutes with each coordinate-flip action at the quotient level. It therefore survives as a nontrivial behavioural symmetry.
 
 This is a more useful result than a singleton quotient: transition-safe compression is possible here, but only after refining away distinctions that affect future behaviour while retaining the global complement symmetry. The two-state classes are equivalence classes, not evidence that the hidden concrete state can always be recovered.
+
+
+### Continuous verification record
+
+The repository workflow `.github/workflows/adaptive-observer-genome.yml` runs the combined unit suite, rebuilds and independently audits the AOG-001 report, and executes AOG-002. The run for commit `c3aede63b0320974757ba06cae9708917cd04a54` completed successfully: 20 tests passed, AOG-001 audit PASS, AOG-002 runner PASS. [Workflow run](https://github.com/Kier73/In-Formation-Space/actions/runs/49126460143).
