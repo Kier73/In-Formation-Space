@@ -43,6 +43,13 @@ def expected_events():
  return e,head,op1,op2,op3
 def audit(report):
  e,head,op1,op2,op3=expected_events()
+ if report.get("event_history")!=e: raise ValueError("event history differs from independent reconstruction")
+ previous=ZERO
+ for index,event in enumerate(report["event_history"],1):
+  body={"seq":event.get("seq"),"kind":event.get("kind"),"payload":event.get("payload"),"prev":event.get("prev")}
+  if body["seq"]!=index or body["prev"]!=previous or event.get("digest")!=sha(body): raise ValueError("event history hash chain invalid")
+  previous=event["digest"]
+ if previous!=head: raise ValueError("event history head mismatch")
  if report["schema"]!="aog.streaming-observer-report.v1" or report["experiment"]!="AOG-007": raise ValueError("report identity mismatch")
  if report["initial"]["value"]!=0 or report["initial"]["fields_observed"]!=["a","b","c"]: raise ValueError("initial projection mismatch")
  if report["initial"]["checkpoint_phase"]!="committed_before_publication": raise ValueError("wrong checkpoint cut")
