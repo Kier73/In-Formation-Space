@@ -297,7 +297,7 @@ def execute_genome(
             registers[target] = registers[left] ^ registers[right]
             pc += 1
         elif ins.op == "EMIT":
-            (register) = ins.args
+            register, = ins.args
             result = registers[register]
             return _receipt("COMPLETE", ground_version, source_revision,
                                intention_revision, g_digest, overlay, observed, result,
