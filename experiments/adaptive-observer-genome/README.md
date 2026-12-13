@@ -165,3 +165,6 @@ The suite checks cell containment and nesting across all 256 values, all single-
 [Experiment specification](./AOG004.md) · [Implementation](./aog004.py) · [Result generator](./run_aog004.py)
 
 AOG-004 is a finite monotone interval experiment. It does not yet establish correctness for arbitrary nonlinear transforms, vector codecs, learned representations, or continuous domains. The next stage should test coupled vector transforms and distinguish task equivalence, transition congruence, bounded approximation, and representation identity.
+
+
+AOG-004's trajectory semantics are sequential: each offset is applied to the state produced by the preceding offset. The exact oracle follows the same cumulative path. Saturation clamps both interval endpoints into the Ground, including trajectories wholly beyond either boundary.
