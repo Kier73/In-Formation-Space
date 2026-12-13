@@ -1,0 +1,95 @@
+{
+  "schema": "aog.partial-atlas.v1",
+  "experiment": "AOG-006",
+  "ground": {
+    "bits": 4,
+    "states": 16,
+    "actions": [
+      "flip_a",
+      "flip_b",
+      "flip_c",
+      "flip_d"
+    ]
+  },
+  "partial_chart": {
+    "name": "coarse_abc",
+    "coordinates": [
+      "a",
+      "b",
+      "c"
+    ],
+    "forgotten": [
+      "d"
+    ],
+    "fiber_size": 2,
+    "validity": "exact only for observer/action laws that factor through (a,b,c)"
+  },
+  "observers": {
+    "parity_abc": "supported",
+    "bit_d": "requires one additional witness bit: d"
+  },
+  "checks": {
+    "observer_naturality": 16,
+    "transition_commutation": 64,
+    "observer_obstruction_witnesses": 8,
+    "witness_upgrades": 16
+  },
+  "classification": {
+    "semantic_obstruction": 8,
+    "insufficient_evidence": "distinct status; no semantic conclusion",
+    "resource_refusal": "distinct status; no semantic conclusion",
+    "missing_transport_witness": "explicitly requested; never guessed"
+  },
+  "examples": {
+    "budget_refusal": {
+      "status": "REFUSED_BUDGET",
+      "observer": "parity_abc",
+      "answer": null,
+      "witness": null
+    },
+    "evidence_refusal": {
+      "status": "INSUFFICIENT_EVIDENCE",
+      "observer": "parity_abc",
+      "answer": null,
+      "witness": null
+    },
+    "bit_d_obstruction": {
+      "status": "OBSTRUCTION_MISSING_WITNESS",
+      "observer": "bit_d",
+      "answer": null,
+      "witness": {
+        "missing_coordinate": "d",
+        "same_chart_value": [
+          1,
+          0,
+          1
+        ],
+        "indistinguishable_states": [
+          [
+            1,
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            1,
+            1
+          ]
+        ],
+        "different_outputs": [
+          0,
+          1
+        ],
+        "minimal_additional_bits": 1
+      }
+    },
+    "coarse_to_binary_without_witness": {
+      "status": "OBSTRUCTION_MISSING_WITNESS",
+      "value": null,
+      "required_witness": "d"
+    }
+  },
+  "all_contracts_pass": true
+}
