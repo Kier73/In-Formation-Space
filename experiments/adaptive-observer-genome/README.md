@@ -1,7 +1,7 @@
 # AOG — Adaptive Observer Genome
 
 **Project:** AOG-001, immutable observer program with gated, resumable measurement  
-**Status:** AOG-001 and AOG-002 implemented; 21 unit tests pass, AOG-001's independent report audit passes, and the AOG GitHub Actions workflow is green.  
+**Status:** AOG-001 through AOG-005 implemented; 46 unit tests pass, AOG-001 and AOG-005 independent audits pass, and the combined GitHub Actions workflow is green.  
 **Location:** In-Formation-Space / experiments / adaptive-observer-genome
 
 ## Research question
@@ -108,11 +108,11 @@ A result should be bound to all of them, not merely to a numerical value. Promot
 | Stage | Question | Deliverable / falsifier |
 |---|---|---|
 | **AOG-001 — done** | Can an immutable program suspend on a missing field and resume under a verified overlay? | Exact 16-state fixture; stale Ground/source/Intention rejection; separate result auditor. |
-| **AOG-002 — next** | When does an activated observer become a reusable state representation rather than a task-sufficient output? | Add actions, partition refinement, counterexample-producing transition-congruence checks; reject any quotient merging states with divergent future observations. |
-| **AOG-003** | Does the same genome retain semantics across independent realizers? | C11 or JavaScript backend; cross-runner corpus; malformed stream, refusal, tamper, and resource-bound cases. |
-| **AOG-004** | Can approximate/compressed numeric observers adapt without losing task properties? | Small vector Ground; exact oracle; precision tiers and task-specific error envelopes. |
-| **AOG-005** | When does role composition need an order-sensitive witness? | Compare causal DAGs, commutative digests, and a bounded non-Abelian lane before an I-Star 2I adapter; reorder stages adversarially. |
-| **AOG-006** | Can this become a streaming observer with durable recovery? | Reuse FileVisor/E-CPU evidence, operation-ledger, and checkpoint contracts; distinguish replay from re-reading changed source. |
+| **AOG-002 — done** | When does an activated observer become a reusable state representation rather than a task-sufficient output? | Exact finite partition refinement; eight stable two-state classes; transition-congruence counterexample. |
+| **AOG-003 — done** | Does the same genome retain semantics across independent realizers? | Independent JavaScript realizer; 16/16 conformance, 8/8 restricted suspensions, checkpoint continuation. |
+| **AOG-004 — done** | Can approximate/compressed numeric observers adapt without losing task properties? | Nested interval precision; future-transition-aware refinement; exact-oracle checks. |
+| **AOG-005 — done** | Can distinct representations form an intention-directed operational atlas? | Binary, nonlinear, character and one-hot charts; transition/observer commutation; path independence; costed selection; independent audit. |
+| **AOG-006 — next** | Can lossy and partial representations participate in a verified atlas? | Observationally partial chart maps, transport obstructions, bounded precision certificates and refusal witnesses. |\n| **AOG-007** | Can this become a streaming observer with durable recovery? | Reuse FileVisor/E-CPU evidence, operation-ledger, and checkpoint contracts; distinguish replay from re-reading changed source. |
 
 ## Boundaries
 
@@ -168,3 +168,23 @@ AOG-004 is a finite monotone interval experiment. It does not yet establish corr
 
 
 AOG-004's trajectory semantics are sequential: each offset is applied to the state produced by the preceding offset. The exact oracle follows the same cumulative path. Saturation clamps both interval endpoints into the Ground, including trajectories wholly beyond either boundary.
+
+
+## AOG-005 — representation atlas and transport
+
+The initial proposal was revised after examining the public Virtual Layer ecosystem. Existing projects already implement strong bisimulation, future-observer quotients, affine and nonlinear observer coordinates, character/one-hot representations, exact precision certificates, cross-realizer law transport, and intention-relative representation selection. AOG-005 therefore tests their missing common integration contract rather than duplicating another constructor.
+
+The fixture has sixteen source states and four bit-flip actions. It exposes the same Ground through four exact representations: binary source bits; a reversible nonlinear chart e = d XOR (a AND b AND c); sign characters over F_257; and a sixteen-dimensional one-hot basis. Three observer intentions have different readout complexity. The nonlinear chart makes one task a direct coordinate, while the binary chart makes another task a direct coordinate.
+
+The experiment exhaustively checks:
+- 16 source-state round trips in each of four representations;
+- 256 pairwise transport identities;
+- 256 action/representation commutation identities;
+- 192 observer naturality identities;
+- 1,024 two-hop path-independence identities.
+
+All checks pass. The symbolic cost selector chooses the nonlinear chart for the sheared-bit observer, but the binary chart for the original-d observer. This is the intended result: there is no single universally preferred representation in the fixture. Costs include conversion, transition, readout and a fixed symbolic verification charge; they are not wall-time measurements.
+
+[Public ecosystem review and revised research plan](./AOG005_ECOSYSTEM_REVIEW.md) · [Specification/implementation](./aog005.py) · [Independent auditor](./audit_aog005.py) · [Recorded result](./results/aog005.json) · [Successful workflow run](https://github.com/Kier73/In-Formation-Space/actions/runs/49130518127)
+
+The independent auditor does not import the producer. It reconstructs all states, representation maps, action laws, observers, path identities and cost selections from the declared experiment. The result is exact for this finite fixture; it is not a universal representation-selection theorem or a hardware benchmark.
