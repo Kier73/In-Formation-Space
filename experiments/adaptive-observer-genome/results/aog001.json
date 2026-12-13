@@ -1,0 +1,244 @@
+{
+  "adaptive": {
+    "all_outputs_match_reference": true,
+    "eager_full_observation_field_reads": 64,
+    "field_read_reduction_vs_eager_ppm": 250000,
+    "incorrect_outputs": 0,
+    "source_field_reads": 48,
+    "suspensions_on_missing_field": 1
+  },
+  "expanded_overlay_digest": "02f57c5300ed62d226f297634db946347255cc8a1a15e6b8024ab71021c56153",
+  "experiment": "AOG-001",
+  "first_suspension_receipt": {
+    "checkpoint_pc": 3,
+    "receipt_digest": "b24323d6d51cdc1c9e5101c4abf4a0a674ff017460fe6fd260158438603d61c9",
+    "requested_field": "r",
+    "status": "NEED_OBSERVATION"
+  },
+  "genome_digest": "e165af5d2c0de88ca04f44002cf68bd64a1283f6056210e3c53fa552fa2405f6",
+  "genome_unchanged_across_overlay_activation": true,
+  "ground": "S = {0,1}^4 with mode-conditioned next-x intention",
+  "initial_overlay_digest": "0fb3161ed8df6fb2056b5624375248dad0765586ef378d5226f2e01064294f4b",
+  "interpretation": [
+    "The mode sentinel selects one of two task-relevant fields; the unused field is not acquired.",
+    "A mode-1 request suspends rather than guessing while field r is not admitted.",
+    "The candidate overlay is promoted only after checking all eight states in the mode-1 slice.",
+    "Resumption reuses observations from the same source revision and does not reread them."
+  ],
+  "mode0_certificate": {
+    "all_match": true,
+    "ground_version": "aog-ground-v1",
+    "intention_id": "predict-next-x",
+    "intention_revision": "intention-v1",
+    "overlay_digest": "0fb3161ed8df6fb2056b5624375248dad0765586ef378d5226f2e01064294f4b",
+    "result_digest": "aae5b65bafbd9f848e3e3b4b942b45161b2dd6a36d1d12606336fb9c24090abd",
+    "scope_mode": 0,
+    "states_checked": 8
+  },
+  "mode1_certificate": {
+    "all_match": true,
+    "ground_version": "aog-ground-v1",
+    "intention_id": "predict-next-x",
+    "intention_revision": "intention-v1",
+    "overlay_digest": "02f57c5300ed62d226f297634db946347255cc8a1a15e6b8024ab71021c56153",
+    "result_digest": "3a812883b448e0f21c388a45cfa306f525a229a531830b26693dc99cd69fcf15",
+    "scope_mode": 1,
+    "states_checked": 8
+  },
+  "outputs": [
+    {
+      "expected": 0,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "p",
+        "x"
+      ],
+      "receipt_digest": "5284016f26736e7f366e5a79efb6013e876ef7bbaf3624b9606bcd73f884bd32",
+      "result": 0,
+      "state": "s-x0p0r0m0"
+    },
+    {
+      "expected": 0,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "p",
+        "x"
+      ],
+      "receipt_digest": "146a8608c7906d226fbbcc711827ef6cd63b48ce114612ff367df80651830e44",
+      "result": 0,
+      "state": "s-x0p0r1m0"
+    },
+    {
+      "expected": 1,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "p",
+        "x"
+      ],
+      "receipt_digest": "e779ad7e493c48c921d2740abe3ce64b4cfea68c1f169462223133e6efb941b6",
+      "result": 1,
+      "state": "s-x0p1r0m0"
+    },
+    {
+      "expected": 1,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "p",
+        "x"
+      ],
+      "receipt_digest": "f12df5b885a5ca2641ba00f49a7ec217492e89a845670f267f2cc12a37609c0d",
+      "result": 1,
+      "state": "s-x0p1r1m0"
+    },
+    {
+      "expected": 1,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "p",
+        "x"
+      ],
+      "receipt_digest": "565649e2ac47ddb58070b21bdf29836ae18154ca51e277ba92f052b5ef2f1d3e",
+      "result": 1,
+      "state": "s-x1p0r0m0"
+    },
+    {
+      "expected": 1,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "p",
+        "x"
+      ],
+      "receipt_digest": "5ff228238cd936a1fe5c45375a39afbf117ec4e695c38424c223ba6d7af859fe",
+      "result": 1,
+      "state": "s-x1p0r1m0"
+    },
+    {
+      "expected": 0,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "p",
+        "x"
+      ],
+      "receipt_digest": "c08b7948bdf752132b8fd48dc4c19b22bb41fdec4d0839f92bd2bca55f62a76a",
+      "result": 0,
+      "state": "s-x1p1r0m0"
+    },
+    {
+      "expected": 0,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "p",
+        "x"
+      ],
+      "receipt_digest": "adca4f510f95cd514266128c0d7292b9b016c698a29ec392eb0c8cc99dd23800",
+      "result": 0,
+      "state": "s-x1p1r0m0"
+    },
+    {
+      "expected": 0,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "r",
+        "x"
+      ],
+      "receipt_digest": "20928ca8af2dfddac128eb3a73888fa50056f7880412897dc0a99d253d485409",
+      "result": 0,
+      "state": "s-x0p0r0m1"
+    },
+    {
+      "expected": 1,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "r",
+        "x"
+      ],
+      "receipt_digest": "dbc56ef0e8b26f237686c5db2a4a6969225d3190c76ed3afb08d465f08cb64f0",
+      "result": 1,
+      "state": "s-x0p0r1m1"
+    },
+    {
+      "expected": 0,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "r",
+        "x"
+      ],
+      "receipt_digest": "b4bf2c87f9fcba4428ed386ddf2dcca9712002752de556aa6e7a6a377054ba29",
+      "result": 0,
+      "state": "s-x0p1r0m1"
+    },
+    {
+      "expected": 1,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "r",
+        "x"
+      ],
+      "receipt_digest": "b0a8053556c50a722ca470369943ea018f4ec0e2905083dab9719cb189d7ad40",
+      "result": 1,
+      "state": "s-x0p1r1m1"
+    },
+    {
+      "expected": 1,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "r",
+        "x"
+      ],
+      "receipt_digest": "59e4739c1d68d037fd63c3fcdf4a597dc8997c5f85568d026bcc4d47afb8d199",
+      "result": 1,
+      "state": "s-x1p0r0m1"
+    },
+    {
+      "expected": 0,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "r",
+        "x"
+      ],
+      "receipt_digest": "5d768fff0c15f7dfaca94ba750266bbde3d262cf4db4eaa1b0c3c344b5fc0628",
+      "result": 0,
+      "state": "s-x1p0r1m1"
+    },
+    {
+      "expected": 1,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "r",
+        "x"
+      ],
+      "receipt_digest": "8ec61e26ea0f36fe035856904271a8b4b7b779e16711f908a7a6aa5091f6a626",
+      "result": 1,
+      "state": "s-x1p1r0m1"
+    },
+    {
+      "expected": 0,
+      "field_reads": 3,
+      "fields_observed": [
+        "mode",
+        "r",
+        "x"
+      ],
+      "receipt_digest": "b962ddc287f4ed906f6c11cf36643bf347e456207970a62e064f6035467ed4f3",
+      "result": 0,
+      "state": "s-x1p1r1m1"
+    }
+  ],
+  "scope_limit": "Exact finite synthetic fixture only; no physical latency, bandwidth, energy, learned model, network, or hardware result is claimed.",
+  "states_checked": 16
+}
