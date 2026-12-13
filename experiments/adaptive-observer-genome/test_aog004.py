@@ -30,7 +30,7 @@ class AOG004Tests(unittest.TestCase):
         self.assertEqual(r.answers, r.exact_oracle_answers)
 
     def test_far_from_boundary_uses_coarse_tier(self):
-        r = evaluate_plan(20, (0, 10, 20))
+        r = evaluate_plan(20, (0, -10, -10))
         self.assertEqual(r.precision_bits, 1)
         self.assertEqual(r.refinements, 0)
 
