@@ -36,6 +36,8 @@ jobs:
         run: python experiments/adaptive-observer-genome/run_aog006.py
       - name: Independently audit AOG-006 partial observer atlas
         run: python experiments/adaptive-observer-genome/audit_aog006.py experiments/adaptive-observer-genome/results/aog006.json
+      - name: Audit committed AOG-007 result
+        run: python experiments/adaptive-observer-genome/audit_aog007.py experiments/adaptive-observer-genome/results/aog007.json
       - name: Run AOG-007 revision-aware streaming recovery
         run: python experiments/adaptive-observer-genome/run_aog007.py
       - name: Independently audit AOG-007 streaming recovery
