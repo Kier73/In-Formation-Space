@@ -21,8 +21,8 @@ class Interval:
     def shift(self, delta: int) -> "Interval":
         if type(delta) is not int:
             raise ValueError("shift must be an integer")
-        return Interval(max(DOMAIN_MIN, self.lo + delta),
-                        min(DOMAIN_MAX, self.hi + delta))
+        return Interval(min(DOMAIN_MAX, max(DOMAIN_MIN, self.lo + delta)),
+                        min(DOMAIN_MAX, max(DOMAIN_MIN, self.hi + delta)))
 
 @dataclass(frozen=True)
 class Observation:
@@ -72,7 +72,12 @@ def evaluate_plan(value: int, offsets: Iterable[int]) -> PlanReceipt:
     offsets = tuple(offsets)
     if not offsets or any(type(d) is not int for d in offsets):
         raise ValueError("plan must contain one or more integer shifts")
-    oracle = tuple(exact_answer(value, d) for d in offsets)
+    position = value
+    oracle_rows = []
+    for delta in offsets:
+        position = min(DOMAIN_MAX, max(DOMAIN_MIN, position + delta))
+        oracle_rows.append(position >= THRESHOLD)
+    oracle = tuple(oracle_rows)
     for tier in PRECISION_TIERS:
         obs = observe(value, tier)
         interval = obs.interval
@@ -99,7 +104,7 @@ def summarize() -> dict:
         {"name": "already-above-boundary", "value": 200, "offsets": [0, -20]},
         {"name": "near-boundary-negative", "value": 127, "offsets": [0, 1]},
         {"name": "saturation", "value": 250, "offsets": [20, -130]},
-        {"name": "far-from-boundary", "value": 20, "offsets": [0, 10, 20]},
+        {"name": "far-from-boundary", "value": 20, "offsets": [0, -10, -10]},
     ]
     rows = [{"case": c, **asdict(evaluate_plan(c["value"], c["offsets"]))} for c in cases]
     return {"experiment": "AOG-004",
