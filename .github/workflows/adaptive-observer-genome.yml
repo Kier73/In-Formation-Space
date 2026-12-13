@@ -1,0 +1,23 @@
+name: Adaptive Observer Genome tests
+on:
+  push:
+    paths:
+      - "experiments/adaptive-observer-genome/**"
+      - ".github/workflows/adaptive-observer-genome.yml"
+  workflow_dispatch:
+jobs:
+  aog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Unit tests
+        run: python -m unittest discover -s experiments/adaptive-observer-genome -p 'test_*.py' -v
+      - name: Rebuild AOG-001 report
+        run: python experiments/adaptive-observer-genome/run_experiment.py --output /tmp/aog001.json
+      - name: Independently audit AOG-001 report
+        run: python experiments/adaptive-observer-genome/audit_aog001.py /tmp/aog001.json
+      - name: Run AOG-002 finite-state experiment
+        run: python experiments/adaptive-observer-genome/run_aog002.py

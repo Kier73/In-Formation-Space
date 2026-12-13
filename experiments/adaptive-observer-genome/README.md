@@ -127,3 +127,10 @@ AOG-001 is a finite synthetic Boolean fixture; its exhaustive result applies onl
 - In-Formation-Space base reviewed: `ef35cf12cd635d914c33b9d9d2e919a98a059432`
 
 All four source repositories were left unchanged.
+
+
+### AOG-002 interpretation refinement — a surviving symmetry
+
+The computed stable quotient is **eight classes of two states**, not sixteen singletons. The paired states have identical mode and differ by complementing x, p, and r together. This transformation preserves the task output and commutes with each coordinate-flip action at the quotient level. It therefore survives as a nontrivial behavioural symmetry.
+
+This is a more useful result than a singleton quotient: transition-safe compression is possible here, but only after refining away distinctions that affect future behaviour while retaining the global complement symmetry. The two-state classes are equivalence classes, not evidence that the hidden concrete state can always be recovered.
