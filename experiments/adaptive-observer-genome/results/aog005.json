@@ -1,0 +1,76 @@
+{
+  "all_exact_contracts_pass": true,
+  "checks": {
+    "observer_naturality_checks": 192,
+    "pairwise_transport_checks": 256,
+    "roundtrip_all_representations": {
+      "binary": true,
+      "character": true,
+      "nonlinear": true,
+      "one_hot": true
+    },
+    "source_states": 16,
+    "transition_commutation_checks": 256,
+    "two_hop_path_independence_checks": 1024
+  },
+  "cost_semantics": "Declared symbolic operation counts; not wall time or hardware benchmark.",
+  "experiment": "AOG-005",
+  "ground": {
+    "actions": ["flip_a", "flip_b", "flip_c", "flip_d"],
+    "nonlinear_chart": "e = d XOR (a AND b AND c)",
+    "observer_functions": ["sheared_bit", "original_d", "parity"],
+    "state_bits": 4,
+    "states": 16
+  },
+  "representations": {
+    "binary": {"dimension": 4, "kind": "source bits"},
+    "character": {"dimension": 4, "kind": "sign characters over F_257"},
+    "nonlinear": {"dimension": 4, "kind": "reversible cubic shear"},
+    "one_hot": {"dimension": 16, "kind": "exact basis vectors"}
+  },
+  "schema": "aog.representation-atlas.v1",
+  "selections": [
+    {
+      "action_word": ["flip_d"],
+      "budget": null,
+      "candidates": [
+        {"conversion": 0, "readout": 24, "representation": "binary", "total": 89, "transition": 1, "verification": 64},
+        {"conversion": 3, "readout": 8, "representation": "nonlinear", "total": 76, "transition": 1, "verification": 64},
+        {"conversion": 4, "readout": 56, "representation": "character", "total": 125, "transition": 1, "verification": 64},
+        {"conversion": 16, "readout": 248, "representation": "one_hot", "total": 344, "transition": 16, "verification": 64}
+      ],
+      "observer": "sheared_bit",
+      "query_count": 8,
+      "selected": "nonlinear",
+      "status": "SELECTED"
+    },
+    {
+      "action_word": ["flip_d"],
+      "budget": null,
+      "candidates": [
+        {"conversion": 0, "readout": 8, "representation": "binary", "total": 73, "transition": 1, "verification": 64},
+        {"conversion": 3, "readout": 24, "representation": "nonlinear", "total": 92, "transition": 1, "verification": 64},
+        {"conversion": 4, "readout": 8, "representation": "character", "total": 77, "transition": 1, "verification": 64},
+        {"conversion": 16, "readout": 248, "representation": "one_hot", "total": 344, "transition": 16, "verification": 64}
+      ],
+      "observer": "original_d",
+      "query_count": 8,
+      "selected": "binary",
+      "status": "SELECTED"
+    },
+    {
+      "action_word": ["flip_a", "flip_b"],
+      "budget": null,
+      "candidates": [
+        {"conversion": 0, "readout": 24, "representation": "binary", "total": 90, "transition": 2, "verification": 64},
+        {"conversion": 3, "readout": 40, "representation": "nonlinear", "total": 113, "transition": 6, "verification": 64},
+        {"conversion": 4, "readout": 56, "representation": "character", "total": 126, "transition": 2, "verification": 64},
+        {"conversion": 16, "readout": 248, "representation": "one_hot", "total": 360, "transition": 32, "verification": 64}
+      ],
+      "observer": "parity",
+      "query_count": 8,
+      "selected": "binary",
+      "status": "SELECTED"
+    }
+  ]
+}
