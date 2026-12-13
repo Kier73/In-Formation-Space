@@ -32,3 +32,7 @@ jobs:
         run: python experiments/adaptive-observer-genome/run_aog005.py
       - name: Independently audit AOG-005 representation atlas
         run: python experiments/adaptive-observer-genome/audit_aog005.py experiments/adaptive-observer-genome/results/aog005.json
+      - name: Run AOG-006 partial observer atlas experiment
+        run: python experiments/adaptive-observer-genome/run_aog006.py
+      - name: Independently audit AOG-006 partial observer atlas
+        run: python experiments/adaptive-observer-genome/audit_aog006.py experiments/adaptive-observer-genome/results/aog006.json
