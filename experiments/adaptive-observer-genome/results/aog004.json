@@ -1,0 +1,65 @@
+{
+  "all_answers_match_exact_oracle": true,
+  "cases": [
+    {
+      "answers": [false, true],
+      "case": {"name": "future-boundary-crossing", "offsets": [0, 40], "value": 100},
+      "exact_oracle_answers": [false, true],
+      "initial_interval": [96, 111],
+      "intervals": [[96, 111], [136, 151]],
+      "offsets": [0, 40],
+      "precision_bits": 4,
+      "refinements": 2,
+      "status": "COMPLETE"
+    },
+    {
+      "answers": [true, true],
+      "case": {"name": "already-above-boundary", "offsets": [0, -20], "value": 200},
+      "exact_oracle_answers": [true, true],
+      "initial_interval": [192, 255],
+      "intervals": [[192, 255], [172, 235]],
+      "offsets": [0, -20],
+      "precision_bits": 2,
+      "refinements": 1,
+      "status": "COMPLETE"
+    },
+    {
+      "answers": [false, true],
+      "case": {"name": "near-boundary-negative", "offsets": [0, 1], "value": 127},
+      "exact_oracle_answers": [false, true],
+      "initial_interval": [127, 127],
+      "intervals": [[127, 127], [128, 128]],
+      "offsets": [0, 1],
+      "precision_bits": 8,
+      "refinements": 3,
+      "status": "COMPLETE"
+    },
+    {
+      "answers": [true, false],
+      "case": {"name": "saturation", "offsets": [20, -130], "value": 250},
+      "exact_oracle_answers": [true, false],
+      "initial_interval": [128, 255],
+      "intervals": [[148, 255], [18, 125]],
+      "offsets": [20, -130],
+      "precision_bits": 1,
+      "refinements": 0,
+      "status": "COMPLETE"
+    },
+    {
+      "answers": [false, false, false],
+      "case": {"name": "far-from-boundary", "offsets": [0, -10, -10], "value": 20},
+      "exact_oracle_answers": [false, false, false],
+      "initial_interval": [0, 127],
+      "intervals": [[0, 127], [0, 117], [0, 107]],
+      "offsets": [0, -10, -10],
+      "precision_bits": 1,
+      "refinements": 0,
+      "status": "COMPLETE"
+    }
+  ],
+  "cases_checked": 5,
+  "experiment": "AOG-004",
+  "ground": {"maximum": 255, "minimum": 0, "task": "value >= 128"},
+  "interpretation": "Intervals, never midpoints, determine whether a task answer is safe.",
+  "precision_tiers_bits": [1, 2, 4, 8]
+}
