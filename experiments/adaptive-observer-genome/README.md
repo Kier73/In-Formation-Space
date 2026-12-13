@@ -134,7 +134,7 @@ The fixture begins at source revision r1 with (a,b,c,d) = (1,0,1,0). It streams 
 
 On restore, the checkpoint and event prefix are verified before continuation. Revalidation marks the old a,b,c observations stale but retains them as historical evidence. The already-committed r1 result is replayed with zero backend entries and can be published only with an explicit historical marker. A changed bit_d intention then acquires only d from r2. When a later intention requires all four fields, an attempted join of r1 a,b,c and r2 d is refused; the runtime acquires current r2 a,b,c and reuses current r2 d instead.
 
-**Exhaustive fixture accounting:** 3 r1 field reads, 4 r2 field reads, 3 semantic commits, and no backend re-entry for the replay. The final r2 parity is 1. The independent auditor reconstructs the event chain and operation identities without importing the producer.
+**Exhaustive fixture accounting:** 3 r1 field reads, 4 r2 field reads, 3 semantic commits, and no backend re-entry for the replay. The complete AOG suite now passes 70 unit tests; the AOG-007 set includes an actual child-process kill and checkpoint restore. The final r2 parity is 1. The independent auditor reconstructs the event chain and operation identities without importing the producer.
 
 The suite also launches a real child interpreter, waits for it to fsync a checkpoint after commit and before publication, kills it, and restores the committed-but-unpublished state. This is an OS-process termination test on a local filesystem, not a power-loss or authenticated remote-storage proof.
 
