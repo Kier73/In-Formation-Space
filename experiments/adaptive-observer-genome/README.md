@@ -1,7 +1,7 @@
 # AOG — Adaptive Observer Genome
 
 **Project:** AOG-001, immutable observer program with gated, resumable measurement  
-**Status:** AOG-001 and AOG-002 implemented; 20 unit tests pass, AOG-001's independent report audit passes, and the AOG GitHub Actions workflow is green.  
+**Status:** AOG-001 and AOG-002 implemented; 21 unit tests pass, AOG-001's independent report audit passes, and the AOG GitHub Actions workflow is green.  
 **Location:** In-Formation-Space / experiments / adaptive-observer-genome
 
 ## Research question
@@ -139,3 +139,16 @@ This is a more useful result than a singleton quotient: transition-safe compress
 ### Continuous verification record
 
 The repository workflow `.github/workflows/adaptive-observer-genome.yml` runs the combined unit suite, rebuilds and independently audits the AOG-001 report, and executes AOG-002. The run for commit `c3aede63b0320974757ba06cae9708917cd04a54` completed successfully: 20 tests passed, AOG-001 audit PASS, AOG-002 runner PASS. [Workflow run](https://github.com/Kier73/In-Formation-Space/actions/runs/49126460143).
+
+
+## AOG-003 — independent realizer conformance
+
+AOG-003 adds a second implementation of the AOG-001 instruction semantics in JavaScript, independent of the Python interpreter. The Python harness supplies the immutable instruction stream and all 16 Ground states to the JavaScript realizer, then compares result values, observed fields, and field-read counts against the Python reference.
+
+It also checks all eight mode-1 restricted-overlay cases: the JavaScript interpreter must suspend at the missing `r` observation rather than guess. Finally, Python creates a suspended checkpoint, verifies the expanded overlay, and the JavaScript interpreter resumes from that checkpoint. The resumed result and observation accounting must match the Python continuation.
+
+**Result:** 16/16 complete states match; 8/8 restricted mode-1 states suspend correctly; cross-runtime checkpoint continuation passes. The GitHub Actions run completed successfully with 21 unit tests, the independent AOG-001 report audit, AOG-002, and AOG-003 all passing.
+
+[Open AOG-003 source](./aog003_realizer.mjs) · [Open Python cross-realizer harness](./run_aog003.py) · [Successful workflow run](https://github.com/Kier73/In-Formation-Space/actions/runs/49126594554)
+
+This is semantic conformance on one finite Boolean genome. It does not establish equivalent performance, security isolation, malicious-input safety, general language compatibility, or production readiness. The JavaScript harness trusts the Python-side overlay verification result for this experiment; a production receiver must independently validate the certificate and its authority.
