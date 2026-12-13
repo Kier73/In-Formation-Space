@@ -135,10 +135,18 @@ def observe(rep, value, observer):
         if observer == "parity":
             return a ^ b ^ c ^ e ^ (a & b & c)
     elif rep == "character":
+        if observer == "original_d":
+            z = value[3]
+            if z not in (1, MODULUS - 1):
+                raise ValueError("invalid character coordinate")
+            return 0 if z == 1 else 1
         return observer_source(decode(rep, value), observer)
     elif rep == "one_hot":
-        x = decode(rep, value)
-        return sum(bit * observer_source(x, observer) for bit in (1,))
+        if len(value) != 16 or any(type(v) is not int or v not in (0, 1) for v in value) or sum(value) != 1:
+            raise ValueError("invalid one-hot state")
+        return sum(value[i] * observer_source(
+            tuple((i >> shift) & 1 for shift in (3, 2, 1, 0)), observer)
+            for i in range(16))
     raise ValueError("unknown representation or observer")
 
 def decode_cost(rep, observer):
