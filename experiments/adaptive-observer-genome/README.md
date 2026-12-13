@@ -152,3 +152,16 @@ It also checks all eight mode-1 restricted-overlay cases: the JavaScript interpr
 [Open AOG-003 source](./aog003_realizer.mjs) · [Open Python cross-realizer harness](./run_aog003.py) · [Successful workflow run](https://github.com/Kier73/In-Formation-Space/actions/runs/49126594554)
 
 This is semantic conformance on one finite Boolean genome. It does not establish equivalent performance, security isolation, malicious-input safety, general language compatibility, or production readiness. The JavaScript harness trusts the Python-side overlay verification result for this experiment; a production receiver must independently validate the certificate and its authority.
+
+
+## AOG-004 — adaptive precision and representation fidelity
+
+AOG-004 introduces interval-valued observations over a finite 8-bit Ground. Precision tiers (1, 2, 4, 8 bits) produce nested cells, not falsely exact point estimates. A task answer is emitted only when the entire interval agrees. Planned saturating shifts are propagated through the interval; if any future state crosses the task boundary, the observer escalates precision before proceeding.
+
+The key fixture is source value 100 with offsets (0,+40) and task x >= 128. The coarse 1-bit cell [0,127] answers the present task safely as false, but its shifted enclosure [40,167] is ambiguous. At 4 bits, [96,111] shifts to [136,151], allowing the complete plan to answer false then true. This demonstrates that current task sufficiency does not imply future transition sufficiency, and makes uncertainty an explicit REFINE instruction.
+
+The suite checks cell containment and nesting across all 256 values, all single-step answers, and every two-step plan from offsets {-40,-1,0,1,40}, comparing against an exact oracle. It also tests saturation, negative shifts, invalid inputs, and a case that must refine to exact precision.
+
+[Experiment specification](./AOG004.md) · [Implementation](./aog004.py) · [Result generator](./run_aog004.py)
+
+AOG-004 is a finite monotone interval experiment. It does not yet establish correctness for arbitrary nonlinear transforms, vector codecs, learned representations, or continuous domains. The next stage should test coupled vector transforms and distinguish task equivalence, transition congruence, bounded approximation, and representation identity.
