@@ -64,7 +64,7 @@ class AOG007Tests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    cp=Path(d)/"session.json"; marker=Path(d)/"ready"
    worker=Path(__file__).with_name("aog007_crash_worker.py")
-   proc=subprocess.Popen([sys.executable,str(worker),str(cp),str(marker)],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+   proc=subprocess.Popen([sys.executable,str(worker),str(cp),str(marker)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
    try:
     deadline=time.time()+10
     while time.time()<deadline and not marker.exists() and proc.poll() is None: time.sleep(.02)
