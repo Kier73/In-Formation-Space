@@ -1,7 +1,7 @@
 # AOG — Adaptive Observer Genome
 
 **Project:** AOG-001, immutable observer program with gated, resumable measurement  
-**Status:** AOG-001 through AOG-006 implemented; AOG-006 adds observer-relative partial charts, explicit missing-witness obstructions, and separate evidence/resource refusal states. Combined CI includes independent audits for AOG-001, AOG-005 and AOG-006.
+**Status:** AOG-001 through AOG-007 implemented; AOG-007 adds revision-aware streaming observations, committed-result replay, mixed-revision refusal, and a real child-process crash/recovery test. Combined CI independently audits AOG-001, AOG-005, AOG-006 and AOG-007.
 
 ## Research question
 
@@ -110,7 +110,8 @@ A result should be bound to all of them, not merely to a numerical value. Promot
 | **AOG-004 — done** | Can approximate/compressed numeric observers adapt without losing task properties? | Nested interval precision; future-transition-aware refinement; exact-oracle checks. |
 | **AOG-005 — done** | Can distinct representations form an intention-directed operational atlas? | Binary, nonlinear, character and one-hot charts; transition/observer commutation; path independence; costed selection; independent audit. |
 | **AOG-006 — done** | Can lossy and partial representations participate in a verified atlas? | Observer-relative partial chart, explicit counterexample witnesses, minimal missing-bit recovery, and distinct semantic/evidence/resource refusal states. |
-| **AOG-007 — next** | Can this become a streaming observer with durable recovery? | Reuse FileVisor/E-CPU evidence, operation-ledger, and checkpoint contracts; distinguish replay from re-reading changed source. |
+| **AOG-007 — done** | Can this become a streaming observer with durable recovery? | Revision-pinned field streams, append-only receipts, committed/unpublished replay, source-change invalidation, mixed-revision refusal, and child-process termination/recovery. |
+| **AOG-008 — next** | Can the same observer plan adaptively negotiate source capabilities, access rights, and resource budgets across real source adapters? | Typed source-adapter contract, current-authority revalidation, bounded reads, and explicit retention/artifact references. |
 
 ## AOG-006 — observer-relative partial charts
 
@@ -124,8 +125,23 @@ The result protocol keeps three failure meanings separate: a semantic obstructio
 
 [AOG-006 specification](./AOG006.md) · [Implementation](./aog006.py) · [Independent auditor](./audit_aog006.py) · [Recorded result](./results/aog006.json)
 
+
+## AOG-007 — revision-aware streaming observer and recovery
+
+AOG-007 turns the partial-observer result into a small recoverable streaming runtime. The source is external to the session; the session retains revision-pinned field receipts, an append-only hash-chained event history, semantic operation commits, a stream cursor, and a bounded checkpoint. The source bytes/snapshot are not copied into the checkpoint.
+
+The fixture begins at source revision r1 with (a,b,c,d) = (1,0,1,0). It streams only a,b,c for parity_abc, commits the result, and checkpoints at the committed-but-unpublished cut. While suspended, the external source advances to r2 = (0,1,1,1).
+
+On restore, the checkpoint and event prefix are verified before continuation. Revalidation marks the old a,b,c observations stale but retains them as historical evidence. The already-committed r1 result is replayed with zero backend entries and can be published only with an explicit historical marker. A changed bit_d intention then acquires only d from r2. When a later intention requires all four fields, an attempted join of r1 a,b,c and r2 d is refused; the runtime acquires current r2 a,b,c and reuses current r2 d instead.
+
+**Exhaustive fixture accounting:** 3 r1 field reads, 4 r2 field reads, 3 semantic commits, and no backend re-entry for the replay. The final r2 parity is 1. The independent auditor reconstructs the event chain and operation identities without importing the producer.
+
+The suite also launches a real child interpreter, waits for it to fsync a checkpoint after commit and before publication, kills it, and restores the committed-but-unpublished state. This is an OS-process termination test on a local filesystem, not a power-loss or authenticated remote-storage proof.
+
+[AOG-007 specification](./AOG007.md) · [Implementation](./aog007.py) · [Independent auditor](./audit_aog007.py) · [Crash worker](./aog007_crash_worker.py) · [Recorded result](./results/aog007.json)
+
 ## Boundaries and next stage
 
-AOG-006 does not duplicate AOG-004's interval precision engine. The next integration should compose a partial-chart obstruction with task-margin refinement: preserve the verified coarse observation, request only the minimal missing witness, bind it to the source revision, and reject stale observations. Then connect the resulting observation receipt to E-CPU/FileVisor recovery so a resumed interpreter can distinguish replaying verified work from re-reading a changed source.
+AOG-007 composes the AOG-006 partial-chart obstruction with revision-aware observation and the E-CPU/FileVisor recovery pattern. The next step is to replace the fixture's source registry with a typed adapter contract: source validators, current capability checks, bounded read plans, explicit evidence retention, and adapter-specific recovery semantics. A digest is still only an integrity check; production needs authenticated authority and anti-rollback controls.
 
 The four read-only repositories S.A.V.C.E, vDNA-Lang, VLD-Genomic-Algebra and I_Star remain unchanged.
