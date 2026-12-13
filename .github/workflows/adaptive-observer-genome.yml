@@ -13,6 +13,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Unit tests
         run: python -m unittest discover -s experiments/adaptive-observer-genome -p 'test_*.py' -v
       - name: Rebuild AOG-001 report
@@ -21,3 +24,5 @@ jobs:
         run: python experiments/adaptive-observer-genome/audit_aog001.py /tmp/aog001.json
       - name: Run AOG-002 finite-state experiment
         run: python experiments/adaptive-observer-genome/run_aog002.py
+      - name: Run AOG-003 cross-realizer experiment
+        run: python experiments/adaptive-observer-genome/run_aog003.py
