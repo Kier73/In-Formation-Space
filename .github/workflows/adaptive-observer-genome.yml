@@ -26,3 +26,5 @@ jobs:
         run: python experiments/adaptive-observer-genome/run_aog002.py
       - name: Run AOG-003 cross-realizer experiment
         run: python experiments/adaptive-observer-genome/run_aog003.py
+      - name: Run AOG-004 adaptive-precision experiment
+        run: python experiments/adaptive-observer-genome/run_aog004.py
