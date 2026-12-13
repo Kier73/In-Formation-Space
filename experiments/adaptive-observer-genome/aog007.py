@@ -192,6 +192,7 @@ def run_scenario():
     "current_revision_fields":["a","b","c","d"],"value":all_current["value"],"publication":all_pub}},
   "accounting":{"source_reads_by_revision":restored["source_read_counts"],"total_source_reads":sum(restored["source_read_counts"].values()),
    "backend_commits":restored["backend_calls"],"event_count":len(restored["events"]),"event_head":restored["event_head"]},
+  "event_history":copy.deepcopy(restored["events"]),
   "invariants":{"no_mixed_revision_derivation":mixed["status"]=="MIXED_SOURCE_REVISIONS",
    "old_observations_retained_as_history":all(any(r["field"]==f and r["source_revision"]=="r1" for r in restored["observations"]) for f in ("a","b","c")),
    "stale_observations_not_reused":restored["source_read_counts"].get("r2")==4,
