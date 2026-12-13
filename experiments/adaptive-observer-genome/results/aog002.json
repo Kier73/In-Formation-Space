@@ -1,0 +1,37 @@
+{
+  "actions": ["x", "p", "r", "mode"],
+  "experiment": "AOG-002",
+  "full_projection_blocks": 16,
+  "full_projection_task_sufficient": true,
+  "full_projection_transition_congruent": true,
+  "ground_states": 16,
+  "initial_projection_blocks": 8,
+  "initial_projection_task_sufficient": false,
+  "stable_refinement": [
+    [[[0,0,0,0],[1,1,1,0]]],
+    [[[0,0,0,1],[1,1,1,1]]],
+    [[[0,0,1,0],[1,1,0,0]]],
+    [[[0,0,1,1],[1,1,0,1]]],
+    [[[0,1,0,0],[1,0,1,0]]],
+    [[[0,1,0,1],[1,0,1,1]]],
+    [[[0,1,1,0],[1,0,0,0]]],
+    [[[0,1,1,1],[1,0,0,1]]]
+  ],
+  "stable_refinement_blocks": 8,
+  "stable_refinement_is_singleton": false,
+  "stable_refinement_is_task_sufficient": true,
+  "stable_refinement_is_transition_congruent": true,
+  "stable_refinement_is_two_state_orbits": true,
+  "task_partition_blocks": 2,
+  "task_partition_counterexample": {
+    "action": "p",
+    "left": [0,0,0,0],
+    "left_successor": [0,1,0,0],
+    "left_target_block": 1,
+    "right": [0,0,0,1],
+    "right_successor": [0,1,0,1],
+    "right_target_block": 0
+  },
+  "task_partition_is_task_sufficient": true,
+  "task_partition_is_transition_congruent": false
+}
