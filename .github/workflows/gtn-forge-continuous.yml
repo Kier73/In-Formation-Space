@@ -1,0 +1,73 @@
+name: GTN Forge Continuous Studio
+
+on:
+  push:
+    paths:
+      - "gtn_forge/**"
+      - ".github/workflows/gtn-forge-continuous.yml"
+  pull_request:
+    paths:
+      - "gtn_forge/**"
+      - ".github/workflows/gtn-forge-continuous.yml"
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: "Safe snake_case project slug inside gtn_forge/projects/"
+        required: true
+        default: "continuous_byte_dag_observer"
+        type: string
+      prompt:
+        description: "Project or improvement prompt"
+        required: true
+        default: "stream http range etag byte vision dag observer"
+        type: string
+      commit_changes:
+        description: "Commit forged project + updated ledger.json to a gtn-forge/run-<id> branch"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-forge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout In-Formation-Space
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12 (zero external dependencies)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run GTN Forge unit tests & ifs_verify spine checks
+        run: |
+          python -W error::SyntaxWarning -m unittest gtn_forge/test_gtn_forge.py -v
+          python -m ifs_verify canonical-check gtn_forge/ledger.json
+          python -m ifs_verify event-chain gtn_forge/ledger.json
+
+      - name: Forge audited project on workflow_dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          INPUT_SLUG: "${{ inputs.slug }}"
+          INPUT_PROMPT: "${{ inputs.prompt }}"
+        run: |
+          python -m gtn_forge.forge_engine --slug "$INPUT_SLUG" --prompt "$INPUT_PROMPT"
+          python -m ifs_verify canonical-check gtn_forge/ledger.json
+          python -m ifs_verify event-chain gtn_forge/ledger.json
+
+      - name: Commit forged project to audited branch (if requested)
+        if: github.event_name == 'workflow_dispatch' && inputs.commit_changes == true
+        env:
+          INPUT_SLUG: "${{ inputs.slug }}"
+          RUN_ID: "${{ github.run_id }}"
+        run: |
+          BRANCH="gtn-forge/run-${RUN_ID}"
+          git config user.name "IFS-GTN-Forge-Agent"
+          git config user.email "kier73research@gmail.com"
+          git checkout -b "${BRANCH}"
+          git add gtn_forge/projects/ gtn_forge/ledger.json
+          git commit -m "feat(gtn-forge): audited zero-float project ${INPUT_SLUG} (run ${RUN_ID})"
+          git push origin "${BRANCH}"

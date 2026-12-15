@@ -1,0 +1,1 @@
+{"ledger_event_count":1,"ledger_event_head":"d120435796d6a4ce08e37745ae6c9be9ff5e14e7b0b8eecb762b40dac758d34a","manifest_sha256":"91086417b7604cfc451188f1bdeb7d84e8be8f7120c9854fe046c7e053e9a442","ok":true,"schema":"ifs.gtn-forge-receipt.v1","slug":"continuous_byte_dag_observer","status":"COMMITTED","template":"byte_dag_observer"}
