@@ -1,7 +1,7 @@
 """GTN-Forged Zero-Float Project: `continuous_byte_dag_observer` (template: `byte_dag_observer`).
 
-Prompt: stream http range etag virtual ground shard byte vision dag
-Route digest: 04e419e4551fa9ae
+Prompt: stream http range etag byte vision dag observer rfc9110 lf-exact
+Route digest: 73c7e0145945a133
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from typing import Sequence
 
 FORGE_SLUG = 'continuous_byte_dag_observer'
 FORGE_TEMPLATE = 'byte_dag_observer'
-FORGE_ROUTE_DIGEST = '04e419e4551fa9ae'
+FORGE_ROUTE_DIGEST = '73c7e0145945a133'
 
 def git_blob_sha1(data: bytes) -> str:
     """Compute exact Git blob SHA-1 content identity."""
@@ -20,7 +20,13 @@ def git_blob_sha1(data: bytes) -> str:
 
 def validate_strong_etag_range(etag: str, start: int, end: int, total: int) -> dict[str, int | bool]:
     """Fail-closed E-CPU strong-ETag & inclusive HTTP 206 byte-range validator."""
-    strong = bool(etag) and not etag.startswith("W/") and etag.startswith('"') and etag.endswith('"')
+    strong = (
+        len(etag) >= 2
+        and not etag.startswith("W/")
+        and etag.startswith('"')
+        and etag.endswith('"')
+        and all(ord(c) == 0x21 or (0x23 <= ord(c) <= 0x7E) for c in etag[1:-1])
+    )
     bounds_ok = 0 <= start <= end < total
     return {
         "admitted": strong and bounds_ok,

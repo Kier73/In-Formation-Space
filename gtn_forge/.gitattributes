@@ -1,0 +1,3 @@
+# Preserve exact LF line endings for Canonical Metadata v1 JSON and SHA-256-sealed Python files
+*.json text eol=lf
+*.py text eol=lf

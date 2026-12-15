@@ -54,7 +54,7 @@ jobs:
           INPUT_SLUG: "${{ inputs.slug }}"
           INPUT_PROMPT: "${{ inputs.prompt }}"
         run: |
-          python -m gtn_forge.forge_engine --slug "$INPUT_SLUG" --prompt "$INPUT_PROMPT"
+          python -m gtn_forge.forge_engine --slug "$INPUT_SLUG" --prompt "$INPUT_PROMPT" --improve
           python -m ifs_verify canonical-check gtn_forge/ledger.json
           python -m ifs_verify event-chain gtn_forge/ledger.json
 

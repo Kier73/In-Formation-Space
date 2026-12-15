@@ -21,6 +21,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 from typing import Any, Sequence
 import warnings
 
@@ -256,6 +257,8 @@ def audit_python_source_strict(src: str, filename: str) -> dict[str, Any]:
             violations.append(f"FLOAT_LITERAL:{filename}:{node.lineno}")
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
             violations.append(f"TRUE_DIV_FLOAT:{filename}:{node.lineno}")
+        if isinstance(node, ast.AugAssign) and isinstance(node.op, ast.Div):
+            violations.append(f"TRUE_DIV_FLOAT:{filename}:{node.lineno}")
 
     return {"ok": len(violations) == 0, "violations": violations}
 
@@ -410,7 +413,13 @@ def _synthesize_project_files(slug: str, template: str, prompt: str, route_diges
             "    return hashlib.sha1(hdr + data).hexdigest()\n\n"
             "def validate_strong_etag_range(etag: str, start: int, end: int, total: int) -> dict[str, int | bool]:\n"
             '    """Fail-closed E-CPU strong-ETag & inclusive HTTP 206 byte-range validator."""\n'
-            '    strong = bool(etag) and not etag.startswith("W/") and etag.startswith(\'"\') and etag.endswith(\'"\')\n'
+            "    strong = (\n"
+            "        len(etag) >= 2\n"
+            '        and not etag.startswith("W/")\n'
+            '        and etag.startswith(\'"\')\n'
+            '        and etag.endswith(\'"\')\n'
+            "        and all(ord(c) == 0x21 or (0x23 <= ord(c) <= 0x7E) for c in etag[1:-1])\n"
+            "    )\n"
             "    bounds_ok = 0 <= start <= end < total\n"
             "    return {\n"
             '        "admitted": strong and bounds_ok,\n'
@@ -483,6 +492,7 @@ def forge_project(
     allowlisted_root: Path = IFS_ROOT,
     vl_root: Path | None = None,
     template_override: str = "",
+    allow_improve: bool = False,
 ) -> dict[str, Any]:
     """Run one complete fail-closed GTN Forge project build cycle inside In-Formation-Space."""
     if not _SAFE_SLUG_RE.match(slug):
@@ -494,6 +504,20 @@ def forge_project(
     if not proj_dir.is_relative_to(proj_root):
         raise ForgeSecurityError(f"Project directory escapes sandbox: {slug!r}")
 
+    existing_manifest_path = proj_dir.joinpath("manifest.json")
+    previous_manifest_sha256 = ""
+    revision = 1
+    if proj_dir.exists():
+        if not allow_improve:
+            raise ForgeSecurityError(
+                f"Project {slug!r} already exists; pass allow_improve=True / --improve to record a new revision"
+            )
+        if existing_manifest_path.is_file():
+            prev_raw = existing_manifest_path.read_bytes().rstrip(b"\n")
+            previous_manifest_sha256 = hashlib.sha256(prev_raw).hexdigest()
+            prev_doc = json.loads(prev_raw.decode("utf-8"))
+            revision = int(prev_doc.get("revision", 1)) + 1
+
     # 1. E-CPU-style DAG observation over allowlisted files
     obs_files = list(observe_paths) if observe_paths else [IFS_ROOT.joinpath("README.md"), FORGE_ROOT.joinpath("forge_engine.py")]
     dag_observations: list[dict[str, Any]] = []
@@ -502,7 +526,8 @@ def forge_project(
         rp = Path(p).resolve()
         if not rp.is_relative_to(root_resolved) or not rp.is_file():
             raise ForgeSecurityError(f"Observed file outside allowlisted root or missing: {p!r}")
-        raw = rp.read_bytes()[:16384]
+        with rp.open("rb") as fh:
+            raw = fh.read(16384)
         combined.extend(raw)
         dag_observations.append(
             {
@@ -529,44 +554,52 @@ def forge_project(
     if not (ast_mod["ok"] and ast_test["ok"]):
         raise ForgeSecurityError(f"AST zero-float audit failed: {ast_mod['violations'] + ast_test['violations']}")
 
-    # 5. Materialize project & run real unittest with -W error::SyntaxWarning
+    mod_bytes = mod_src.encode("utf-8")
+    test_bytes = test_src.encode("utf-8")
+
+    # 5. Stage in isolated temp dir & run real unittest with -W error::SyntaxWarning
+    #    (prevents clobbering an existing working project if tests fail)
+    with tempfile.TemporaryDirectory() as stage_tmp:
+        stage_dir = Path(stage_tmp)
+        stage_dir.joinpath("observer_kernel.py").write_bytes(mod_bytes)
+        stage_dir.joinpath("test_observer_kernel.py").write_bytes(test_bytes)
+
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(stage_dir)
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-W",
+                "error::SyntaxWarning",
+                "-m",
+                "unittest",
+                "discover",
+                "-s",
+                str(stage_dir),
+                "-p",
+                "test_observer_kernel.py",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise ForgeSecurityError(f"Generated project tests failed (rc={proc.returncode}): {proc.stderr}")
+
+    # Materialize verified LF-exact bytes into project directory
     proj_dir.mkdir(parents=True, exist_ok=True)
-    mod_path = proj_dir.joinpath("observer_kernel.py")
-    test_path = proj_dir.joinpath("test_observer_kernel.py")
-    mod_path.write_text(mod_src, encoding="utf-8")
-    test_path.write_text(test_src, encoding="utf-8")
+    proj_dir.joinpath("observer_kernel.py").write_bytes(mod_bytes)
+    proj_dir.joinpath("test_observer_kernel.py").write_bytes(test_bytes)
 
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(proj_dir)
-    proc = subprocess.run(
-        [
-            sys.executable,
-            "-W",
-            "error::SyntaxWarning",
-            "-m",
-            "unittest",
-            "discover",
-            "-s",
-            str(proj_dir),
-            "-p",
-            "test_observer_kernel.py",
-        ],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        mod_path.unlink(missing_ok=True)
-        test_path.unlink(missing_ok=True)
-        raise ForgeSecurityError(f"Generated project tests failed (rc={proc.returncode}): {proc.stderr}")
-
-    mod_sha = hashlib.sha256(mod_src.encode("utf-8")).hexdigest()
-    test_sha = hashlib.sha256(test_src.encode("utf-8")).hexdigest()
+    mod_sha = hashlib.sha256(mod_bytes).hexdigest()
+    test_sha = hashlib.sha256(test_bytes).hexdigest()
 
     manifest = {
         "schema": "ifs.gtn-forge-project.v1",
         "slug": slug,
+        "revision": revision,
+        "previous_manifest_sha256": previous_manifest_sha256,
         "template": template,
         "router_mode": route["router_mode"],
         "routed_domain": route["routed_domain"],
@@ -587,11 +620,14 @@ def forge_project(
     manifest_sha = write_canonical_json(proj_dir.joinpath("manifest.json"), manifest)
 
     # 6. Append to ifs_verify-compatible append-only SHA-256 event-chain ledger
+    event_kind = "PROJECT_IMPROVED_AND_VERIFIED" if previous_manifest_sha256 else "PROJECT_FORGED_AND_VERIFIED"
     ledger_doc = append_ledger_event(
         ledger_path,
-        "PROJECT_FORGED_AND_VERIFIED",
+        event_kind,
         {
             "slug": slug,
+            "revision": revision,
+            "previous_manifest_sha256": previous_manifest_sha256,
             "template": template,
             "router_mode": route["router_mode"],
             "manifest_sha256": manifest_sha,
@@ -604,6 +640,8 @@ def forge_project(
         "schema": "ifs.gtn-forge-receipt.v1",
         "status": "COMMITTED",
         "slug": slug,
+        "revision": revision,
+        "previous_manifest_sha256": previous_manifest_sha256,
         "template": template,
         "manifest_sha256": manifest_sha,
         "ledger_event_count": ledger_doc["accounting"]["event_count"],
@@ -620,6 +658,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--prompt", required=True, help="Project or improvement prompt")
     parser.add_argument("--template", default="", help="Optional template override")
     parser.add_argument("--vl-root", default="", help="Optional path to The Virtual Layer repo for live 3-model GTN routing")
+    parser.add_argument("--improve", action="store_true", help="Allow recording a new verified revision of an existing project")
     args = parser.parse_args(argv)
 
     vl_path = Path(args.vl_root) if args.vl_root else None
@@ -628,6 +667,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prompt=args.prompt,
         vl_root=vl_path,
         template_override=args.template,
+        allow_improve=bool(args.improve),
     )
     print(json.dumps(receipt, indent=2, sort_keys=True))
     return 0 if receipt["ok"] else 1

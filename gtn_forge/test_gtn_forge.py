@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -34,6 +35,8 @@ class TestGTNForge(unittest.TestCase):
         self.assertFalse(bad_float["ok"])
         bad_div = audit_python_source_strict("x = 3 / 2\n", "bad.py")
         self.assertFalse(bad_div["ok"])
+        bad_aug_div = audit_python_source_strict("x = 4\nx /= 2\n", "bad.py")
+        self.assertFalse(bad_aug_div["ok"])
         bad_eval = audit_python_source_strict("eval('1+1')\n", "bad.py")
         self.assertFalse(bad_eval["ok"])
 
@@ -69,8 +72,42 @@ class TestGTNForge(unittest.TestCase):
                 self.assertTrue(rec["ok"])
                 self.assertEqual(rec["template"], expected_tpl)
                 self.assertEqual(rec["ledger_event_count"], expected_count)
-                self.assertTrue((proj_dir / slug / "observer_kernel.py").is_file())
-                self.assertTrue((proj_dir / slug / "manifest.json").is_file())
+                mod_file = proj_dir / slug / "observer_kernel.py"
+                test_file = proj_dir / slug / "test_observer_kernel.py"
+                man_file = proj_dir / slug / "manifest.json"
+                self.assertTrue(mod_file.is_file())
+                self.assertTrue(man_file.is_file())
+                # Bit-exact LF + on-disk SHA-256 parity with manifest.json
+                mod_raw = mod_file.read_bytes()
+                test_raw = test_file.read_bytes()
+                self.assertNotIn(b"\r\n", mod_raw)
+                self.assertNotIn(b"\r\n", test_raw)
+                man_doc = json.loads(man_file.read_text(encoding="utf-8"))
+                self.assertEqual(hashlib.sha256(mod_raw).hexdigest(), man_doc["observer_kernel_sha256"])
+                self.assertEqual(hashlib.sha256(test_raw).hexdigest(), man_doc["test_observer_kernel_sha256"])
+
+            # Re-forging existing slug without allow_improve must fail closed
+            with self.assertRaises(ForgeSecurityError):
+                forge_project(
+                    slug="obs_byte_proj",
+                    prompt="overwrite without improve",
+                    projects_dir=proj_dir,
+                    ledger_path=ledger_path,
+                )
+
+            # Explicit allow_improve=True increments revision and links previous_manifest_sha256
+            prev_manifest_sha = hashlib.sha256((proj_dir / "obs_byte_proj" / "manifest.json").read_bytes().rstrip(b"\n")).hexdigest()
+            imp = forge_project(
+                slug="obs_byte_proj",
+                prompt="stream http range etag byte vision revision 2",
+                projects_dir=proj_dir,
+                ledger_path=ledger_path,
+                allow_improve=True,
+            )
+            self.assertTrue(imp["ok"])
+            self.assertEqual(imp["revision"], 2)
+            self.assertEqual(imp["previous_manifest_sha256"], prev_manifest_sha)
+            self.assertEqual(imp["ledger_event_count"], 4)
 
             # Verify sandbox ledger with ifs_verify CLI directly
             p_canon = subprocess.run(
@@ -90,7 +127,7 @@ class TestGTNForge(unittest.TestCase):
             )
             self.assertEqual(p_chain.returncode, 0, p_chain.stderr)
             chain_out = json.loads(p_chain.stdout)
-            self.assertEqual(chain_out["event_count"], 3)
+            self.assertEqual(chain_out["event_count"], 4)
 
     def test_fail_closed_security_slug_path_and_ledger_tamper(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -126,7 +163,30 @@ class TestGTNForge(unittest.TestCase):
 
     def test_committed_inaugural_project_and_ledger_verified(self) -> None:
         self.assertTrue(DEFAULT_LEDGER_PATH.is_file())
-        self.assertTrue((PROJECTS_DIR / "continuous_byte_dag_observer" / "observer_kernel.py").is_file())
+        proj_dir = PROJECTS_DIR / "continuous_byte_dag_observer"
+        mod_file = proj_dir / "observer_kernel.py"
+        test_file = proj_dir / "test_observer_kernel.py"
+        man_file = proj_dir / "manifest.json"
+        self.assertTrue(mod_file.is_file())
+        self.assertTrue(man_file.is_file())
+
+        # Exact on-disk LF & SHA-256 parity on committed project
+        mod_raw = mod_file.read_bytes()
+        test_raw = test_file.read_bytes()
+        self.assertNotIn(b"\r\n", mod_raw)
+        self.assertNotIn(b"\r\n", test_raw)
+        man = json.loads(man_file.read_text(encoding="utf-8"))
+        self.assertEqual(hashlib.sha256(mod_raw).hexdigest(), man["observer_kernel_sha256"])
+        self.assertEqual(hashlib.sha256(test_raw).hexdigest(), man["test_observer_kernel_sha256"])
+
+        # RFC 9110 strong-ETag edge cases on committed observer_kernel
+        from gtn_forge.projects.continuous_byte_dag_observer.observer_kernel import validate_strong_etag_range
+
+        self.assertFalse(validate_strong_etag_range('"', 0, 1, 10)["admitted"])
+        self.assertFalse(validate_strong_etag_range('"a\r\nX: 1"', 0, 1, 10)["admitted"])
+        self.assertFalse(validate_strong_etag_range('"a"b"', 0, 1, 10)["admitted"])
+        self.assertTrue(validate_strong_etag_range('"strong-v2"', 0, 1, 10)["admitted"])
+
         doc = json.loads(DEFAULT_LEDGER_PATH.read_text(encoding="utf-8"))
         ver = verify_event_history(doc["event_history"], expected_head=doc["accounting"]["event_head"])
         self.assertTrue(ver["ok"])
