@@ -161,14 +161,52 @@ class AdaptiveRangePlan:
         }
 
     def verify(self) -> bool:
-        return (
-            self.plan_digest == _digest(self.unsigned_dict())
-            and self.planned_bytes == sum(item.length for item in self.ranges)
-            and self.planned_bytes <= self.budget_bytes
-            and tuple(sorted(set(self.selected_windows))) == self.selected_windows
-            and all(0 <= item.start <= item.end_inclusive < self.source_length
-                    for item in self.ranges)
-        )
+        if (
+            not _strong_etag(self.source_etag)
+            or type(self.source_length) is not int or self.source_length <= 0
+            or type(self.window_size) is not int or self.window_size <= 0
+            or type(self.budget_bytes) is not int or self.budget_bytes <= 0
+            or type(self.planned_bytes) is not int or self.planned_bytes < 0
+            or self.planned_bytes > self.budget_bytes
+            or self.strategy not in {
+                "complete", "budget-exhausted", "stratified-initial",
+                "residual-and-gap-refinement",
+            }
+        ):
+            return False
+        window_count = (self.source_length + self.window_size - 1) // self.window_size
+        if (
+            tuple(sorted(set(self.selected_windows))) != self.selected_windows
+            or any(type(index) is not int or not 0 <= index < window_count
+                   for index in self.selected_windows)
+        ):
+            return False
+        score_indices = [index for index, _score in self.scores]
+        if (
+            len(score_indices) != len(set(score_indices))
+            or set(score_indices) != set(self.selected_windows)
+            or any(type(score) is not int or score < 0 for _index, score in self.scores)
+        ):
+            return False
+
+        expected_ranges: list[ByteRange] = []
+        for index in self.selected_windows:
+            start = index * self.window_size
+            length = min(self.window_size, self.source_length - start)
+            end = start + length - 1
+            if expected_ranges and start == expected_ranges[-1].end_inclusive + 1:
+                previous = expected_ranges.pop()
+                expected_ranges.append(ByteRange(previous.start, end))
+            else:
+                expected_ranges.append(ByteRange(start, end))
+        if tuple(expected_ranges) != self.ranges:
+            return False
+        if self.planned_bytes != sum(item.length for item in self.ranges):
+            return False
+        try:
+            return self.plan_digest == _digest(self.unsigned_dict())
+        except ObservationError:
+            return False
 
 
 class AdaptiveByteObserver:
