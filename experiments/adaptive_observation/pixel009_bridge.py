@@ -10,7 +10,10 @@ import hashlib
 import json
 from typing import Any
 
-from .adaptive_observer import AdaptiveByteObserver, ObservationError
+try:
+    from .adaptive_observer import AdaptiveByteObserver, ObservationError
+except ImportError:  # unittest discovery with -s on this directory
+    from adaptive_observer import AdaptiveByteObserver, ObservationError
 
 
 def to_pixel009_observation_units(
