@@ -206,35 +206,39 @@ class AdaptiveByteObserver:
             raise ObservationError("budget_bytes must be a positive integer")
         if max_windows is not None and (type(max_windows) is not int or max_windows <= 0):
             raise ObservationError("max_windows must be a positive integer")
-        capacity = min(
-            self.window_count,
-            budget_bytes // self.window_size + (1 if self.source_length % self.window_size else 0),
-        )
+        tail_length = self.source_length - (self.window_count - 1) * self.window_size
+        full_window_count = self.window_count - 1
+        full_capacity = min(full_window_count, budget_bytes // self.window_size)
+        remaining_budget = budget_bytes - full_capacity * self.window_size
+        capacity = full_capacity + (1 if tail_length <= remaining_budget else 0)
+        if capacity == 0 and tail_length <= budget_bytes:
+            capacity = 1
         if max_windows is not None:
             capacity = min(capacity, max_windows)
-        if capacity <= 0:
-            raise ObservationError("budget is smaller than one complete observation window")
 
         known = sorted(self._observations)
-        available = [index for index in range(self.window_count) if index not in self._observations]
+        available = [
+            index for index in range(self.window_count)
+            if index not in self._observations
+            and self._window_bounds(index)[1] <= budget_bytes
+        ]
         count = min(capacity, len(available))
         if not count:
             selected: list[int] = []
             scores: list[tuple[int, int]] = []
-            strategy = "complete"
+            strategy = "complete" if not available else "budget-exhausted"
         elif not known:
-            # Deterministic stratified first look; midpoint sampling avoids edge bias.
-            selected = []
-            for slot in range(count):
-                index = min(
-                    self.window_count - 1,
-                    ((2 * slot + 1) * self.window_count) // (2 * count),
-                )
-                if index not in selected:
-                    selected.append(index)
-            for index in available:
-                if index in selected:
-                    scores.append((index, 0))
+            # Deterministic stratified first look over windows that individually fit.
+            targets = [
+                ((2 * slot + 1) * self.window_count) // (2 * count)
+                for slot in range(count)
+            ]
+            ranked_initial = sorted(
+                available,
+                key=lambda index: (min(abs(index - target) for target in targets), index),
+            )
+            selected = ranked_initial[:count]
+            scores = [(index, 0) for index in selected]
             strategy = "stratified-initial"
         else:
             ranked: list[tuple[int, int, int]] = []
@@ -253,8 +257,15 @@ class AdaptiveByteObserver:
                     score = 1_000_000 + gap * 1024
                 ranked.append((score, gap, index))
             ranked.sort(key=lambda item: (-item[0], -item[1], item[2]))
-            selected = [item[2] for item in ranked[:count]]
-            scores = [(item[2], item[0]) for item in ranked[:count]]
+            selected = []
+            scores = []
+            remaining = budget_bytes
+            for score, _gap, index in ranked:
+                length = self._window_bounds(index)[1]
+                if length <= remaining and len(selected) < count:
+                    selected.append(index)
+                    scores.append((index, score))
+                    remaining -= length
             strategy = "residual-and-gap-refinement"
 
         selected = sorted(set(selected))
