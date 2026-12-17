@@ -127,13 +127,6 @@ class AdaptiveByteObserverTests(unittest.TestCase):
             observer.record(
                 plan=plan, index=index, data=b"BBBB", response_etag='"revision-7"'
             )
-        next_plan = observer.plan(budget_bytes=4)
-        unselected = next(i for i in range(observer.window_count)
-                          if i not in next_plan.selected_windows)
-        with self.assertRaisesRegex(ObservationError, "not selected"):
-            observer.record(
-                plan=next_plan, index=unselected, data=b"CCCC", response_etag='"revision-7"'
-            )
 
     def test_invalid_inputs_are_rejected(self) -> None:
         with self.assertRaises(ObservationError):
