@@ -9,6 +9,11 @@ from experiments.adaptive_observation.filevisor_bridge import (
     FileVisorAdaptiveSession,
     FileVisorBridgeError,
 )
+from experiments.adaptive_observation.structural_vision_bridge import (
+    build_window_priority_hints,
+)
+from experiments.pixel_multifield.adaptive_observation.contracts import NoveltyReceipt
+from experiments.pixel_multifield.adaptive_observation.tokenizer import AdaptiveTokenizer
 
 
 @dataclass(frozen=True)
@@ -128,6 +133,55 @@ class FileVisorAdaptiveBridgeTests(unittest.TestCase):
         )
         self.assertEqual(second.session_receipt["observed_bytes"], 32)
         self.assertEqual(len(second.pixel_units), 4)
+
+
+    def test_filevisor_acquisition_accepts_context_bound_structural_vision_hints(self):
+        payload = b"".join((
+            bytes([61]) * (8 * 64),
+            bytes([98]) * (16 * 64),
+            bytes([135]) * (8 * 64),
+        ))
+        handle = FakeFileVisorHandle(payload)
+        session = FileVisorAdaptiveSession(
+            handle,
+            ground_version="byte-ground-v1",
+            intention_id="inspect-remote-stream",
+            intention_revision=4,
+            source_revision=0,
+            window_size=64,
+        )
+        first = session.acquire_round(budget_bytes=128)
+        self.assertEqual(first.plan.selected_windows, (8, 24))
+        tokenizer = AdaptiveTokenizer()
+        tokens = tokenizer.push_many(first.pixel_units) + tokenizer.flush()
+        self.assertEqual(len(tokens), 2)
+        receipts = tuple(
+            NoveltyReceipt(
+                token_id=token.token_id,
+                stream_id="sv-filevisor-test",
+                sequence=token.last_sequence + 1,
+                route="NOVEL" if index == 0 else "ROUTINE",
+                residual=0.8 if index == 0 else 0.0,
+                surprise_ratio=4.2 if index == 0 else 1.0,
+                novelty_ppm=1_000_000 if index == 0 else 0,
+                settled=False,
+                source_revision_id=token.source_revision_id,
+                ground_version=token.ground_version,
+                intention_id=token.intention_id,
+                intention_revision=token.intention_revision,
+            )
+            for index, token in enumerate(tokens)
+        )
+        hints = build_window_priority_hints(tokens, receipts, window_size=64)
+
+        second = session.acquire_round(
+            budget_bytes=128,
+            attention_hints=hints,
+        )
+
+        self.assertEqual(second.plan.attention_hint_digest, hints.hint_digest)
+        self.assertTrue(any(abs(index - 8) <= 1 for index in second.plan.selected_windows))
+        self.assertEqual(second.session_receipt["observed_bytes"], 256)
 
     def test_filevisor_revision_drift_refuses_the_round(self):
         handle = FakeFileVisorHandle(b"A" * 32)

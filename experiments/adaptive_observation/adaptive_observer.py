@@ -144,6 +144,7 @@ class AdaptiveRangePlan:
     planned_bytes: int
     strategy: str
     plan_digest: str
+    attention_hint_digest: str | None = None
 
     def unsigned_dict(self) -> dict[str, object]:
         return {
@@ -157,6 +158,7 @@ class AdaptiveRangePlan:
             "budget_bytes": self.budget_bytes,
             "planned_bytes": self.planned_bytes,
             "strategy": self.strategy,
+            "attention_hint_digest": self.attention_hint_digest,
             "source_bytes_materialized": 0,
         }
 
@@ -172,6 +174,15 @@ class AdaptiveRangePlan:
                 "complete", "budget-exhausted", "stratified-initial",
                 "residual-and-gap-refinement",
             }
+            or (
+                self.attention_hint_digest is not None
+                and (
+                    type(self.attention_hint_digest) is not str
+                    or len(self.attention_hint_digest) != 64
+                    or any(char not in "0123456789abcdef"
+                           for char in self.attention_hint_digest)
+                )
+            )
         ):
             return False
         window_count = (self.source_length + self.window_size - 1) // self.window_size
@@ -238,12 +249,43 @@ class AdaptiveByteObserver:
         length = min(self.window_size, self.source_length - start)
         return start, length
 
-    def plan(self, *, budget_bytes: int, max_windows: int | None = None
-             ) -> AdaptiveRangePlan:
+    def plan(
+        self,
+        *,
+        budget_bytes: int,
+        max_windows: int | None = None,
+        attention_hints: Mapping[int, int] | None = None,
+        attention_hint_digest: str | None = None,
+    ) -> AdaptiveRangePlan:
         if type(budget_bytes) is not int or budget_bytes <= 0:
             raise ObservationError("budget_bytes must be a positive integer")
         if max_windows is not None and (type(max_windows) is not int or max_windows <= 0):
             raise ObservationError("max_windows must be a positive integer")
+        if attention_hints is None:
+            if attention_hint_digest is not None:
+                raise ObservationError("attention_hint_digest requires attention_hints")
+            admitted_hints: dict[int, int] = {}
+        else:
+            if not isinstance(attention_hints, Mapping) or not attention_hints:
+                raise ObservationError("attention_hints must be a non-empty mapping")
+            if (
+                type(attention_hint_digest) is not str
+                or len(attention_hint_digest) != 64
+                or any(char not in "0123456789abcdef" for char in attention_hint_digest)
+            ):
+                raise ObservationError("attention hints require a lowercase SHA-256 digest")
+            admitted_hints = {}
+            for index, priority in attention_hints.items():
+                if (
+                    type(index) is not int
+                    or not 0 <= index < self.window_count
+                    or type(priority) is not int
+                    or not 0 <= priority <= 1_000_000
+                ):
+                    raise ObservationError("attention hint index or priority is invalid")
+                admitted_hints[index] = priority
+            if not self._observations or not set(admitted_hints).issubset(self._observations):
+                raise ObservationError("attention hints must refer only to already observed windows")
         tail_length = self.source_length - (self.window_count - 1) * self.window_size
         full_window_count = self.window_count - 1
         full_capacity = min(full_window_count, budget_bytes // self.window_size)
@@ -299,6 +341,18 @@ class AdaptiveByteObserver:
                     # starve a high-contrast interior gap even when its
                     # observed endpoints strongly disagree.
                     score = gap * 1024
+                if admitted_hints:
+                    # Predictive attention is advisory: a high-novelty observed
+                    # window raises nearby acquisition priority with inverse-
+                    # distance decay. It never creates an Observation.
+                    attention_score = max(
+                        (
+                            priority * 1024 // (abs(index - observed_index) + 1)
+                            for observed_index, priority in admitted_hints.items()
+                        ),
+                        default=0,
+                    )
+                    score += attention_score
                 ranked.append((score, gap, nearest_distance, index))
             # For equally uncertain positions inside the same observed gap,
             # sample the midpoint first. This performs balanced refinement
@@ -340,6 +394,7 @@ class AdaptiveByteObserver:
             "budget_bytes": budget_bytes,
             "planned_bytes": planned,
             "strategy": strategy,
+            "attention_hint_digest": attention_hint_digest,
             "source_bytes_materialized": 0,
         }
         return AdaptiveRangePlan(
@@ -353,6 +408,7 @@ class AdaptiveByteObserver:
             planned_bytes=planned,
             strategy=strategy,
             plan_digest=_digest(unsigned),
+            attention_hint_digest=attention_hint_digest,
         )
 
     def record(self, *, plan: AdaptiveRangePlan, index: int,

@@ -43,6 +43,31 @@ remote byte windows to request under a pinned revision and byte budget.
 Unobserved windows never become ObservationUnits. The bridge does not infer
 missing features, semantic meaning, or completeness from the sampled windows.
 
+## Structural-Vision-guided range attention
+
+`structural_vision_bridge.py` converts already-admitted PIX-009
+`NoveltyReceipt` values into a digest-bound `WindowPriorityHints` contract.
+The projection checks that each receipt matches its exact token and that all
+tokens/receipts share the same source revision, Ground, and Intention. It
+derives byte-window indices only from the tokens' source-range evidence
+references.
+
+When supplied to the planner, a high-novelty observed window raises the
+priority of nearby unobserved windows using inverse-distance decay. The hint
+manifest digest is included in the range-plan digest. Hints must refer only to
+windows already recorded by the observer; they cannot manufacture an
+ObservationUnit or claim that an unobserved region contains a feature.
+
+The optional FileVisor adapter additionally checks source ID, source revision,
+revision digest, Ground, Intention, and window-size equality before admitting
+the hints. This makes Structural Vision an attention controller over
+FileVisor-backed acquisition, not a transport or evidence authority.
+
+The policy is intentionally heuristic. Novelty is predictive and
+observer-relative; it can guide where to look next but cannot satisfy a task
+predicate. The acquisition planner still verifies the exact range bytes and
+FileVisor source revision independently.
+
 ## FileVisor runtime composition
 
 `filevisor_bridge.py` adds an optional adapter for FileVisor's
