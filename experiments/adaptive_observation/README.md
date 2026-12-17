@@ -131,6 +131,29 @@ recall is not semantic accuracy and does not predict performance on arbitrary
 files. Real-source evaluation must use revision-pinned fixtures with separately
 declared structural ground truth.
 
+### Recorded synthetic result (four rounds, 512 bytes per strategy)
+
+The CI run on the edge-priority correction produced:
+
+| Fixture | Adaptive boundary recall | Fixed uniform | Adaptive regions seen | Fixed regions seen |
+|---|---:|---:|---:|---:|
+| Three aligned boundaries | 66.7% | 0% | 3 | 4 |
+| Three offset boundaries | 33.3% | 33.3% | 2 | 4 |
+| Narrow middle region | 75.0% | 25.0% | 3 | 2 |
+| Single late boundary | 50.0% | 50.0% | 2 | 2 |
+
+The result is mixed by design. Adaptive refinement improves boundary recall
+for the aligned and narrow fixtures, matches the fixed baseline on the offset
+and late-boundary fixtures, and does not maximize broad region coverage in
+every case. The offset fixture shows why one score cannot stand in for task
+utility: equal boundary recall coexists with different region coverage.
+
+The next policy should expose an Intention-specific objective rather than
+treating boundary recall as universal. For a boundary-inspection task,
+boundary-adjacent recall may dominate; for broad classification, distinct
+region coverage may matter more. A future evaluator should report both, retain
+the full evidence set, and never tune against hidden fixture labels at runtime.
+
 ## Claim boundaries
 
 - The ETag pins a representation revision only under the source server's validator contract. It is not publisher authentication.
