@@ -30,6 +30,19 @@ The new code is deliberately small and independent. It does not import sibling r
 
 All plan budgets are per planning round. The receipt tracks cumulative observations for the session. The planner itself performs no network I/O and persists no source bytes.
 
+## PIX-009 composition
+
+`pixel009_bridge.py` converts only already-recorded windows into PIX-009
+`ObservationUnit` values. It binds each unit to the caller's source revision,
+Ground, Intention, exact range locator, and observed-window digest. The existing
+PIX-009 `AdaptiveTokenizer` remains responsible for coalescing/refining units;
+its scheduler and observer lanes remain responsible for task-relative
+measurement. This planner owns only the earlier acquisition decision: which
+remote byte windows to request under a pinned revision and byte budget.
+
+Unobserved windows never become ObservationUnits. The bridge does not infer
+missing features, semantic meaning, or completeness from the sampled windows.
+
 ## Run
 
 From the repository root:
