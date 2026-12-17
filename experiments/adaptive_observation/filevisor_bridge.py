@@ -83,6 +83,8 @@ class FileVisorAdaptiveSession:
         descriptor = handle.describe()
         if live != pinned:
             raise FileVisorBridgeError("FileVisor source changed before session admission")
+        if getattr(pinned, "strength", None) != "strong":
+            raise FileVisorBridgeError("FileVisor source pin must be strong")
         if (
             getattr(descriptor, "source_id", None) != getattr(pinned, "source_id", None)
             or getattr(descriptor, "revision_id", None) != getattr(pinned, "revision_id", None)
