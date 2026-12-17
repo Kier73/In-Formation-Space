@@ -183,6 +183,25 @@ class AdaptiveByteObserverTests(unittest.TestCase):
                 intention_revision=1,
             )
 
+
+    def test_refinement_prefers_midpoint_of_high_contrast_observed_gap(self) -> None:
+        observer = AdaptiveByteObserver(
+            source_etag='"midpoint-v1"', source_length=56, window_size=8
+        )
+        first = observer.plan(budget_bytes=16)
+        self.assertEqual(first.selected_windows, (1, 5))
+        observer.record(
+            plan=first, index=1, data=b"A" * 8, response_etag='"midpoint-v1"'
+        )
+        observer.record(
+            plan=first, index=5, data=bytes(range(8)), response_etag='"midpoint-v1"'
+        )
+
+        second = observer.plan(budget_bytes=8)
+        self.assertEqual(second.selected_windows, (3,))
+        self.assertEqual(second.strategy, "residual-and-gap-refinement")
+        self.assertTrue(second.verify())
+
     def test_invalid_inputs_are_rejected(self) -> None:
         with self.assertRaises(ObservationError):
             AdaptiveByteObserver(source_etag='W/"weak"', source_length=10)
