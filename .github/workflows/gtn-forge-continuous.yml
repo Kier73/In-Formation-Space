@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - "gtn_forge/**"
+      - "experiments/adaptive_observation/**"
       - ".github/workflows/gtn-forge-continuous.yml"
   workflow_dispatch:
     inputs:
