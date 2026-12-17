@@ -54,6 +54,9 @@ jobs:
       - name: Run adaptive byte observation tests
         run: python -m unittest discover -s experiments/adaptive_observation -p 'test_*.py' -v
 
+      - name: Report equal-budget adaptive acquisition benchmark
+        run: python -m experiments.adaptive_observation.benchmark_adaptive_observation
+
       - name: Forge audited project on workflow_dispatch
         if: github.event_name == 'workflow_dispatch'
         env:
