@@ -8,6 +8,8 @@ from adaptive_observer import (
     ObservationError,
     describe_bytes,
 )
+from pixel009_bridge import to_pixel009_observation_units
+from experiments.pixel_multifield.adaptive_observation.tokenizer import AdaptiveTokenizer
 
 
 class AdaptiveByteObserverTests(unittest.TestCase):
@@ -126,6 +128,59 @@ class AdaptiveByteObserverTests(unittest.TestCase):
         with self.assertRaisesRegex(ObservationError, "conflicting observation"):
             observer.record(
                 plan=plan, index=index, data=b"BBBB", response_etag='"revision-7"'
+            )
+
+
+    def test_bridge_emits_only_acquired_source_linked_pixel009_units(self) -> None:
+        observer = AdaptiveByteObserver(
+            source_etag='"pixel-source-v1"', source_length=32, window_size=8
+        )
+        plan = observer.plan(budget_bytes=16)
+        for index in plan.selected_windows:
+            observer.record(
+                plan=plan,
+                index=index,
+                data=bytes([65 + index]) * 8,
+                response_etag='"pixel-source-v1"',
+            )
+        units = to_pixel009_observation_units(
+            observer,
+            source_id="remote-pixel-stream",
+            source_revision=3,
+            ground_version="image-byte-ground-v1",
+            intention_id="inspect-structure",
+            intention_revision=2,
+        )
+        self.assertEqual(len(units), len(observer.observations))
+        self.assertTrue(all(unit.modality == "bytes" for unit in units))
+        self.assertTrue(all(unit.kind == "byte-window" for unit in units))
+        self.assertTrue(all(unit.source_revision == 3 for unit in units))
+        self.assertTrue(all(unit.intention_revision == 2 for unit in units))
+        self.assertEqual(
+            {unit.frame_digest for unit in units},
+            {item.sha256 for item in observer.observations},
+        )
+        self.assertEqual(
+            {unit.sequence for unit in units},
+            {item.index for item in observer.observations},
+        )
+        tokenizer = AdaptiveTokenizer()
+        tokens = tokenizer.push_many(units) + tokenizer.flush()
+        self.assertEqual(sum(token.resolution_units for token in tokens), len(units))
+        self.assertTrue(all(token.verify() for token in tokens))
+
+    def test_bridge_requires_explicit_ground_and_intention_identity(self) -> None:
+        observer = AdaptiveByteObserver(
+            source_etag='"pixel-source-v2"', source_length=8, window_size=4
+        )
+        with self.assertRaisesRegex(ObservationError, "ground_version"):
+            to_pixel009_observation_units(
+                observer,
+                source_id="remote-pixel-stream",
+                source_revision=1,
+                ground_version=" ",
+                intention_id="inspect",
+                intention_revision=1,
             )
 
     def test_invalid_inputs_are_rejected(self) -> None:
