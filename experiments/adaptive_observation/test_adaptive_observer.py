@@ -214,8 +214,8 @@ class AdaptiveByteObserverTests(unittest.TestCase):
         self.assertEqual(len(result["fixtures"]), 4)
         for fixture in result["fixtures"].values():
             self.assertTrue(fixture["equal_byte_budget"])
-            self.assertEqual(fixture["adaptive"]["bytes_observed"], 256)
-            self.assertEqual(fixture["fixed_uniform"]["bytes_observed"], 256)
+            self.assertEqual(fixture["adaptive"]["bytes_observed"], 512)
+            self.assertEqual(fixture["fixed_uniform"]["bytes_observed"], 512)
         aligned = result["fixtures"]["aligned_three_boundaries"]
         self.assertGreater(
             aligned["adaptive"]["boundary_recall_ppm"],
