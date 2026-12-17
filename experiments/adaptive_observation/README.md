@@ -111,6 +111,26 @@ receipt = observer.receipt()
 
 The sketch intentionally leaves `externally_fetched_windows` to the transport. The planner is not an HTTP client and does not establish that a remote server honored a range request. A production FileVisor adapter must independently validate status 206, exact Content-Range, total length, strong ETag equality, authorization, and source policy before passing bytes to `record`.
 
+## Equal-budget synthetic benchmark
+
+Run:
+
+```bash
+python -m experiments.adaptive_observation.benchmark_adaptive_observation
+```
+
+The benchmark compares two adaptive rounds against four fixed, evenly spaced
+windows, with exactly the same total byte budget. Four synthetic fixtures vary
+the placement and width of region boundaries. It reports selected windows,
+distinct regions observed, and boundary-adjacent-window recall.
+
+This is deliberately a falsifiable, limited experiment: a fixture where the
+adaptive policy loses to the fixed baseline is useful evidence about its
+heuristic, not a reason to hide or tune away the result. Synthetic boundary
+recall is not semantic accuracy and does not predict performance on arbitrary
+files. Real-source evaluation must use revision-pinned fixtures with separately
+declared structural ground truth.
+
 ## Claim boundaries
 
 - The ETag pins a representation revision only under the source server's validator contract. It is not publisher authentication.
