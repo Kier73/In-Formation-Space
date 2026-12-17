@@ -58,7 +58,9 @@ missing features, semantic meaning, or completeness from the sampled windows.
    their digests/features, and emits PIX-009 ObservationUnits.
 
 FileVisor remains the transport, budget, revision, and retained-observation
-authority. The planner does not open sockets or persist bytes. Retained reads
+authority. The planner does not open sockets or persist bytes. Receipts distinguish bytes
+returned to the interpreter from backing-source byte/request counter deltas,
+so a retained read is not misreported as a network transfer. Retained reads
 may be reused by FileVisor only when its own source-revision checks admit them.
 The bridge requires a strong FileVisor revision pin and a strong ETag.
 
