@@ -1,0 +1,95 @@
+# Adaptive byte observation — experiment 001
+
+**Status:** bounded prototype; transport-neutral planner, not a network client.
+
+## Question
+
+Can an observer acquire a useful structural picture of a remote byte-addressed source without reading the entire object, then spend later read budgets where the current evidence suggests the greatest unresolved structural contrast?
+
+This experiment combines three existing lines of work:
+
+- [E-CPU](https://github.com/Kier73/E-CPU): INTERNET-native service state, conditional requests, revision-aware observation, and recoverable computation.
+- [FileVisor](https://github.com/Kier73/FileVisor): remote-backed address spaces, explicit retention, source revalidation, and the distinction between committed work and published results.
+- [Intelligent Emulation](https://github.com/Kier73/Intelligent-Emulation): range-first sensing, source-linked observations, Structural Vision interchange, and bounded model/evidence separation.
+- [Structural Vision](https://github.com/Kier73/Structural-Vision): multi-resolution observation, structural residuals, uncertainty, and active attention.
+- This repository's [continuous byte DAG observer](../../gtn_forge/projects/continuous_byte_dag_observer/observer_kernel.py): integer-only byte-window summaries and strong-ETag range admission.
+
+The new code is deliberately small and independent. It does not import sibling repositories or silently claim their verification status.
+
+## What it does
+
+`adaptive_observer.py` provides:
+
+1. A source session pinned to one strong ETag and exact source length.
+2. Integer-only byte-window signatures: unique byte count, scaled mean, printable/zero/high-byte ratios, and transition ratio.
+3. A stratified first-look plan when no windows have been observed.
+4. A deterministic refinement plan that scores unobserved windows using the contrast between nearest observed neighbours and the distance between those neighbours.
+5. Exact coalescing of adjacent selected windows into inclusive HTTP-style byte ranges.
+6. A record operation that accepts only planned windows, exact returned lengths, and the original strong ETag.
+7. A digest-bound receipt listing observed windows and total acquired bytes.
+
+All plan budgets are per planning round. The receipt tracks cumulative observations for the session. The planner itself performs no network I/O and persists no source bytes.
+
+## Run
+
+From the repository root:
+
+```bash
+python -m unittest discover -s experiments/adaptive_observation -p 'test_*.py' -v
+```
+
+The module has no third-party dependencies.
+
+## Example
+
+```python
+from adaptive_observer import AdaptiveByteObserver
+
+observer = AdaptiveByteObserver(
+    source_etag='"object-revision-17"',
+    source_length=1_000_000,
+    window_size=4096,
+)
+
+first_plan = observer.plan(budget_bytes=16_384)
+assert first_plan.verify()
+
+# A separately admitted transport fetches each selected range with If-Match
+# and validates the HTTP 206 Content-Range and ETag before returning bytes.
+# Split coalesced response bodies back into their exact selected windows.
+for index, window_bytes in externally_fetched_windows:
+    observer.record(
+        plan=first_plan,
+        index=index,
+        data=window_bytes,
+        response_etag='"object-revision-17"',
+    )
+
+next_plan = observer.plan(budget_bytes=16_384)
+receipt = observer.receipt()
+```
+
+The sketch intentionally leaves `externally_fetched_windows` to the transport. The planner is not an HTTP client and does not establish that a remote server honored a range request. A production FileVisor adapter must independently validate status 206, exact Content-Range, total length, strong ETag equality, authorization, and source policy before passing bytes to `record`.
+
+## Claim boundaries
+
+- The ETag pins a representation revision only under the source server's validator contract. It is not publisher authentication.
+- The digest identifies the bytes supplied to the planner. It does not prove the server supplied the correct bytes.
+- The signature is a compact structural descriptor, not a semantic embedding or content classifier.
+- The refinement score is a heuristic acquisition priority. It is not a calibrated probability, prediction of unseen content, or proof that the selected windows are globally optimal.
+- A successful plan verification checks its own canonical digest and bounded accounting. It does not verify a remote response.
+- No source bytes are retained by the planner; the caller controls buffers, artifacts, and retention.
+- A changed ETag causes refusal. Re-observation under a new revision should begin a new session rather than mixing revisions.
+
+## Next experiments
+
+1. Compare uniform sampling, stratified sampling, and residual/gap refinement on synthetic streams with known boundaries.
+2. Measure byte budget, request count, coverage, boundary-detection recall, and time-to-first-useful-observation.
+3. Compare the heuristic selector against the exact finite observer and cost-aware acquisition planners in Intelligent Emulation.
+4. Add a FileVisor transport adapter only after its HTTP range and source-revalidation contracts are independently exercised.
+5. Feed the resulting source-linked windows into Structural Vision and retain candidate interpretations separately from acquired observations.
+6. Test restart/rejoin with an explicit checkpoint that references retained window observations rather than embedding a remote source copy.
+
+## Provenance
+
+This experiment is a new, standalone implementation inspired by the public source paths linked above. No sibling repository source code has been copied into this directory. Cross-project integration remains a planned adapter step, not an accomplished runtime connection.
