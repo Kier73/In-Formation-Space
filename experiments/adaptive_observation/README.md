@@ -43,6 +43,33 @@ remote byte windows to request under a pinned revision and byte budget.
 Unobserved windows never become ObservationUnits. The bridge does not infer
 missing features, semantic meaning, or completeness from the sampled windows.
 
+## FileVisor runtime composition
+
+`filevisor_bridge.py` adds an optional adapter for FileVisor's
+`VirtualResourceHandle`. It:
+
+1. Revalidates and pins the FileVisor source before planning.
+2. Uses FileVisor's own bounded `read(..., retain=False, use_retained=True)`
+   path for each coalesced range.
+3. Checks the returned source/revision identity, exact range coordinates,
+   total length, byte count, and HTTP-range status.
+4. Revalidates the source after every read and refuses revision drift.
+5. Splits coalesced responses into the exact selected windows, records only
+   their digests/features, and emits PIX-009 ObservationUnits.
+
+FileVisor remains the transport, budget, revision, and retained-observation
+authority. The planner does not open sockets or persist bytes. Receipts distinguish bytes
+returned to the interpreter from backing-source byte/request counter deltas,
+so a retained read is not misreported as a network transfer. Retained reads
+may be reused by FileVisor only when its own source-revision checks admit them.
+The bridge requires a strong FileVisor revision pin and a strong ETag.
+
+This is an optional integration surface: the core planner still runs without
+FileVisor installed. The test suite uses a contract-faithful fake handle so the
+bridge's admission logic can be tested in the repository's normal zero-extra-
+dependency CI; FileVisor's own runtime tests remain the authority for its
+transport and recovery implementation.
+
 ## Run
 
 From the repository root:

@@ -24,6 +24,7 @@ def to_pixel009_observation_units(
     ground_version: str,
     intention_id: str,
     intention_revision: int,
+    source_revision_id: str | None = None,
 ) -> tuple[Any, ...]:
     """Convert only recorded windows into source-linked PIX-009 ObservationUnits.
 
@@ -53,19 +54,26 @@ def to_pixel009_observation_units(
             "PIX-009 contracts are required for this optional bridge"
         ) from exc
 
-    revision_body = {
-        "schema": "ifs.pixel009.byte-source-revision.v1",
-        "source_id": source_id,
-        "source_revision": source_revision,
-        "source_etag": observer.source_etag,
-        "source_length": observer.source_length,
-    }
-    source_revision_id = hashlib.sha256(
-        json.dumps(
-            revision_body, sort_keys=True, separators=(",", ":"),
-            ensure_ascii=True, allow_nan=False,
-        ).encode("ascii")
-    ).hexdigest()
+    if source_revision_id is None:
+        revision_body = {
+            "schema": "ifs.pixel009.byte-source-revision.v1",
+            "source_id": source_id,
+            "source_revision": source_revision,
+            "source_etag": observer.source_etag,
+            "source_length": observer.source_length,
+        }
+        source_revision_id = hashlib.sha256(
+            json.dumps(
+                revision_body, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=True, allow_nan=False,
+            ).encode("ascii")
+        ).hexdigest()
+    elif (
+        type(source_revision_id) is not str
+        or len(source_revision_id) != 64
+        or any(char not in "0123456789abcdef" for char in source_revision_id)
+    ):
+        raise ObservationError("source_revision_id must be a lowercase SHA-256 digest")
 
     units = []
     for item in observer.observations:
