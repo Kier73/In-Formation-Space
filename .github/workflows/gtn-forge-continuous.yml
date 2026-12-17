@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "gtn_forge/**"
+      - "experiments/adaptive_observation/**"
       - ".github/workflows/gtn-forge-continuous.yml"
   pull_request:
     paths:
@@ -47,6 +48,9 @@ jobs:
           python -W error::SyntaxWarning -m unittest gtn_forge/test_gtn_forge.py -v
           python -m ifs_verify canonical-check gtn_forge/ledger.json
           python -m ifs_verify event-chain gtn_forge/ledger.json
+
+      - name: Run adaptive byte observation tests
+        run: python -m unittest discover -s experiments/adaptive_observation -p 'test_*.py' -v
 
       - name: Forge audited project on workflow_dispatch
         if: github.event_name == 'workflow_dispatch'
