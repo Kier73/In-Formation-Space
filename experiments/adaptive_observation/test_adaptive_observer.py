@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+import hashlib
+import unittest
+
+from adaptive_observer import (
+    AdaptiveByteObserver,
+    ObservationError,
+    describe_bytes,
+)
+
+
+class AdaptiveByteObserverTests(unittest.TestCase):
+    def test_integer_signature_is_deterministic_and_bounded(self) -> None:
+        first = describe_bytes(b"AAAA")
+        self.assertEqual(first, describe_bytes(b"AAAA"))
+        self.assertEqual(first.unique_values, 1)
+        self.assertEqual(first.mean_q8, ord("A") * 256)
+        self.assertEqual(first.printable_ppm, 1_000_000)
+        self.assertEqual(first.transition_ppm, 0)
+
+    def test_initial_plan_is_stratified_and_source_bound(self) -> None:
+        observer = AdaptiveByteObserver(
+            source_etag='"revision-1"', source_length=4096, window_size=512
+        )
+        plan = observer.plan(budget_bytes=1024)
+        self.assertTrue(plan.verify())
+        self.assertEqual(len(plan.selected_windows), 2)
+        self.assertEqual(plan.strategy, "stratified-initial")
+        self.assertEqual(plan.planned_bytes, 1024)
+        self.assertEqual(plan.source_etag, '"revision-1"')
+
+    def test_budget_respects_short_tail_window(self) -> None:
+        observer = AdaptiveByteObserver(
+            source_etag='"tail-v1"', source_length=10, window_size=4
+        )
+        plan = observer.plan(budget_bytes=8)
+        self.assertTrue(plan.verify())
+        self.assertEqual(plan.planned_bytes, 6)
+        self.assertLessEqual(plan.planned_bytes, 8)
+        self.assertEqual(plan.selected_windows, (0, 2))
+
+        tail_only = AdaptiveByteObserver(
+            source_etag='"tail-v1"', source_length=10, window_size=4
+        ).plan(budget_bytes=2)
+        self.assertEqual(tail_only.selected_windows, (2,))
+        self.assertEqual(tail_only.planned_bytes, 2)
+
+    def test_record_binds_exact_range_revision_and_digest(self) -> None:
+        observer = AdaptiveByteObserver(
+            source_etag='"revision-2"', source_length=12, window_size=4
+        )
+        plan = observer.plan(budget_bytes=4)
+        index = plan.selected_windows[0]
+        payload = bytes([index + 1]) * 4
+        item = observer.record(
+            plan=plan, index=index, data=payload, response_etag='"revision-2"'
+        )
+        self.assertEqual(item.offset, index * 4)
+        self.assertEqual(item.length, 4)
+        self.assertEqual(item.sha256, hashlib.sha256(payload).hexdigest())
+        self.assertEqual(observer.receipt()["observed_bytes"], 4)
+
+    def test_changed_or_weak_etag_is_rejected(self) -> None:
+        observer = AdaptiveByteObserver(
+            source_etag='"revision-3"', source_length=8, window_size=4
+        )
+        plan = observer.plan(budget_bytes=4)
+        index = plan.selected_windows[0]
+        with self.assertRaisesRegex(ObservationError, "ETag changed"):
+            observer.record(
+                plan=plan, index=index, data=b"data", response_etag='"revision-4"'
+            )
+        with self.assertRaisesRegex(ObservationError, "strong ETag"):
+            AdaptiveByteObserver(
+                source_etag='W/"weak"', source_length=8, window_size=4
+            )
+
+    def test_wrong_length_and_unplanned_window_are_rejected(self) -> None:
+        observer = AdaptiveByteObserver(
+            source_etag='"revision-5"', source_length=12, window_size=4
+        )
+        plan = observer.plan(budget_bytes=4)
+        index = plan.selected_windows[0]
+        with self.assertRaisesRegex(ObservationError, "exactly cover"):
+            observer.record(
+                plan=plan, index=index, data=b"short", response_etag='"revision-5"'
+            )
+        unselected = next(i for i in range(observer.window_count) if i not in plan.selected_windows)
+        with self.assertRaisesRegex(ObservationError, "not selected"):
+            observer.record(
+                plan=plan, index=unselected, data=b"data", response_etag='"revision-5"'
+            )
+
+    def test_second_round_uses_observed_contrast_and_gap(self) -> None:
+        observer = AdaptiveByteObserver(
+            source_etag='"revision-6"', source_length=64, window_size=8
+        )
+        first = observer.plan(budget_bytes=16)
+        for index in first.selected_windows:
+            payload = (b"A" * 8) if index < 4 else bytes(range(8))
+            observer.record(
+                plan=first, index=index, data=payload, response_etag='"revision-6"'
+            )
+        second = observer.plan(budget_bytes=16)
+        self.assertTrue(second.verify())
+        self.assertEqual(second.strategy, "residual-and-gap-refinement")
+        self.assertTrue(set(second.selected_windows).isdisjoint(first.selected_windows))
+        self.assertLessEqual(second.planned_bytes, 16)
+
+    def test_plan_tampering_and_conflicting_observation_fail_closed(self) -> None:
+        observer = AdaptiveByteObserver(
+            source_etag='"revision-7"', source_length=8, window_size=4
+        )
+        plan = observer.plan(budget_bytes=4)
+        index = plan.selected_windows[0]
+        from dataclasses import replace
+        tampered = replace(plan, planned_bytes=plan.planned_bytes + 1)
+        with self.assertRaisesRegex(ObservationError, "plan digest"):
+            observer.record(
+                plan=tampered, index=index, data=b"data", response_etag='"revision-7"'
+            )
+        observer.record(
+            plan=plan, index=index, data=b"AAAA", response_etag='"revision-7"'
+        )
+        next_plan = observer.plan(budget_bytes=4)
+        with self.assertRaisesRegex(ObservationError, "not selected"):
+            observer.record(
+                plan=next_plan, index=index, data=b"BBBB", response_etag='"revision-7"'
+            )
+
+    def test_invalid_inputs_are_rejected(self) -> None:
+        with self.assertRaises(ObservationError):
+            AdaptiveByteObserver(source_etag='W/"weak"', source_length=10)
+        with self.assertRaises(ObservationError):
+            AdaptiveByteObserver(source_etag='"ok"', source_length=0)
+        with self.assertRaises(ObservationError):
+            AdaptiveByteObserver(source_etag='"ok"', source_length=10, window_size=0)
+        observer = AdaptiveByteObserver(source_etag='"ok"', source_length=10)
+        with self.assertRaises(ObservationError):
+            observer.plan(budget_bytes=0)
+        with self.assertRaises(ObservationError):
+            describe_bytes(b"")
+
+
+if __name__ == "__main__":
+    unittest.main()
