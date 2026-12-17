@@ -12,6 +12,7 @@ on:
     paths:
       - "experiments/pixel_multifield/**"
       - "experiments/pixel_token_ablation/**"
+      - "experiments/adaptive_observation/**"
       - "reports/PIXEL_MULTIFIELD_DYNAMIC_GROUNDS_V0_01.md"
       - ".github/workflows/pixel-multifield.yml"
 
