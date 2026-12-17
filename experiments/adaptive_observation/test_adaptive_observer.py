@@ -202,6 +202,32 @@ class AdaptiveByteObserverTests(unittest.TestCase):
         self.assertEqual(second.strategy, "residual-and-gap-refinement")
         self.assertTrue(second.verify())
 
+
+    def test_synthetic_benchmark_compares_equal_budgets_without_universal_claim(self) -> None:
+        from benchmark_adaptive_observation import run_benchmark
+
+        result = run_benchmark()
+        self.assertEqual(
+            result["schema"],
+            "ifs.adaptive-observation.synthetic-benchmark.v1",
+        )
+        self.assertEqual(len(result["fixtures"]), 4)
+        for fixture in result["fixtures"].values():
+            self.assertTrue(fixture["equal_byte_budget"])
+            self.assertEqual(fixture["adaptive"]["bytes_observed"], 256)
+            self.assertEqual(fixture["fixed_uniform"]["bytes_observed"], 256)
+        aligned = result["fixtures"]["aligned_three_boundaries"]
+        self.assertGreater(
+            aligned["adaptive"]["boundary_recall_ppm"],
+            aligned["fixed_uniform"]["boundary_recall_ppm"],
+        )
+        offset = result["fixtures"]["offset_three_boundaries"]
+        self.assertNotEqual(
+            offset["adaptive"]["boundary_recall_ppm"],
+            aligned["adaptive"]["boundary_recall_ppm"],
+        )
+        self.assertIn("not", result["claim_boundary"])
+
     def test_invalid_inputs_are_rejected(self) -> None:
         with self.assertRaises(ObservationError):
             AdaptiveByteObserver(source_etag='W/"weak"', source_length=10)
