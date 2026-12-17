@@ -88,6 +88,7 @@ class FileVisorAdaptiveSession:
         if (
             getattr(descriptor, "source_id", None) != getattr(pinned, "source_id", None)
             or getattr(descriptor, "revision_id", None) != getattr(pinned, "revision_id", None)
+            or getattr(descriptor, "revision_strength", None) != "strong"
             or getattr(descriptor, "size", None) != handle.total_bytes
         ):
             raise FileVisorBridgeError("FileVisor descriptor disagrees with its revision pin")
