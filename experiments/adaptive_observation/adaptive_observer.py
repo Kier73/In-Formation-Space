@@ -279,7 +279,7 @@ class AdaptiveByteObserver:
             scores = [(index, 0) for index in selected]
             strategy = "stratified-initial"
         else:
-            ranked: list[tuple[int, int, int]] = []
+            ranked: list[tuple[int, int, int, int]] = []
             for index in available:
                 left = max((item for item in known if item < index), default=None)
                 right = min((item for item in known if item > index), default=None)
@@ -288,17 +288,22 @@ class AdaptiveByteObserver:
                     right_sig = self._observations[right].signature
                     contrast = _distance(left_sig, right_sig)
                     gap = right - left
+                    nearest_distance = min(index - left, right - index)
                     score = contrast * gap + (gap * 1024)
                 else:
                     nearest = left if left is not None else right
                     gap = abs(index - nearest) if nearest is not None else self.window_count
+                    nearest_distance = gap
                     score = 1_000_000 + gap * 1024
-                ranked.append((score, gap, index))
-            ranked.sort(key=lambda item: (-item[0], -item[1], item[2]))
+                ranked.append((score, gap, nearest_distance, index))
+            # For equally uncertain positions inside the same observed gap,
+            # sample the midpoint first. This performs balanced refinement
+            # rather than clustering several reads at one arbitrary edge.
+            ranked.sort(key=lambda item: (-item[0], -item[1], -item[2], item[3]))
             selected = []
             scores = []
             remaining = budget_bytes
-            for score, _gap, index in ranked:
+            for score, _gap, _nearest_distance, index in ranked:
                 length = self._window_bounds(index)[1]
                 if length <= remaining and len(selected) < count:
                     selected.append(index)
