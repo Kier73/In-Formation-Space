@@ -97,11 +97,14 @@ class FileVisorAdaptiveSession:
         self.source_revision_id = pinned.revision_id
         self.source_length = handle.total_bytes
         self._pinned = pinned
-        self.observer = AdaptiveByteObserver(
-            source_etag=etag,
-            source_length=self.source_length,
-            window_size=window_size,
-        )
+        try:
+            self.observer = AdaptiveByteObserver(
+                source_etag=etag,
+                source_length=self.source_length,
+                window_size=window_size,
+            )
+        except ObservationError as exc:
+            raise FileVisorBridgeError(str(exc)) from exc
 
     def _assert_current(self) -> None:
         live = self.handle.revalidate()
