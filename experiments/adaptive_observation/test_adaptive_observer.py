@@ -184,6 +184,36 @@ class AdaptiveByteObserverTests(unittest.TestCase):
             )
 
 
+
+    def test_high_contrast_interior_gap_outranks_unobserved_edges(self) -> None:
+        observer = AdaptiveByteObserver(
+            source_etag='"edge-priority-v1"',
+            source_length=32 * 64,
+            window_size=64,
+        )
+        first = observer.plan(budget_bytes=128)
+        self.assertEqual(first.selected_windows, (8, 24))
+        observer.record(
+            plan=first,
+            index=8,
+            data=bytes([61]) * 64,
+            response_etag='"edge-priority-v1"',
+        )
+        observer.record(
+            plan=first,
+            index=24,
+            data=bytes([98]) * 64,
+            response_etag='"edge-priority-v1"',
+        )
+
+        second = observer.plan(budget_bytes=128)
+        self.assertEqual(second.strategy, "residual-and-gap-refinement")
+        self.assertTrue(second.selected_windows)
+        self.assertTrue(all(8 < index < 24 for index in second.selected_windows))
+        self.assertNotIn(0, second.selected_windows)
+        self.assertNotIn(31, second.selected_windows)
+        self.assertTrue(second.verify())
+
     def test_refinement_prefers_midpoint_of_high_contrast_observed_gap(self) -> None:
         observer = AdaptiveByteObserver(
             source_etag='"midpoint-v1"', source_length=56, window_size=8
@@ -214,8 +244,8 @@ class AdaptiveByteObserverTests(unittest.TestCase):
         self.assertEqual(len(result["fixtures"]), 4)
         for fixture in result["fixtures"].values():
             self.assertTrue(fixture["equal_byte_budget"])
-            self.assertEqual(fixture["adaptive"]["bytes_observed"], 256)
-            self.assertEqual(fixture["fixed_uniform"]["bytes_observed"], 256)
+            self.assertEqual(fixture["adaptive"]["bytes_observed"], 512)
+            self.assertEqual(fixture["fixed_uniform"]["bytes_observed"], 512)
         aligned = result["fixtures"]["aligned_three_boundaries"]
         self.assertGreater(
             aligned["adaptive"]["boundary_recall_ppm"],

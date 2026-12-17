@@ -50,7 +50,7 @@ def acquire_adaptive(payload: bytes) -> tuple[int, ...]:
         source_length=len(payload),
         window_size=WINDOW_SIZE,
     )
-    for _round in range(2):
+    for _round in range(4):
         plan = observer.plan(budget_bytes=ROUND_BUDGET)
         if not plan.selected_windows:
             break
@@ -67,7 +67,7 @@ def acquire_adaptive(payload: bytes) -> tuple[int, ...]:
 
 def acquire_fixed_uniform() -> tuple[int, ...]:
     """Four predetermined centre-stratified samples; no feedback between reads."""
-    count = (2 * ROUND_BUDGET) // WINDOW_SIZE
+    count = (4 * ROUND_BUDGET) // WINDOW_SIZE
     return tuple(
         ((2 * slot + 1) * WINDOW_COUNT) // (2 * count)
         for slot in range(count)
@@ -116,7 +116,7 @@ def run_benchmark() -> dict[str, object]:
         "schema": "ifs.adaptive-observation.synthetic-benchmark.v1",
         "window_size": WINDOW_SIZE,
         "window_count": WINDOW_COUNT,
-        "bytes_per_strategy": 4 * WINDOW_SIZE,
+        "bytes_per_strategy": 8 * WINDOW_SIZE,
         "fixtures": results,
         "claim_boundary": (
             "Synthetic deterministic comparison only; boundary recall is not "

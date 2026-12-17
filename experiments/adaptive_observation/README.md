@@ -119,7 +119,7 @@ Run:
 python -m experiments.adaptive_observation.benchmark_adaptive_observation
 ```
 
-The benchmark compares two adaptive rounds against four fixed, evenly spaced
+The benchmark compares four adaptive rounds against eight fixed, evenly spaced
 windows, with exactly the same total byte budget. Four synthetic fixtures vary
 the placement and width of region boundaries. It reports selected windows,
 distinct regions observed, and boundary-adjacent-window recall.

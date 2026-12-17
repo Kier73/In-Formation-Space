@@ -294,7 +294,11 @@ class AdaptiveByteObserver:
                     nearest = left if left is not None else right
                     gap = abs(index - nearest) if nearest is not None else self.window_count
                     nearest_distance = gap
-                    score = 1_000_000 + gap * 1024
+                    # Edge exploration remains eligible, but must not receive
+                    # an unconditional million-point bonus. That bonus can
+                    # starve a high-contrast interior gap even when its
+                    # observed endpoints strongly disagree.
+                    score = gap * 1024
                 ranked.append((score, gap, nearest_distance, index))
             # For equally uncertain positions inside the same observed gap,
             # sample the midpoint first. This performs balanced refinement
