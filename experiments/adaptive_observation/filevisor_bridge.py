@@ -26,7 +26,9 @@ class FileVisorRangeReceipt:
     content_sha256: str
     source_revision_id: str
     scope: str
-    bytes_transferred: int
+    bytes_returned: int
+    source_bytes_delta: int | None
+    source_requests_delta: int | None
     response_status: int
 
 
@@ -134,11 +136,28 @@ class FileVisorAdaptiveSession:
         receipts: list[FileVisorRangeReceipt] = []
         for byte_range in plan.ranges:
             self._assert_current()
+            source = getattr(self.handle, "source", None)
+            bytes_before = getattr(source, "bytes_transferred", None)
+            requests_before = getattr(source, "request_count", None)
             observation = self.handle.read(
                 byte_range.start,
                 byte_range.length,
                 retain=False,
                 use_retained=True,
+            )
+            bytes_after = getattr(source, "bytes_transferred", None)
+            requests_after = getattr(source, "request_count", None)
+            source_bytes_delta = (
+                bytes_after - bytes_before
+                if type(bytes_before) is int and type(bytes_after) is int
+                and bytes_after >= bytes_before
+                else None
+            )
+            source_requests_delta = (
+                requests_after - requests_before
+                if type(requests_before) is int and type(requests_after) is int
+                and requests_after >= requests_before
+                else None
             )
             data = getattr(observation, "data", None)
             expected_end = byte_range.end_inclusive
@@ -163,7 +182,9 @@ class FileVisorAdaptiveSession:
                 content_sha256=hashlib.sha256(data).hexdigest(),
                 source_revision_id=self.source_revision_id,
                 scope=str(getattr(observation, "scope", "unknown")),
-                bytes_transferred=len(data),
+                bytes_returned=len(data),
+                source_bytes_delta=source_bytes_delta,
+                source_requests_delta=source_requests_delta,
                 response_status=206,
             ))
 
