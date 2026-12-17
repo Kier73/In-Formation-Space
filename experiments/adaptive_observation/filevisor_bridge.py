@@ -13,6 +13,7 @@ from typing import Any
 
 from .adaptive_observer import AdaptiveByteObserver, AdaptiveRangePlan, ObservationError
 from .pixel009_bridge import to_pixel009_observation_units
+from .structural_vision_bridge import WindowPriorityHints
 
 
 class FileVisorBridgeError(ObservationError):
@@ -126,12 +127,42 @@ class FileVisorAdaptiveSession:
         *,
         budget_bytes: int,
         max_windows: int | None = None,
+        attention_hints: WindowPriorityHints | None = None,
     ) -> FileVisorAcquisition:
-        """Acquire one planned round, revalidating the source around every read."""
+        """Acquire one planned round, revalidating the source around every read.
+
+        Optional Structural-Vision novelty hints may reprioritize windows near
+        already-observed tokens. They must match this exact source/Ground/
+        Intention context and never become observations themselves.
+        """
         self._assert_current()
+        hint_mapping = None
+        hint_digest = None
+        if attention_hints is not None:
+            if (
+                not isinstance(attention_hints, WindowPriorityHints)
+                or not attention_hints.verify()
+            ):
+                raise FileVisorBridgeError("invalid Structural-Vision attention hints")
+            if (
+                attention_hints.source_id != self.source_id
+                or attention_hints.source_revision != self.source_revision
+                or attention_hints.source_revision_id != self.source_revision_id
+                or attention_hints.ground_version != self.ground_version
+                or attention_hints.intention_id != self.intention_id
+                or attention_hints.intention_revision != self.intention_revision
+                or attention_hints.window_size != self.observer.window_size
+            ):
+                raise FileVisorBridgeError(
+                    "Structural-Vision attention hints belong to another source/Ground/Intention"
+                )
+            hint_mapping = attention_hints.as_mapping()
+            hint_digest = attention_hints.hint_digest
         plan = self.observer.plan(
             budget_bytes=budget_bytes,
             max_windows=max_windows,
+            attention_hints=hint_mapping,
+            attention_hint_digest=hint_digest,
         )
         receipts: list[FileVisorRangeReceipt] = []
         for byte_range in plan.ranges:
