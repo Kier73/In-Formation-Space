@@ -5,12 +5,14 @@ on:
     paths:
       - "experiments/pixel_multifield/**"
       - "experiments/pixel_token_ablation/**"
+      - "experiments/adaptive_observation/**"
       - "reports/PIXEL_MULTIFIELD_DYNAMIC_GROUNDS_V0_01.md"
       - ".github/workflows/pixel-multifield.yml"
   pull_request:
     paths:
       - "experiments/pixel_multifield/**"
       - "experiments/pixel_token_ablation/**"
+      - "experiments/adaptive_observation/**"
       - "reports/PIXEL_MULTIFIELD_DYNAMIC_GROUNDS_V0_01.md"
       - ".github/workflows/pixel-multifield.yml"
 
@@ -129,6 +131,11 @@ jobs:
         run: |
           python -m unittest discover \
             -s experiments/pixel_multifield/adaptive_observation -p 'test_*.py' -v
+      - name: Verify Structural-Vision-guided FileVisor range attention
+        run: |
+          python -m unittest discover \
+            -s experiments/adaptive_observation \
+            -p 'test_structural_vision_runtime.py' -v
       - name: Run PIX-009 virtual adaptive-observation experiments
         run: |
           python experiments/pixel_multifield/adaptive_observation/run_virtual_experiments.py \
