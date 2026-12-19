@@ -73,9 +73,12 @@ class WindowPriorityHints:
         return dict(self.priorities)
 
 
-def _window_index(evidence_ref: str, window_size: int) -> int:
-    if not isinstance(evidence_ref, str) or not evidence_ref.startswith("source-range://"):
-        raise ValueError("token evidence reference is not a source-range locator")
+def _window_index(evidence_ref: str, window_size: int, source_id: str) -> int:
+    if type(source_id) is not str or not source_id.strip():
+        raise ValueError("source_id must be non-empty text")
+    expected_prefix = f"source-range://{source_id}/etag/"
+    if not isinstance(evidence_ref, str) or not evidence_ref.startswith(expected_prefix):
+        raise ValueError("token evidence reference belongs to another source or is not a source-range locator")
     try:
         _prefix, coordinates = evidence_ref.rsplit("/bytes/", 1)
         offset_text, length_text = coordinates.split("/", 1)
@@ -140,7 +143,7 @@ def build_window_priority_hints(
         ):
             raise ValueError("novelty receipt context differs from its token")
         for evidence_ref in token.evidence_refs:
-            index = _window_index(evidence_ref, window_size)
+            index = _window_index(evidence_ref, window_size, token.source_id)
             priorities[index] = max(priorities.get(index, 0), receipt.novelty_ppm)
         receipt_body.append({
             "token_id": receipt.token_id,
