@@ -37,6 +37,16 @@ Every objective is identified by `objective_id` and positive `objective_revision
 
 ## E-CPU composition: many sources, one bounded observer fabric
 
+E-CPU already contains a more complete intention-aware Internet ranking primitive than the first design pass accounted for: **INTERNET-008** (`mailcpu/internet_distinguishability_attention.py`). It composes actual VGI `score_partial_probe` counterfactual distinguishability with native E-CPU `plan_sufficiency` over a receiver-supplied finite Ground. It ranks only already-qualified native candidates; it binds the exact Ground/context and local authority digest; and its tests demonstrate that the structurally broadest first probe can differ from the probe that best resolves the Intention. It also explicitly keeps expected-gain estimates out of ranking when the VGI scenario weights do not support them. This is the preferred upstream candidate-ranking engine for source selection, subject to its bounded hypothetical-model and receiver-owned capability limits. Do not rebuild its VGI/E-CPU sufficiency logic inside FileVisor.
+
+The intended composition is now three distinct decisions:
+
+1. **Which source/operation should be inspected next?** Reuse INTERNET-008's receiver-installed VGI + E-CPU sufficiency ranking over already-qualified candidate offers, where its finite Ground and offer contracts accurately model the source task.
+2. **Which byte ranges inside that source are most useful?** Use PIX-013's task-relative inquiry frontier and PIX-014's empirically bound measurement costs to select a probe, then translate its declared evidence partition into candidate range priorities. Structural Vision may contribute advisory local attention only from already observed windows.
+3. **When may the next source-session round consume resources?** Use FAB-014's recursive least-served allocation over the source-session offers.
+
+These decisions must not be collapsed into one opaque score. Their separate digests, cost dimensions, and evidence grades remain visible in the combined plan.
+
 E-CPU FAB-014 already provides the right primitive for allocating observation work across recursive scopes. Its `mailcpu/attention.py` planner is sparse, deterministic, advisory, and digest-bound. It allocates a four-dimensional integer vector:
 
 - scheduler quanta,
@@ -87,6 +97,7 @@ The Structural Vision evidence locator parser now requires the locator's source 
 - E-CPU `docs/FAB_013_NATIVE_ATTENTION_COMPOSITION.md`
 - E-CPU `docs/FAB_014_RECURSIVE_ATTENTION.md`
 - E-CPU `mailcpu/intention_sufficiency.py` and `mailcpu/intention_observer_bridge.py`
+- E-CPU `mailcpu/internet_distinguishability_attention.py` (INTERNET-008)
 - E-CPU `mailcpu/attention.py`
 - In-Formation-Space `experiments/adaptive_observation/adaptive_observer.py`
 - In-Formation-Space `experiments/adaptive_observation/filevisor_bridge.py`
