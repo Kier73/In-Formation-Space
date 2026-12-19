@@ -56,11 +56,13 @@ E-CPU FAB-014 already provides the right primitive for allocating observation wo
 
 Offers bind a recursive machine/process scope, revision, upstream evidence digest, readiness, and indivisible resource demand. The planner enforces componentwise limits at every ancestor and uses least-served selection with stable ties. It explicitly does not confer permission, commit work, or supply durable service history.
 
-The In-Formation-Space integration should adapt each eligible FileVisor source-session round into one E-CPU offer. Suggested scope:
+The In-Formation-Space integration should adapt each eligible FileVisor source-session round into one E-CPU offer. Suggested scope (after collision-checked receiver-side identity allocation):
 
-`machine_scope(source_machine_id, "filevisor", source_session_id, "observe")`
+`machine_scope(machine_id_24, "filevisor", "session_<stable-id>", "observe")`
 
 The observation demand is the proposed byte/window quantum normalized to a declared observation unit; communication demand is the expected range-request count; resident mapping demand is the temporary interpreter working-set reservation; scheduler quanta are the bounded processing allowance. The exact mapping must be versioned and measured rather than silently treating bytes, pages, and CPU quanta as interchangeable.
+
+The existing `machine_scope()` API does **not** accept arbitrary source strings: it requires a receiver-assigned 24-bit integer identity, then appends bounded path labels matching `[A-Za-z0-9_-]`. FileVisor therefore needs a collision-checked identity registry that maps `(source_id, session_id)` to stable machine IDs; do not truncate or hash source IDs into 24 bits without collision resolution. Use a prefix-free leaf such as `machine_scope(machine_id, "filevisor", "session_<stable-id>", "observe")`. Each offer's `revision` is the monotone session-round revision, and `evidence` is the SHA-256 digest of a canonical snapshot binding the FileVisor source pin, Ground/Intention revision, objective digest, current session receipt, and readiness. `epoch` is the scheduling round. `service` is computed from completed, independently verified observation receipts at each scope; it is not incremented merely because an offer was granted. `verify_plan()` must be called with the exact same offers, capacities, limits, epoch, and service snapshot before acting on the advisory grants.
 
 The offer's evidence digest should bind the current FileVisor revision pin, session receipt, Ground/Intention revision, objective digest, and readiness evidence. E-CPU's allocator then chooses among ready source rounds subject to root and prefix limits. FileVisor still independently admits each selected read. A returned E-CPU grant is not a capability and does not authorize I/O.
 
