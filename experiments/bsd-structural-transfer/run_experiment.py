@@ -30,9 +30,17 @@ def run():
             "independent": second_moment_report(independent).__dict__,
             "correlated": second_moment_report(correlated).__dict__,
         },
-        "filtration": analyze_filtration([
-            [1, 0, 0], [2, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1]
-        ]).__dict__,
+        "filtration": {
+            "width": (filtration := analyze_filtration([
+                [1, 0, 0], [2, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1]
+            ])).width,
+            "prefix_ranks": filtration.prefix_ranks,
+            "innovative_indices": filtration.innovative_indices,
+            "innovation_witnesses": [
+                {"row_index": index, "kernel_vector": [str(value) for value in vector]}
+                for index, vector in filtration.innovation_witnesses
+            ],
+        },
         "pairwise_global_consistency": {
             "each_pair_consistent": all(analyze_constraints(a, b).consistent for a, b in pairwise),
             "combined_consistent": global_constraints.consistent,
