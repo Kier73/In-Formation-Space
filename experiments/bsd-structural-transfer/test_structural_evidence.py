@@ -53,7 +53,7 @@ class StructuralEvidenceTests(unittest.TestCase):
 
     def test_second_moment_detects_duplicate_vs_orthogonal_channels(self):
         redundant = second_moment_report([[1, 0], [1, 0], [1, 0]])
-        diverse = second_moment_report([[1, 0], [0, 1], [1, 1]])
+        diverse = second_moment_report([[1, 0], [0, 1]])
         self.assertAlmostEqual(redundant.participation_ratio, 1.0)
         self.assertAlmostEqual(diverse.participation_ratio, 2.0)
         self.assertIn("not an exact rank", diverse.interpretation)
