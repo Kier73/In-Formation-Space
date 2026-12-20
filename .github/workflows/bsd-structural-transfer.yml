@@ -21,7 +21,7 @@ jobs:
           python-version: '3.11'
       - name: Exact algebra and consistency tests
         working-directory: experiments/bsd-structural-transfer
-        run: python -m unittest -v test_structural_evidence.py
+        run: python -m unittest -v test_structural_evidence.py test_pixel_token_evidence.py
       - name: Deterministic virtual experiment
         working-directory: experiments/bsd-structural-transfer
         run: python run_experiment.py
