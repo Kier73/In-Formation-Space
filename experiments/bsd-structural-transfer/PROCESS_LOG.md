@@ -83,3 +83,21 @@ failures of the focused additions without inspecting their failing steps.
 - Source-linked constraints do not establish source truth.
 - Phase-conditioned lookup is an empirical finite-window model, not physical
   phase computation.
+
+
+## 2026-12-20 — Merge and integration status
+
+Merged:
+- In-Formation-Space structural engine and virtual experiments: PR #446.
+- In-Formation-Space Gram symmetry hardening and alias regression: PR #447.
+- Intelligent-Emulation byte/general bit-prediction bridges: PR #34.
+- Intelligent-Emulation dependency pin refresh: PR #35.
+- Structural Vision innovation bridge: PR #1.
+- Structural Vision dependency pin refresh: PR #2.
+- FileVisor source-bound constraint integration: PR #2.
+- FileVisor dependency pin refresh: PR #3.
+- R-CPU finite phase-conditioned transition model and tests: PR #1.
+
+All focused workflows for these merged changes passed. Structural Vision's complete CI, Lean CI and native conformance passed. FileVisor's full standard test suite, integration bridges, live range smoke and browser PDF smoke passed. R-CPU tests passed across Python 3.10–3.13.
+
+E-CPU's recurrence/constraint composition workflow passed. Its broader verification matrix remained in progress at this log update, while the separate Scheduler and HeadlessOS state-relations workflow reported a failure in its existing multi-area test step. E-CPU PR #267 remains open pending review of that broader verification result; no claim is made that the unrelated workflow failure is caused by this change.
