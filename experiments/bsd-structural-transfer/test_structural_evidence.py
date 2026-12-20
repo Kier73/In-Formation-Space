@@ -58,6 +58,11 @@ class StructuralEvidenceTests(unittest.TestCase):
         self.assertAlmostEqual(diverse.participation_ratio, 2.0)
         self.assertIn("not an exact rank", diverse.interpretation)
 
+    def test_second_moment_handles_aliased_duplicate_rows(self):
+        row = [1.0, 0.0]
+        report = second_moment_report([row] * 8)
+        self.assertAlmostEqual(report.participation_ratio, 1.0)
+
     def test_second_moment_zero_and_invalid_values(self):
         self.assertEqual(second_moment_report([[0, 0], [0, 0]]).participation_ratio, 0.0)
         with self.assertRaises(StructuralEvidenceError):
