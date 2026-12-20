@@ -205,10 +205,11 @@ def second_moment_report(vectors: Sequence[Sequence[float]]) -> SecondMomentRepo
     trace = sum(norms)
     frobenius_squared = 0.0
     for i, left in enumerate(data):
-        for right in data[i:]:
+        for j in range(i, len(data)):
+            right = data[j]
             dot = sum(a * b for a, b in zip(left, right))
             contribution = dot * dot
-            frobenius_squared += contribution if left is right else 2.0 * contribution
+            frobenius_squared += contribution if i == j else 2.0 * contribution
     # The loop above counts diagonal once and off-diagonal twice.
     ratio = (trace * trace / frobenius_squared) if frobenius_squared > 0 else 0.0
     return SecondMomentReport(len(data), width, trace, frobenius_squared, ratio)
