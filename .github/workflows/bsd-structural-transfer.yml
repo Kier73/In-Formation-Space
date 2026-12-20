@@ -1,0 +1,33 @@
+name: BSD-inspired structural evidence experiment
+on:
+  push:
+    branches: [main, bsd-structural-transfer-20261220]
+    paths:
+      - 'experiments/bsd-structural-transfer/**'
+      - '.github/workflows/bsd-structural-transfer.yml'
+  pull_request:
+    paths:
+      - 'experiments/bsd-structural-transfer/**'
+      - '.github/workflows/bsd-structural-transfer.yml'
+  workflow_dispatch:
+
+jobs:
+  exact-and-virtual-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Exact algebra and consistency tests
+        working-directory: experiments/bsd-structural-transfer
+        run: python -m unittest -v test_structural_evidence.py
+      - name: Deterministic virtual experiment
+        working-directory: experiments/bsd-structural-transfer
+        run: python run_experiment.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bsd-structural-transfer-results
+          path: experiments/bsd-structural-transfer/results.json
+          if-no-files-found: ignore
