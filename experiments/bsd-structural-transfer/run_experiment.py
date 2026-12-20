@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from pixel_token_evidence import analyze_quantized_token_features
 from structural_evidence import (
     analyze_constraints, analyze_filtration, channel_rank_profile,
     second_moment_report,
@@ -47,6 +48,14 @@ def run():
             "coefficient_rank": global_constraints.coefficient_rank,
             "augmented_rank": global_constraints.augmented_rank,
         },
+        "pixel_token_channels": analyze_quantized_token_features(
+            [
+                {"token_id": "frame-0", "features": {"edge": 1.0, "boundary": 2.0, "motion": 0.0}},
+                {"token_id": "frame-1", "features": {"edge": 2.0, "boundary": 4.0, "motion": 1.0}},
+                {"token_id": "frame-2", "features": {"edge": 3.0, "boundary": 6.0, "motion": 0.0}},
+            ],
+            ["edge", "boundary", "motion"], scale=100,
+        ),
         "specialist_channel_cumulative_rank": channel_rank_profile([
             [[1, 0, 0], [0, 1, 0]],
             [[1, 1, 0], [0, 0, 1]],
@@ -58,6 +67,7 @@ def run():
     assert result["pairwise_global_consistency"]["each_pair_consistent"]
     assert not result["pairwise_global_consistency"]["combined_consistent"]
     assert result["specialist_channel_cumulative_rank"] == (0, 2, 3, 3)
+    assert result["pixel_token_channels"]["innovative_features"] == ["edge", "motion"]
     return result
 
 
