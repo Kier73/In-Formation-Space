@@ -16,6 +16,7 @@ number-theoretic theorem.
 - A sample-Gram second-moment participation ratio for comparing redundant
   versus diverse observation channels.
 - Cumulative rank profiles for heterogeneous specialist channels.
+- Rank-aware pixel-token feature analysis with explicit fixed-point quantization and source token IDs.
 
 ## Run
 
