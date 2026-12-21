@@ -11,6 +11,7 @@ from experiments.adaptive_observation.pixel009_bridge import (
     to_pixel009_observation_units,
 )
 from experiments.adaptive_observation.structural_vision_bridge import (
+    _window_index,
     build_window_priority_hints,
 )
 from experiments.pixel_multifield.adaptive_observation.contracts import NoveltyReceipt
@@ -111,6 +112,14 @@ class StructuralVisionRangeAttentionTests(unittest.TestCase):
                 budget_bytes=128,
                 attention_hints={7: 1_000_000},
                 attention_hint_digest="a" * 64,
+            )
+
+    def test_evidence_locator_must_match_token_source_id(self):
+        with self.assertRaisesRegex(ValueError, "another source"):
+            _window_index(
+                "source-range://different-source/etag/\\\"v1\\\"/bytes/512/64",
+                64,
+                "sv-range-source",
             )
 
     def test_hint_digest_is_required_and_bound_into_plan(self):
