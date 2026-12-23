@@ -8,7 +8,7 @@ For 22 peers, each successful epoch contains **462 directed messages** and **22 
 
 ## Why this is a first-stage implementation
 
-The first relation detector is deterministic and explainable. It compares extracted vocabulary and records shared terms, distinct terms, and Jaccard similarity. These are *candidate lexical relationships*, not semantic discoveries. This gives us a reproducible baseline against which later model-assisted interpretation, structural matching, mathematical verification, and emergent-utility discovery can be measured.
+The first relation detector is deterministic and explainable. It removes common language, URLs, Markdown presentation, code fences, and common build/documentation boilerplate before comparing vocabulary. It records shared terms, distinct terms, and Jaccard similarity. These are *candidate lexical relationships*, not semantic discoveries. The first live epoch initially produced 414 raw candidates; inspection showed substantial boilerplate contamination, so the tokenizer was tightened before treating later counts as useful signals. The original epoch remains immutable as a baseline.
 
 The workflow does not execute peer code, write to peer repositories, merge pull requests, or treat a green workflow as proof of a repository's scientific claims.
 
