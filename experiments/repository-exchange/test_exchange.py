@@ -130,7 +130,7 @@ def test_transfer():
         self.assertEqual(result["artifact_kind"], "python_source")
         self.assertTrue(any(item["name"] == "transfer" for item in result["operations"]))
         self.assertEqual(result["invariants"][0]["kind"], "assertion_guard")
-        self.assertTrue(any(item["test_name"] == "test_transfer" for item in result["test_evidence"]))
+        self.assertEqual([item["test_name"] for item in result["test_evidence"]], ["test_transfer"])
         self.assertEqual(len(result["content_sha256"]), 64)
 
     def test_json_schema_interface_extraction_is_bounded_and_typed(self):
