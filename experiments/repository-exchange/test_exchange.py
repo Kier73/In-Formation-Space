@@ -1,6 +1,6 @@
 import unittest
 
-from exchange import (build_exchange, canonical, digest, directed_exchange, extract_terms,\n                      parse_arxiv_atom, rank_external_reading)
+from exchange import build_exchange, canonical, digest, directed_exchange, extract_terms, parse_arxiv_atom, rank_external_reading
 
 
 class ExchangeTests(unittest.TestCase):
