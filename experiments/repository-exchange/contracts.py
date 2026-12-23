@@ -58,6 +58,36 @@ def _python_artifact(path: str, source: str) -> dict[str, Any]:
                          "source_status": "static_assertion_observed"}
             invariant["invariant_digest"] = _digest({"path": path, **invariant})
             result["invariants"].append(invariant)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ClassDef):
+            continue
+        bases = [_annotation(base) or "" for base in node.bases]
+        decorators = [_annotation(item) or "" for item in node.decorator_list]
+        base_names = {value.rsplit(".", 1)[-1].replace("[]", "") for value in bases}
+        decorator_names = {value.rsplit(".", 1)[-1].split("(")[0] for value in decorators}
+        recognized = bool(base_names & {"TypedDict", "Protocol", "BaseModel", "BaseSettings", "NamedTuple"})
+        recognized = recognized or "dataclass" in decorator_names
+        fields = []
+        required = []
+        for member in node.body:
+            if isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name):
+                field_name = member.target.id
+                fields.append({"name": field_name, "annotation": _annotation(member.annotation)})
+                if member.value is None:
+                    required.append(field_name)
+        if recognized and fields:
+            interface = {
+                "name": node.name, "operation_id": None,
+                "interface_kind": sorted(base_names | decorator_names),
+                "property_names": sorted(field["name"] for field in fields)[:64],
+                "field_types": sorted(fields, key=lambda item: item["name"])[:64],
+                "parameter_names": [],
+                "required": sorted(required)[:64],
+                "line": node.lineno,
+                "source_status": "python_typed_model_structure_observed",
+            }
+            interface["interface_digest"] = _digest({"path": path, **interface})
+            result["interfaces"].append(interface)
     return result
 
 def _json_interfaces(path: str, source: str) -> list[dict[str, Any]]:
