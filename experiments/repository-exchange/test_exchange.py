@@ -94,7 +94,7 @@ class ExchangeTests(unittest.TestCase):
         bundle = build_exchange([repo], "2026-12-23T00:00:00+00:00", external)
         self.assertEqual(bundle["inboxes"]["owner/repo"]["external_reading"][0]["source_digest"], "abc")
     def test_structural_profile_extracts_typed_claims_with_line_provenance(self):
-        readme = "# System\\n\\nThe interpreter executes reversible transformations.\\n\\nThe protocol defines a stable input and output schema.\\n\\nTests verify deterministic state preservation."
+        readme = "# System\n\nThe interpreter executes reversible transformations.\n\nThe protocol defines a stable input and output schema.\n\nTests verify deterministic state preservation."
         profile = extract_structural_profile(readme, "a" * 64)
         self.assertEqual(profile["claim_counts"]["operation"], 1)
         self.assertEqual(profile["claim_counts"]["interface"], 1)
@@ -107,8 +107,8 @@ class ExchangeTests(unittest.TestCase):
     def test_structural_relation_requires_typed_claim_overlap_and_keeps_claim_refs(self):
         left = self.observation("owner/interface", ["interface", "protocol"])
         right = self.observation("owner/engine", ["execute", "state"])
-        left["structural_profile"] = extract_structural_profile("# API\\nThe protocol exposes deterministic state transition messages.", "a" * 64)
-        right["structural_profile"] = extract_structural_profile("# Engine\\nThe interpreter executes deterministic state transition operations.", "b" * 64)
+        left["structural_profile"] = extract_structural_profile("# API\nThe protocol exposes deterministic state transition messages.", "a" * 64)
+        right["structural_profile"] = extract_structural_profile("# Engine\nThe interpreter executes deterministic state transition operations.", "b" * 64)
         relations = structural_relations(left, right)
         self.assertTrue(any(item["relation"] == "interface_to_operation_candidate" for item in relations))
         self.assertEqual(relations[0]["interpretation_status"], "structural_lexical_candidate_only")
