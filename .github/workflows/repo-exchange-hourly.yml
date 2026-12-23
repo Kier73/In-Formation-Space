@@ -38,6 +38,9 @@ jobs:
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      REPO_EXCHANGE_APP_ID: ${{ secrets.REPO_EXCHANGE_APP_ID }}
+      REPO_EXCHANGE_APP_PRIVATE_KEY: ${{ secrets.REPO_EXCHANGE_APP_PRIVATE_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,11 +50,11 @@ jobs:
           python-version: "3.12"
       - name: Create short-lived read-only peer token
         id: peer-token
-        if: ${{ secrets.REPO_EXCHANGE_APP_ID != '' && secrets.REPO_EXCHANGE_APP_PRIVATE_KEY != '' }}
+        if: ${{ env.REPO_EXCHANGE_APP_ID != '' && env.REPO_EXCHANGE_APP_PRIVATE_KEY != '' }}
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.REPO_EXCHANGE_APP_ID }}
-          private-key: ${{ secrets.REPO_EXCHANGE_APP_PRIVATE_KEY }}
+          app-id: ${{ env.REPO_EXCHANGE_APP_ID }}
+          private-key: ${{ env.REPO_EXCHANGE_APP_PRIVATE_KEY }}
           owner: Kier73
           repositories: |
             The-Virtual-Layer
