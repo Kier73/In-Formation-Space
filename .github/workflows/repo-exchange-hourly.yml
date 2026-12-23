@@ -1,0 +1,105 @@
+name: Hourly repository exchange
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "experiments/repository-exchange/**"
+      - ".github/workflows/repo-exchange-hourly.yml"
+  pull_request:
+    paths:
+      - "experiments/repository-exchange/**"
+      - ".github/workflows/repo-exchange-hourly.yml"
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: repository-exchange-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test deterministic exchange protocol
+        run: python -m unittest discover -s experiments/repository-exchange -p 'test_*.py' -v
+
+  exchange:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Create short-lived read-only peer token
+        id: peer-token
+        if: ${{ secrets.REPO_EXCHANGE_APP_ID != '' && secrets.REPO_EXCHANGE_APP_PRIVATE_KEY != '' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.REPO_EXCHANGE_APP_ID }}
+          private-key: ${{ secrets.REPO_EXCHANGE_APP_PRIVATE_KEY }}
+          owner: Kier73
+          repositories: |
+            The-Virtual-Layer
+            E-CPU
+            R-CPU
+            VL-K
+            VL-I
+            VL-64
+            Virtual-Ground-Interpreter
+            vDNA-Lang
+            VLD-Genomic-Algebra
+            Virtual-Layer-Observer
+            V.I.P
+            FileVisor
+            Structural-Vision
+            Algosolve
+            I_Star
+            S.A.V.C.E
+            In-Formation-Space
+            Navigable-Compute
+            Virtual-Layer-Dynamics
+            P-NP
+            VL-Math
+            temp
+          permission-contents: read
+          permission-actions: read
+      - name: Collect peer observations and construct all-to-all exchange
+        env:
+          PEER_GITHUB_TOKEN: ${{ steps.peer-token.outputs.token || github.token }}
+        run: |
+          python experiments/repository-exchange/exchange.py \
+            --output "$RUNNER_TEMP/repository-exchange"
+      - name: Publish immutable exchange epoch
+        run: |
+          set -euo pipefail
+          epoch="$(date -u +%Y/%m/%d/%H%M%SZ)"
+          destination="exchange-ledger/$epoch"
+          mkdir -p "$(dirname "$destination")"
+          cp -R "$RUNNER_TEMP/repository-exchange" "$destination"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$destination"
+          git commit -m "Record hourly repository exchange $epoch"
+          git push
+      - name: Retain exchange bundle as a run artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: repository-exchange-${{ github.run_id }}
+          path: ${{ runner.temp }}/repository-exchange
+          if-no-files-found: error
+          retention-days: 90
