@@ -26,11 +26,21 @@ SCHEMA = "kier73.repository-exchange/0.1"
 API = "https://api.github.com"
 USER_AGENT = "Kier73-Repository-Exchange/0.1"
 STOPWORDS = set("""
-about after again against all also any are around because been before being
-between both build builds can code commit commits could data each every from
-have into its more most other our over repository repositories should since
-some such than that their them then there these this the through under using very
-was were what when where which while with would your
+a about above after again against all also an and any are around as at
+because been before being below between both build builds by can code commit
+commits could data did do does doing down during each every few for from
+further had has have having he her here hers herself him himself his how i
+if in into is it its itself just license licensed many may me more most my
+myself neither new no nor not of off on once only or other our ours ourselves
+out over own per project projects repository repositories same she should
+since so some such than that the their theirs them themselves then there
+these they this those through to too under until up upon us very via was we
+were what when where which while who whom why will with within without would
+you your yours yourself yourselves
+actions actual all-to-all artifact artifacts build builds ci code codebase
+commit commits documentation docs file files gcc github github.com https
+implementation implementation-stage kier73 layer? linux macos markdown
+readme source sources test tests text workflow workflows windows www
 """.split())
 REPOSITORIES = [
     "Kier73/The-Virtual-Layer",
@@ -101,7 +111,16 @@ def api_get(path: str, token: str | None, *, attempts: int = 3) -> Any:
 
 
 def tokenize(text: str) -> list[str]:
-    words = re.findall(r"[a-z][a-z0-9_+.-]{2,}", text.lower())
+    # Strip presentation and transport boilerplate before extracting concepts.
+    text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
+    text = re.sub(r"`[^`]*`", " ", text)
+    text = re.sub(r"!\[[^\]]*\]\([^)]+\)", " ", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r" \1 ", text)
+    text = re.sub(r"https?://\S+|www\.\S+", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"\\[A-Za-z]+", " ", text)
+    text = re.sub(r"^\s*\|.*$", " ", text, flags=re.MULTILINE)
+    words = re.findall(r"[a-z][a-z0-9_+-]{2,}", text.lower())
     return [word for word in words if word not in STOPWORDS and not word.isdigit()]
 
 
