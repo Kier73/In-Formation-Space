@@ -1,6 +1,6 @@
 import unittest
 
-from exchange import (build_exchange, canonical, digest, directed_exchange, extract_terms,
+from exchange import (build_exchange, canonical, contract_relations, digest, directed_exchange, extract_terms,
                       extract_structural_profile, parse_arxiv_atom, rank_external_reading, structural_relations)
 
 
@@ -115,6 +115,53 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(relations[0]["interpretation_status"], "structural_lexical_candidate_only")
         self.assertEqual(len(relations[0]["source_claim_digest"]), 64)
         self.assertEqual(len(relations[0]["target_claim_digest"]), 64)
+
+    def test_static_python_contract_parser_extracts_signatures_assertions_and_tests(self):
+        from contracts import parse_source_artifact
+        source = """
+def transfer(source: bytes, destination: str) -> bool:
+    assert source
+    return True
+
+def test_transfer():
+    assert transfer(b'x', 'out')
+"""
+        result = parse_source_artifact("tests/test_transfer.py", source)
+        self.assertEqual(result["artifact_kind"], "python_source")
+        self.assertTrue(any(item["name"] == "transfer" for item in result["operations"]))
+        self.assertEqual(result["invariants"][0]["kind"], "assertion_guard")
+        self.assertTrue(any(item["test_name"] == "test_transfer" for item in result["test_evidence"]))
+        self.assertEqual(len(result["content_sha256"]), 64)
+
+    def test_json_schema_interface_extraction_is_bounded_and_typed(self):
+        from contracts import parse_source_artifact
+        source = '{"title":"Transfer","type":"object","properties":{"source":{"type":"string"},"destination":{"type":"string"}},"required":["source"]}'
+        result = parse_source_artifact("schemas/transfer.json", source)
+        self.assertEqual(len(result["interfaces"]), 1)
+        self.assertEqual(result["interfaces"][0]["property_names"], ["destination", "source"])
+        self.assertEqual(result["interfaces"][0]["required"], ["source"])
+
+    def test_contract_relation_requires_matching_interface_fields(self):
+        from contracts import parse_source_artifact
+        left = self.observation("owner/spec", [])
+        right = self.observation("owner/impl", [])
+        schema = parse_source_artifact("schemas/transfer.json",
+            '{"operationId":"transfer","properties":{"source":{},"destination":{}}}')
+        implementation = parse_source_artifact("src/transfer.py",
+            "def transfer(source, destination):\n    return True\n")
+        left["source_artifacts"] = {"status": "observed", "files": [schema]}
+        right["source_artifacts"] = {"status": "observed", "files": [implementation]}
+        relations = contract_relations(left, right)
+        self.assertEqual(len(relations), 1)
+        self.assertEqual(relations[0]["relation"], "interface_to_callable_candidate")
+        self.assertEqual(relations[0]["matching_parameter_names"], ["destination", "source"])
+        self.assertEqual(relations[0]["interpretation_status"], "static_contract_candidate_unverified")
+
+    def test_source_parser_rejects_oversized_artifact(self):
+        from contracts import MAX_SOURCE_BYTES, parse_source_artifact
+        with self.assertRaises(ValueError):
+            parse_source_artifact("src/large.py", "x" * (MAX_SOURCE_BYTES + 1))
+
     def test_unavailable_peer_is_not_misrepresented_as_a_discovery(self):
         left = self.observation("owner/left", ["invariant", "observer", "structure"])
         right = self.observation("owner/right", [], status="unavailable")
