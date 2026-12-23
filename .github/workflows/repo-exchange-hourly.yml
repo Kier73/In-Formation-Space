@@ -54,7 +54,7 @@ jobs:
       - name: Publish immutable exchange epoch
         run: |
           set -euo pipefail
-          epoch="$(date -u +%Y/%m/%d/%H%M%SZ)"
+          epoch="$(date -u +%Y/%m/%d/%H%M%SZ)-run-${GITHUB_RUN_ID}-attempt-${GITHUB_RUN_ATTEMPT}"
           destination="exchange-ledger/$epoch"
           mkdir -p "$(dirname "$destination")"
           cp -R "$RUNNER_TEMP/repository-exchange" "$destination"
