@@ -48,10 +48,10 @@ readme source sources test tests text workflow workflows windows www
 """.split())
 STRUCTURAL_PARSER = "readme-typed-claims-v1"
 CLAIM_PATTERNS = {
-    "operation": re.compile(r"\\b(implements?|provides?|supports?|enables?|performs?|executes?|computes?|transforms?|parses?|observes?|routes?|generates?|interprets?|emulates?|constructs?|builds?|compares?|predicts?|encodes?|decodes?)\\b", re.I),
-    "invariant": re.compile(r"\\b(invariant|preserves?|guarantees?|must|always|never|deterministic|reversible|idempotent|bounded|monotonic|consistent|constraint)\\b", re.I),
-    "interface": re.compile(r"\\b(api|interface|protocol|input|output|schema|endpoint|cli|command|format|adapter|connector|message|exchange|transport|contract)\\b", re.I),
-    "evidence": re.compile(r"\\b(test|tests|tested|proof|proved|verified|verification|validation|validated|benchmark|measured|experiment|evidence|assertion)\\b", re.I),
+    "operation": re.compile(r"\b(implements?|provides?|supports?|enables?|performs?|executes?|computes?|transforms?|parses?|observes?|routes?|generates?|interprets?|emulates?|constructs?|builds?|compares?|predicts?|encodes?|decodes?)\b", re.I),
+    "invariant": re.compile(r"\b(invariant|preserves?|guarantees?|must|always|never|deterministic|reversible|idempotent|bounded|monotonic|consistent|constraint)\b", re.I),
+    "interface": re.compile(r"\b(api|interface|protocol|input|output|schema|endpoint|cli|command|format|adapter|connector|message|exchange|transport|contract)\b", re.I),
+    "evidence": re.compile(r"\b(test|tests|tested|proof|proved|verified|verification|validation|validated|benchmark|measured|experiment|evidence|assertion)\b", re.I),
 }
 
 def extract_structural_profile(readme_text: str, readme_sha256: str | None) -> dict[str, Any]:
@@ -67,10 +67,10 @@ def extract_structural_profile(readme_text: str, readme_sha256: str | None) -> d
             continue
         if line.startswith("|") or line.startswith("```") or line.startswith("!["):
             continue
-        clean = re.sub(r"^\\s*(?:[-*+]\\s+|\\d+[.)]\\s+)", "", line)
-        clean = re.sub(r"\\[([^]]+)\\]\\([^)]+\\)", r"\\1", clean)
-        clean = re.sub(r"`([^`]*)`", r"\\1", clean)
-        clean = re.sub(r"https?://\\S+", "", clean)
+        clean = re.sub(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)", "", line)
+        clean = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", clean)
+        clean = re.sub(r"`([^`]*)`", r"\1", clean)
+        clean = re.sub(r"https?://\S+", "", clean)
         clean = " ".join(clean.split())[:420]
         if len(clean) < 24:
             continue
