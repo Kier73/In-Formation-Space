@@ -1,8 +1,8 @@
 # Hourly repository exchange — staged implementation
 
-**Status:** hourly exchange is live; bounded external research acquisition is being added.
+**Status:** hourly exchange is live; bounded external research acquisition is live; typed structural exchange is being added.
 
-This experiment creates a directed peer exchange for the 22 repositories explicitly selected by the project owner. Each hourly run observes public repository metadata, recent commit summaries, recent GitHub Actions run summaries, and a bounded README excerpt. It then publishes one directed message for every ordered pair of distinct peers and a complete inbox for every recipient. Each run also queries the allowlisted arXiv Atom API for up to 30 recent papers across selected AI, language, learning, software-engineering, distributed-computing, and mathematical categories. Paper metadata and abstracts are hashed and ranked into repository inboxes as retrieval leads.
+This experiment creates a directed peer exchange for the 22 repositories explicitly selected by the project owner. Each hourly run observes public repository metadata, recent commit summaries, recent GitHub Actions run summaries, and a bounded README excerpt. It then publishes one directed message for every ordered pair of distinct peers and a complete inbox for every recipient. Each run also queries the allowlisted arXiv Atom API for up to 30 recent papers across selected AI, language, learning, software-engineering, distributed-computing, and mathematical categories. Paper metadata and abstracts are hashed and ranked into repository inboxes as retrieval leads. The collector extracts typed README claims for operations, invariants, interfaces, and evidence, retaining line references and claim digests. It proposes cross-repository typed relation candidates when claims share terms.
 
 For 22 peers, each successful epoch contains **462 directed messages** and **22 inboxes**, with each inbox receiving the other 21 peers' messages.
 
@@ -10,7 +10,7 @@ For 22 peers, each successful epoch contains **462 directed messages** and **22 
 
 The first relation detector is deterministic and explainable. It removes common language, URLs, Markdown presentation, code fences, and common build/documentation boilerplate before comparing vocabulary. It records shared terms, distinct terms, and Jaccard similarity. These are *candidate lexical relationships*, not semantic discoveries. The first live epoch initially produced 414 raw candidates; inspection showed substantial boilerplate contamination, so the tokenizer was tightened before treating later counts as useful signals. The original epoch remains immutable as a baseline.
 
-The workflow does not execute peer code, write to peer repositories, merge pull requests, or treat a green workflow as proof of a repository's scientific claims. External acquisition is allowlisted to `export.arxiv.org`, limited to 2 MB and 20 seconds, requires an Atom/XML content type, rejects non-allowlisted redirects and prohibited XML declarations, and stores only bibliographic metadata plus bounded abstracts. It is not a general-purpose crawler. Each external match is labelled `retrieval_lead_only`; lexical overlap does not establish relevance or validate a paper.
+The workflow does not execute peer code, write to peer repositories, merge pull requests, or treat a green workflow as proof of a repository's scientific claims. External acquisition is allowlisted to `export.arxiv.org`, limited to 2 MB and 20 seconds, requires an Atom/XML content type, rejects non-allowlisted redirects and prohibited XML declarations, and stores only bibliographic metadata plus bounded abstracts. It is not a general-purpose crawler. Each external match is labelled `retrieval_lead_only`; lexical overlap does not establish relevance or validate a paper. Typed README claims are `textual_claim_unverified`; structural relation candidates are `structural_lexical_candidate_only`. These are scaffolds for review, not proof of compatibility or capability.
 
 ## Public-ledger privacy boundary
 
@@ -31,7 +31,7 @@ Each run writes an immutable UTC epoch under:
 - `summary.json` — counts and claim boundaries
 - `observations.json` — per-peer observations and source revisions
 - `exchanges.json` — all directed messages
-- `external_sources.json` — bounded external research observations, source and content hashes
+- `external_sources.json` — bounded external research observations, source and content hashes\n- `observations.json` — includes typed structural profiles and source-bound README claims\n- `exchanges.json` — includes typed structural relation candidates with claim digests
 - `inboxes/` — each recipient's incoming peer messages
 
 The Actions run is the execution/build record. The ledger stores the generated observation payload. Failed or inaccessible peers remain explicit; they are not silently dropped.
@@ -50,7 +50,7 @@ The live collector requires outbound HTTPS access to the GitHub REST API and an 
 1. Validate the 22-peer hourly pulse and durable ledger.
 2. Add bounded, allowlisted external research acquisition; the first arXiv Atom adapter is now implemented.
 3. Add source-type-specific acquisition for Crossref/OpenAlex, RSS, datasets and documentation, preserving license/terms notes and parser provenance.
-4. Replace vocabulary-only matching with structural, capability and invariant-aware comparisons.
+4. Extend typed structural claims into capability contracts and invariant-aware comparisons. The first deterministic README claim parser and relation-candidate generator are now implemented.
 5. Route candidate relations to independent verification in the relevant peer repositories. Only tested or proved capabilities are promoted.
 
 The first stage intentionally prioritizes trustworthy observation and recoverable communication over speculative autonomy.
