@@ -23,7 +23,7 @@ from urllib.parse import quote, urlencode, urlparse
 import xml.etree.ElementTree as ET
 from urllib.request import Request, urlopen
 
-SCHEMA = "kier73.repository-exchange/0.1"
+SCHEMA = "kier73.repository-exchange/0.2"
 API = "https://api.github.com"
 USER_AGENT = "Kier73-Repository-Exchange/0.2"
 ARXIV_API = "https://export.arxiv.org/api/query"
@@ -46,6 +46,77 @@ commit commits documentation docs file files gcc github github.com https
 implementation implementation-stage kier73 layer? linux macos markdown
 readme source sources test tests text workflow workflows windows www
 """.split())
+STRUCTURAL_PARSER = "readme-typed-claims-v1"
+CLAIM_PATTERNS = {
+    "operation": re.compile(r"\b(implements?|provides?|supports?|enables?|performs?|executes?|computes?|transforms?|parses?|observes?|routes?|generates?|interprets?|emulates?|constructs?|builds?|compares?|predicts?|encodes?|decodes?)\b", re.I),
+    "invariant": re.compile(r"\b(invariant|preserves?|guarantees?|must|always|never|deterministic|reversible|idempotent|bounded|monotonic|consistent|constraint)\b", re.I),
+    "interface": re.compile(r"\b(api|interface|protocol|input|output|schema|endpoint|cli|command|format|adapter|connector|message|exchange|transport|contract)\b", re.I),
+    "evidence": re.compile(r"\b(test|tests|tested|proof|proved|verified|verification|validation|validated|benchmark|measured|experiment|evidence|assertion)\b", re.I),
+}
+
+def extract_structural_profile(readme_text: str, readme_sha256: str | None) -> dict[str, Any]:
+    """Extract typed, explicitly unverified claims with README line provenance."""
+    claims: dict[str, list[dict[str, Any]]] = {kind: [] for kind in CLAIM_PATTERNS}
+    heading = ""
+    for line_number, raw in enumerate(readme_text[:12000].splitlines(), start=1):
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            heading = line.lstrip("#").strip()[:160]
+            continue
+        if line.startswith("|") or line.startswith("```") or line.startswith("!["):
+            continue
+        clean = re.sub(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)", "", line)
+        clean = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", clean)
+        clean = re.sub(r"`([^`]*)`", r"\1", clean)
+        clean = re.sub(r"https?://\S+", "", clean)
+        clean = " ".join(clean.split())[:420]
+        if len(clean) < 24:
+            continue
+        for kind, pattern in CLAIM_PATTERNS.items():
+            if pattern.search(clean) and len(claims[kind]) < 12:
+                terms = extract_terms(clean, limit=24)
+                claim = {"kind": kind, "text": clean, "heading": heading,
+                         "source": "README.md", "line": line_number,
+                         "terms": [item["term"] for item in terms],
+                         "interpretation_status": "textual_claim_unverified"}
+                claim["claim_digest"] = digest(claim)
+                claims[kind].append(claim)
+    profile = {"parser": STRUCTURAL_PARSER, "source": "README.md",
+               "source_sha256": readme_sha256, "claims": claims,
+               "claim_counts": {kind: len(items) for kind, items in claims.items()},
+               "interpretation_status": "textual_claims_unverified"}
+    profile["profile_digest"] = digest(profile)
+    return profile
+
+def structural_relations(source: dict[str, Any], target: dict[str, Any], limit: int = 12) -> list[dict[str, Any]]:
+    """Propose typed cross-repository relation candidates from sourced claims."""
+    source_profile = source.get("structural_profile") or {}
+    target_profile = target.get("structural_profile") or {}
+    if source.get("status") != "observed" or target.get("status") != "observed":
+        return []
+    rules = [("interface_to_operation_candidate", "interface", "operation"),
+             ("operation_to_invariant_candidate", "operation", "invariant"),
+             ("evidence_for_operation_candidate", "evidence", "operation")]
+    candidates = []
+    for relation, source_kind, target_kind in rules:
+        for left in source_profile.get("claims", {}).get(source_kind, []):
+            left_terms = set(left.get("terms", []))
+            for right in target_profile.get("claims", {}).get(target_kind, []):
+                shared = sorted(left_terms & set(right.get("terms", [])))
+                if len(shared) < 2:
+                    continue
+                union = left_terms | set(right.get("terms", []))
+                candidates.append({"relation": relation, "source": source["repository"],
+                    "target": target["repository"], "source_claim_digest": left["claim_digest"],
+                    "target_claim_digest": right["claim_digest"], "shared_terms": shared[:12],
+                    "overlap_count": len(shared),
+                    "jaccard_similarity": round(len(shared) / len(union), 6) if union else 0.0,
+                    "interpretation_status": "structural_lexical_candidate_only"})
+    candidates.sort(key=lambda item: (-item["overlap_count"], item["relation"],
+                                      item["source_claim_digest"], item["target_claim_digest"]))
+    return candidates[:limit]
 REPOSITORIES = [
     "Kier73/The-Virtual-Layer",
     "Kier73/E-CPU",
@@ -220,6 +291,7 @@ def observe_repository(full_name: str, token: str | None) -> dict[str, Any]:
         "readme_sha256": hashlib.sha256(readme_text.encode("utf-8")).hexdigest() if readme_text else None,
         "readme_excerpt": readme_text[:1200],
         "terms": extract_terms(material),
+        "structural_profile": extract_structural_profile(readme_text, hashlib.sha256(readme_text.encode("utf-8")).hexdigest() if readme_text else None),
         "observed_at": datetime.now(timezone.utc).isoformat(),
     }
     core["observation_digest"] = digest(core)
@@ -246,6 +318,7 @@ def directed_exchange(source: dict[str, Any], target: dict[str, Any]) -> dict[st
         "source_observation_digest": source.get("observation_digest"),
         "recipient_observation_digest": target.get("observation_digest"),
         "signal": signal,
+        "structural_relations": structural_relations(source, target),
         "shared_terms": shared[:24],
         "source_distinct_terms": sorted(source_terms - target_terms)[:12],
         "recipient_distinct_terms": sorted(target_terms - source_terms)[:12],
@@ -358,6 +431,7 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
             "recipient": target,
             "generated_at": generated_at,
             "messages": [message for message in exchanges if message["recipient"] == target],
+            "structural_relations": [relation for message in exchanges if message["recipient"] == target for relation in message.get("structural_relations", [])],
             "external_reading": rank_external_reading(by_name[target], external_sources or {}),
         }
         for target in sorted(by_name)
@@ -371,10 +445,12 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
         "withheld_private_or_unknown_peers": sum(item.get("status", "").endswith("withheld") for item in observations),
         "unavailable_peers": sum(item.get("status") == "unavailable" for item in observations),
         "lexical_candidate_count": sum(item["signal"] == "shared_vocabulary_candidate" for item in exchanges),
+        "structural_candidate_count": sum(len(item.get("structural_relations", [])) for item in exchanges),
+        "typed_claim_count": sum(sum(item.get("structural_profile", {}).get("claim_counts", {}).values()) for item in observations),
         "external_source_count": 1 if external_sources and external_sources.get("status") == "observed" else 0,
         "external_item_count": len((external_sources or {}).get("items", [])),
         "external_reading_assignment_count": sum(len(box["external_reading"]) for box in inboxes.values()),
-        "claim_boundary": "Repository relations are lexical candidates; external paper matches are retrieval leads only. Neither constitutes semantic discovery or independent verification.",
+        "claim_boundary": "Typed README claims are textual and unverified; structural relations are lexical candidates; external paper matches are retrieval leads only. None constitutes semantic discovery or independent verification.",
     }
     summary["summary_digest"] = digest(summary)
     return {"summary": summary, "observations": observations, "exchanges": exchanges,

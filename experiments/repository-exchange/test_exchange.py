@@ -1,6 +1,7 @@
 import unittest
 
-from exchange import build_exchange, canonical, digest, directed_exchange, extract_terms, parse_arxiv_atom, rank_external_reading
+from exchange import (build_exchange, canonical, digest, directed_exchange, extract_terms,
+                      extract_structural_profile, parse_arxiv_atom, rank_external_reading, structural_relations)
 
 
 class ExchangeTests(unittest.TestCase):
@@ -93,6 +94,27 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(ranked[0]["interpretation_status"], "retrieval_lead_only")
         bundle = build_exchange([repo], "2026-12-23T00:00:00+00:00", external)
         self.assertEqual(bundle["inboxes"]["owner/repo"]["external_reading"][0]["source_digest"], "abc")
+    def test_structural_profile_extracts_typed_claims_with_line_provenance(self):
+        readme = "# System\n\nThe interpreter executes reversible transformations.\n\nThe protocol defines a stable input and output schema.\n\nTests verify deterministic state preservation."
+        profile = extract_structural_profile(readme, "a" * 64)
+        self.assertEqual(profile["claim_counts"]["operation"], 1)
+        self.assertEqual(profile["claim_counts"]["interface"], 1)
+        self.assertEqual(profile["claim_counts"]["evidence"], 1)
+        claim = profile["claims"]["operation"][0]
+        self.assertEqual(claim["line"], 3)
+        self.assertEqual(claim["interpretation_status"], "textual_claim_unverified")
+        self.assertEqual(len(claim["claim_digest"]), 64)
+
+    def test_structural_relation_requires_typed_claim_overlap_and_keeps_claim_refs(self):
+        left = self.observation("owner/interface", ["interface", "protocol"])
+        right = self.observation("owner/engine", ["execute", "state"])
+        left["structural_profile"] = extract_structural_profile("# API\nThe protocol exposes deterministic state transition messages.", "a" * 64)
+        right["structural_profile"] = extract_structural_profile("# Engine\nThe interpreter executes deterministic state transition operations.", "b" * 64)
+        relations = structural_relations(left, right)
+        self.assertTrue(any(item["relation"] == "interface_to_operation_candidate" for item in relations))
+        self.assertEqual(relations[0]["interpretation_status"], "structural_lexical_candidate_only")
+        self.assertEqual(len(relations[0]["source_claim_digest"]), 64)
+        self.assertEqual(len(relations[0]["target_claim_digest"]), 64)
     def test_unavailable_peer_is_not_misrepresented_as_a_discovery(self):
         left = self.observation("owner/left", ["invariant", "observer", "structure"])
         right = self.observation("owner/right", [], status="unavailable")
