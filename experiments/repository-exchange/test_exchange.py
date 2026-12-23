@@ -24,10 +24,10 @@ class ExchangeTests(unittest.TestCase):
 
     def test_tokenizer_removes_urls_markup_code_and_boilerplate(self):
         source = (
-            "Invariant observer relation [proof](https://github.com/Kier73/example)\\n"
-            "```python\\n"
-            "hiddenconcept = 1\\n"
-            "```\\n"
+            "Invariant observer relation [proof](https://github.com/Kier73/example)\n"
+            "```python\n"
+            "hiddenconcept = 1\n"
+            "```\n"
             "| build | linux |"
         )
         self.assertEqual(extract_terms(source),
@@ -195,9 +195,9 @@ class TransferResult(TypedDict):
     def test_python_model_interface_can_match_callable_parameters(self):
         from contracts import parse_source_artifact
         source = parse_source_artifact("src/models.py",
-            "from typing import TypedDict\\nclass TransferRequest(TypedDict):\\n    source: bytes\\n    destination: str\\n")
+            "from typing import TypedDict\nclass TransferRequest(TypedDict):\n    source: bytes\n    destination: str\n")
         implementation = parse_source_artifact("src/transfer.py",
-            "def transfer(source, destination):\\n    return True\\n")
+            "def transfer(source, destination):\n    return True\n")
         left = self.observation("owner/spec", [])
         right = self.observation("owner/impl", [])
         left["source_artifacts"] = {"status": "observed", "files": [source]}
