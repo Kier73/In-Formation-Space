@@ -18,19 +18,9 @@ In-Formation-Space is public. Therefore the collector checks repository visibili
 
 ## GitHub Actions setup
 
-The workflow runs hourly at minute 17 UTC and can also be dispatched manually. It uses the built-in workflow token to commit only to this repository. For complete access to private peers, configure a GitHub App installed on the 22 repositories with:
+The workflow runs hourly at minute 17 UTC and can also be dispatched manually. The 22 selected repositories were checked during setup and are currently public, so the workflow uses the built-in GitHub Actions token to read public GitHub API resources and commits only to In-Formation-Space. No additional credential or GitHub App is required for this public-repository configuration.
 
-- Contents: read
-- Actions: read
-
-Add these repository secrets in In-Formation-Space:
-
-- `REPO_EXCHANGE_APP_ID`
-- `REPO_EXCHANGE_APP_PRIVATE_KEY`
-
-The workflow creates a short-lived, read-only installation token for peer observation. Without these secrets it falls back to the workflow token: public peers may be observed, while private peers remain withheld. No long-lived token is stored in the ledger.
-
-The App should be installed only on the selected repositories. Do not grant write access to peer repositories. The central workflow needs no peer write permission.
+The collector checks visibility before reading repository content. If a selected repository becomes private or its visibility cannot be established, it withholds its content from this public ledger. If the network is later expanded to private repositories, move the complete exchange ledger to a private repository and configure a GitHub App with Contents: read and Actions: read across the selected peers; do not copy private repository content into this public ledger.
 
 ## Ledger layout
 
