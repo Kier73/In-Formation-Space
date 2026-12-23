@@ -38,9 +38,6 @@ jobs:
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      REPO_EXCHANGE_APP_ID: ${{ secrets.REPO_EXCHANGE_APP_ID }}
-      REPO_EXCHANGE_APP_PRIVATE_KEY: ${{ secrets.REPO_EXCHANGE_APP_PRIVATE_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,42 +45,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Create short-lived read-only peer token
-        id: peer-token
-        if: ${{ env.REPO_EXCHANGE_APP_ID != '' && env.REPO_EXCHANGE_APP_PRIVATE_KEY != '' }}
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ env.REPO_EXCHANGE_APP_ID }}
-          private-key: ${{ env.REPO_EXCHANGE_APP_PRIVATE_KEY }}
-          owner: Kier73
-          repositories: |
-            The-Virtual-Layer
-            E-CPU
-            R-CPU
-            VL-K
-            VL-I
-            VL-64
-            Virtual-Ground-Interpreter
-            vDNA-Lang
-            VLD-Genomic-Algebra
-            Virtual-Layer-Observer
-            V.I.P
-            FileVisor
-            Structural-Vision
-            Algosolve
-            I_Star
-            S.A.V.C.E
-            In-Formation-Space
-            Navigable-Compute
-            Virtual-Layer-Dynamics
-            P-NP
-            VL-Math
-            temp
-          permission-contents: read
-          permission-actions: read
-      - name: Collect peer observations and construct all-to-all exchange
+      - name: Collect public peer observations and construct all-to-all exchange
         env:
-          PEER_GITHUB_TOKEN: ${{ steps.peer-token.outputs.token || github.token }}
+          PEER_GITHUB_TOKEN: ${{ github.token }}
         run: |
           python experiments/repository-exchange/exchange.py \
             --output "$RUNNER_TEMP/repository-exchange"
