@@ -1,0 +1,65 @@
+# Hourly repository exchange — first implementation
+
+**Status:** implementation branch; read-only pilot pending GitHub Actions execution and credential setup.
+
+This experiment creates a directed peer exchange for the 22 repositories explicitly selected by the project owner. Each hourly run observes public repository metadata, recent commit summaries, recent GitHub Actions run summaries, and a bounded README excerpt. It then publishes one directed message for every ordered pair of distinct peers and a complete inbox for every recipient.
+
+For 22 peers, each successful epoch contains **462 directed messages** and **22 inboxes**, with each inbox receiving the other 21 peers' messages.
+
+## Why this is a first-stage implementation
+
+The first relation detector is deterministic and explainable. It compares extracted vocabulary and records shared terms, distinct terms, and Jaccard similarity. These are *candidate lexical relationships*, not semantic discoveries. This gives us a reproducible baseline against which later model-assisted interpretation, structural matching, mathematical verification, and emergent-utility discovery can be measured.
+
+The workflow does not execute peer code, write to peer repositories, merge pull requests, or treat a green workflow as proof of a repository's scientific claims.
+
+## Public-ledger privacy boundary
+
+In-Formation-Space is public. Therefore the collector checks repository visibility before retrieving content. For private or unknown-visibility peers it records only a visibility status and a digest of minimal metadata; it does **not** copy descriptions, README text, commit messages, workflow names, or code into this public ledger. This prevents private source content from leaking into a public exchange. A private ledger is needed for full participation by private peers.
+
+## GitHub Actions setup
+
+The workflow runs hourly at minute 17 UTC and can also be dispatched manually. It uses the built-in workflow token to commit only to this repository. For complete access to private peers, configure a GitHub App installed on the 22 repositories with:
+
+- Contents: read
+- Actions: read
+
+Add these repository secrets in In-Formation-Space:
+
+- `REPO_EXCHANGE_APP_ID`
+- `REPO_EXCHANGE_APP_PRIVATE_KEY`
+
+The workflow creates a short-lived, read-only installation token for peer observation. Without these secrets it falls back to the workflow token: public peers may be observed, while private peers remain withheld. No long-lived token is stored in the ledger.
+
+The App should be installed only on the selected repositories. Do not grant write access to peer repositories. The central workflow needs no peer write permission.
+
+## Ledger layout
+
+Each run writes an immutable UTC epoch under:
+
+`exchange-ledger/YYYY/MM/DD/HHMMSSZ/`
+
+- `summary.json` — counts and claim boundaries
+- `observations.json` — per-peer observations and source revisions
+- `exchanges.json` — all directed messages
+- `inboxes/` — each recipient's incoming peer messages
+
+The Actions run is the execution/build record. The ledger stores the generated observation payload. Failed or inaccessible peers remain explicit; they are not silently dropped.
+
+## Reproduction
+
+```bash
+python -m unittest discover -s experiments/repository-exchange -p 'test_*.py' -v
+python experiments/repository-exchange/exchange.py --output /tmp/repository-exchange
+```
+
+The live collector requires outbound HTTPS access to the GitHub REST API and an optional token in `PEER_GITHUB_TOKEN`. Unit tests use no network.
+
+## Next stages
+
+1. Validate the 22-peer hourly pulse and durable ledger.
+2. Add a private ledger or another non-public evidence channel for private repositories.
+3. Add bounded external-source acquisition (allowlisted RSS, APIs, papers, datasets and documentation) with source hashes, timestamps, license/terms notes, and parser provenance.
+4. Add richer cross-peer structural comparison and model-assisted hypotheses, with prompts and model versions recorded.
+5. Route candidate relations to independent verification in the relevant peer repositories. Only tested or proved capabilities are promoted.
+
+The first stage intentionally prioritizes trustworthy observation and recoverable communication over speculative autonomy.
