@@ -23,6 +23,8 @@ from urllib.parse import quote, urlencode, urlparse
 import xml.etree.ElementTree as ET
 from urllib.request import Request, urlopen
 
+from contracts import MAX_SOURCE_BYTES, parse_source_artifact
+
 SCHEMA = "kier73.repository-exchange/0.2"
 API = "https://api.github.com"
 USER_AGENT = "Kier73-Repository-Exchange/0.2"
@@ -47,6 +49,10 @@ implementation implementation-stage kier73 layer? linux macos markdown
 readme source sources test tests text workflow workflows windows www
 """.split())
 STRUCTURAL_PARSER = "readme-typed-claims-v1"
+SOURCE_TREE_MAX_BYTES = 4_000_000
+SOURCE_FILES_PER_REPOSITORY = 6
+SOURCE_TOTAL_BYTES_PER_REPOSITORY = 120_000
+SOURCE_ALLOWED_EXTENSIONS = {".py", ".json", ".yaml", ".yml"}
 CLAIM_PATTERNS = {
     "operation": re.compile(r"\b(implements?|provides?|supports?|enables?|performs?|executes?|computes?|transforms?|parses?|observes?|routes?|generates?|interprets?|emulates?|constructs?|builds?|compares?|predicts?|encodes?|decodes?)\b", re.I),
     "invariant": re.compile(r"\b(invariant|preserves?|guarantees?|must|always|never|deterministic|reversible|idempotent|bounded|monotonic|consistent|constraint)\b", re.I),
@@ -156,7 +162,7 @@ def digest(value: Any) -> str:
     return hashlib.sha256(canonical(value)).hexdigest()
 
 
-def api_get(path: str, token: str | None, *, attempts: int = 3) -> Any:
+def api_get(path: str, token: str | None, *, attempts: int = 3, max_bytes: int = 4_000_000) -> Any:
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
@@ -169,7 +175,10 @@ def api_get(path: str, token: str | None, *, attempts: int = 3) -> Any:
         request = Request(url, headers=headers)
         try:
             with urlopen(request, timeout=25) as response:
-                return json.loads(response.read().decode("utf-8"))
+                payload = response.read(max_bytes + 1)
+                if len(payload) > max_bytes:
+                    raise ExchangeError(f"GitHub API response exceeded {max_bytes} bytes for {path}")
+                return json.loads(payload.decode("utf-8"))
         except HTTPError as error:
             if error.code in (403, 429) and attempt + 1 < attempts:
                 retry = error.headers.get("Retry-After")
@@ -203,6 +212,143 @@ def extract_terms(text: str, limit: int = 48) -> list[dict[str, Any]]:
     counts = Counter(tokenize(text))
     return [{"term": term, "count": count}
             for term, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:limit]]
+
+
+
+def _source_path_priority(path: str) -> int | None:
+    lower = path.lower()
+    parts = lower.split("/")
+    if any(part in {"node_modules", "vendor", "dist", "build", "coverage", "__pycache__", "fixtures"} for part in parts):
+        return None
+    if any(token in lower for token in (".env", "secret", "credential", "private_key", "lock.")):
+        return None
+    suffix = "." + lower.rsplit(".", 1)[-1] if "." in lower else ""
+    if suffix not in SOURCE_ALLOWED_EXTENSIONS or len(path) > 220:
+        return None
+    if lower.endswith((".min.js", ".min.css")):
+        return None
+    if any(part in {"tests", "test", "spec", "specs"} for part in parts) or re.search(r"(^|/)test_[^/]+\.py$", lower):
+        return 0
+    if any(part in {"schemas", "schema", "openapi", "api", "contracts"} for part in parts):
+        return 1
+    if lower.startswith(".github/workflows/"):
+        return 2
+    if any(part in {"src", "lib", "app", "core"} for part in parts):
+        return 3
+    return None
+
+
+def fetch_source_artifacts(full_name: str, default_branch: str, token: str | None) -> dict[str, Any]:
+    """Fetch a bounded allowlisted sample of public source files without execution."""
+    encoded = quote(full_name, safe="/")
+    result: dict[str, Any] = {
+        "schema": "kier73.source-evidence/0.1", "repository": full_name,
+        "status": "not_available", "tree_sha": None, "tree_truncated": False,
+        "files": [], "parser": "static-source-contracts-v1",
+    }
+    try:
+        tree = api_get(
+            f"/repos/{encoded}/git/trees/{quote(default_branch, safe='')}?recursive=1",
+            token, max_bytes=SOURCE_TREE_MAX_BYTES,
+        )
+        result["tree_sha"] = tree.get("sha")
+        result["tree_truncated"] = bool(tree.get("truncated"))
+        entries = []
+        for item in tree.get("tree", []):
+            if item.get("type") != "blob" or not item.get("sha"):
+                continue
+            priority = _source_path_priority(item.get("path", ""))
+            size = item.get("size")
+            if priority is None or not isinstance(size, int) or size <= 0 or size > MAX_SOURCE_BYTES:
+                continue
+            entries.append((priority, item["path"], item["sha"], size))
+        entries.sort(key=lambda item: (item[0], item[1]))
+        chosen = []
+        category_counts = Counter()
+        total_bytes = 0
+        for priority, path, sha, size in entries:
+            if len(chosen) >= SOURCE_FILES_PER_REPOSITORY or total_bytes + size > SOURCE_TOTAL_BYTES_PER_REPOSITORY:
+                continue
+            if category_counts[priority] >= 2:
+                continue
+            chosen.append((path, sha, size))
+            category_counts[priority] += 1
+            total_bytes += size
+        for path, sha, size in chosen:
+            try:
+                blob = api_get(f"/repos/{encoded}/git/blobs/{sha}", token,
+                               max_bytes=MAX_SOURCE_BYTES * 2)
+                if blob.get("encoding") != "base64":
+                    continue
+                raw = base64.b64decode(blob.get("content", ""), validate=False)
+                if len(raw) > MAX_SOURCE_BYTES or b"\x00" in raw:
+                    continue
+                result["files"].append(parse_source_artifact(path, raw.decode("utf-8", "replace")))
+            except (ExchangeError, ValueError, KeyError):
+                continue
+        result["status"] = "observed"
+    except ExchangeError as error:
+        result["status"] = "unavailable"
+        result["error_class"] = str(error).split(" for ")[0]
+    result["file_count"] = len(result["files"])
+    result["operation_count"] = sum(len(item.get("operations", [])) for item in result["files"])
+    result["interface_count"] = sum(len(item.get("interfaces", [])) for item in result["files"])
+    result["test_evidence_count"] = sum(len(item.get("test_evidence", [])) for item in result["files"])
+    result["invariant_count"] = sum(len(item.get("invariants", [])) for item in result["files"])
+    result["profile_digest"] = digest(result)
+    return result
+
+
+def contract_relations(source: dict[str, Any], target: dict[str, Any], limit: int = 12) -> list[dict[str, Any]]:
+    """Match explicit interface fields to static callable parameters across peers."""
+    if source.get("status") != "observed" or target.get("status") != "observed":
+        return []
+    source_profile = source.get("source_artifacts") or {}
+    target_profile = target.get("source_artifacts") or {}
+    interfaces = [item for artifact in source_profile.get("files", [])
+                  for item in artifact.get("interfaces", [])]
+    operations = [item for artifact in target_profile.get("files", [])
+                  for item in artifact.get("operations", [])]
+    tests = [item for artifact in target_profile.get("files", [])
+             for item in artifact.get("test_evidence", [])]
+    candidates = []
+    for interface in interfaces:
+        interface_names = set(interface.get("property_names", [])) | set(interface.get("parameter_names", []))
+        operation_ids = {str(value).casefold() for value in
+                         ([interface.get("operation_id")] if interface.get("operation_id") else []) +
+                         interface.get("operation_ids", [])}
+        for operation in operations:
+            parameter_names = {item["name"] for item in operation.get("parameters", [])
+                               if item.get("name") not in {"self", "cls"}}
+            shared = sorted(interface_names & parameter_names)
+            exact_name = operation.get("name", "").casefold() in operation_ids
+            if len(shared) < 2 and not exact_name:
+                continue
+            related_tests = [item for item in tests
+                             if item.get("test_name", "").casefold() in
+                             {("test_" + operation.get("name", "")).casefold(),
+                              operation.get("name", "").casefold()}]
+            candidate = {
+                "relation": "interface_to_callable_candidate",
+                "source": source["repository"], "target": target["repository"],
+                "interface_digest": interface["interface_digest"],
+                "operation_digest": operation["operation_digest"],
+                "interface_path": next((artifact["path"] for artifact in source_profile["files"]
+                    if interface in artifact.get("interfaces", [])), None),
+                "operation_path": next((artifact["path"] for artifact in target_profile["files"]
+                    if operation in artifact.get("operations", [])), None),
+                "operation_name": operation["name"],
+                "matching_parameter_names": shared[:16],
+                "exact_operation_id_match": exact_name,
+                "related_test_names": [item["test_name"] for item in related_tests[:4]],
+                "interpretation_status": "static_contract_candidate_unverified",
+            }
+            candidate["candidate_digest"] = digest(candidate)
+            candidates.append(candidate)
+    candidates.sort(key=lambda item: (-int(item["exact_operation_id_match"]),
+                                      -len(item["matching_parameter_names"]),
+                                      item["interface_digest"], item["operation_digest"]))
+    return candidates[:limit]
 
 
 def observe_repository(full_name: str, token: str | None) -> dict[str, Any]:
@@ -279,6 +425,7 @@ def observe_repository(full_name: str, token: str | None) -> dict[str, Any]:
         readme_text[:12000],
         " ".join(item.get("message", "") for item in commits),
     ])
+    source_artifacts = fetch_source_artifacts(full_name, metadata.get("default_branch") or "main", token)
     core = {
         "repository": full_name,
         "visibility": "public",
@@ -292,6 +439,7 @@ def observe_repository(full_name: str, token: str | None) -> dict[str, Any]:
         "readme_excerpt": readme_text[:1200],
         "terms": extract_terms(material),
         "structural_profile": extract_structural_profile(readme_text, hashlib.sha256(readme_text.encode("utf-8")).hexdigest() if readme_text else None),
+        "source_artifacts": source_artifacts,
         "observed_at": datetime.now(timezone.utc).isoformat(),
     }
     core["observation_digest"] = digest(core)
@@ -319,6 +467,7 @@ def directed_exchange(source: dict[str, Any], target: dict[str, Any]) -> dict[st
         "recipient_observation_digest": target.get("observation_digest"),
         "signal": signal,
         "structural_relations": structural_relations(source, target),
+        "contract_relations": contract_relations(source, target),
         "shared_terms": shared[:24],
         "source_distinct_terms": sorted(source_terms - target_terms)[:12],
         "recipient_distinct_terms": sorted(target_terms - source_terms)[:12],
@@ -432,6 +581,7 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
             "generated_at": generated_at,
             "messages": [message for message in exchanges if message["recipient"] == target],
             "structural_relations": [relation for message in exchanges if message["recipient"] == target for relation in message.get("structural_relations", [])],
+            "contract_relations": [relation for message in exchanges if message["recipient"] == target for relation in message.get("contract_relations", [])],
             "external_reading": rank_external_reading(by_name[target], external_sources or {}),
         }
         for target in sorted(by_name)
@@ -447,10 +597,16 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
         "lexical_candidate_count": sum(item["signal"] == "shared_vocabulary_candidate" for item in exchanges),
         "structural_candidate_count": sum(len(item.get("structural_relations", [])) for item in exchanges),
         "typed_claim_count": sum(sum(item.get("structural_profile", {}).get("claim_counts", {}).values()) for item in observations),
+        "source_artifact_count": sum(item.get("source_artifacts", {}).get("file_count", 0) for item in observations),
+        "source_operation_count": sum(item.get("source_artifacts", {}).get("operation_count", 0) for item in observations),
+        "source_interface_count": sum(item.get("source_artifacts", {}).get("interface_count", 0) for item in observations),
+        "source_test_evidence_count": sum(item.get("source_artifacts", {}).get("test_evidence_count", 0) for item in observations),
+        "source_invariant_count": sum(item.get("source_artifacts", {}).get("invariant_count", 0) for item in observations),
+        "contract_candidate_count": sum(len(item.get("contract_relations", [])) for item in exchanges),
         "external_source_count": 1 if external_sources and external_sources.get("status") == "observed" else 0,
         "external_item_count": len((external_sources or {}).get("items", [])),
         "external_reading_assignment_count": sum(len(box["external_reading"]) for box in inboxes.values()),
-        "claim_boundary": "Typed README claims are textual and unverified; structural relations are lexical candidates; external paper matches are retrieval leads only. None constitutes semantic discovery or independent verification.",
+        "claim_boundary": "Typed README claims are textual and unverified; source signatures, schemas, assertions, and test names are static observations only; contract matches are unverified candidates; structural relations are lexical candidates; external paper matches are retrieval leads only. None constitutes semantic discovery or independent verification.",
     }
     summary["summary_digest"] = digest(summary)
     return {"summary": summary, "observations": observations, "exchanges": exchanges,
