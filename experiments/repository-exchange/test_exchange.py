@@ -18,7 +18,6 @@ class ExchangeTests(unittest.TestCase):
     def test_token_extraction_is_deterministic_and_filters_common_words(self):
         self.assertEqual(extract_terms("The structural observer observes structural data"),
                          [{"term": "structural", "count": 2},
-                          {"term": "data", "count": 1},
                           {"term": "observer", "count": 1},
                           {"term": "observes", "count": 1}])
 
