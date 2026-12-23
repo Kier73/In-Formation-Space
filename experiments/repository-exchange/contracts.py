@@ -28,7 +28,6 @@ def _python_artifact(path: str, source: str) -> dict[str, Any]:
     except (SyntaxError, ValueError, TypeError):
         result["parse_status"] = "syntax_error_or_unsupported"
         return result
-    is_test_file = bool(re.search(r"(^|/)(tests?|specs?)(/|$)|(^|/)test_[^/]+\.py$|\.test\.py$", path, re.I))
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -46,7 +45,7 @@ def _python_artifact(path: str, source: str) -> dict[str, Any]:
         }
         operation["operation_digest"] = _digest({"path": path, **operation})
         result["operations"].append(operation)
-        if is_test_file or node.name.startswith("test_"):
+        if node.name.startswith("test_"):
             evidence = {"test_name": node.name, "line": node.lineno,
                         "assertion_count": len(assertions),
                         "source_status": "test_function_and_assertions_observed"}
