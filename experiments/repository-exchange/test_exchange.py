@@ -17,10 +17,10 @@ class ExchangeTests(unittest.TestCase):
 
     def test_token_extraction_is_deterministic_and_filters_common_words(self):
         self.assertEqual(extract_terms("The structural observer observes structural data"),
-                         [{"term": "data", "count": 1},
+                         [{"term": "structural", "count": 2},
+                          {"term": "data", "count": 1},
                           {"term": "observer", "count": 1},
-                          {"term": "observes", "count": 1},
-                          {"term": "structural", "count": 2}])
+                          {"term": "observes", "count": 1}])
 
     def test_exchange_is_directed_and_evidence_bound(self):
         left = self.observation("owner/left", ["invariant", "observer", "structure", "proof"])
