@@ -1,6 +1,6 @@
 import unittest
 
-from exchange import build_exchange, canonical, digest, directed_exchange, extract_terms
+from exchange import build_exchange, canonical, digest, directed_exchange, extract_terms, parse_arxiv_atom, rank_external_reading
 
 
 class ExchangeTests(unittest.TestCase):
@@ -58,6 +58,41 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual({m["source"] for m in bundle["inboxes"]["owner/a"]["messages"]},
                          {"owner/b", "owner/c"})
 
+    def test_arxiv_atom_parser_preserves_source_provenance(self):
+        xml = b'''<?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <id>https://arxiv.org/abs/2612.12345</id>
+            <title>Invariant communication as computation</title>
+            <summary>We study structural memory and computational relations.</summary>
+            <published>2026-12-22T00:00:00Z</published>
+            <updated>2026-12-23T00:00:00Z</updated>
+            <author><name>Example Author</name></author>
+            <link rel="alternate" href="https://arxiv.org/abs/2612.12345"/>
+          </entry>
+        </feed>'''
+        result = parse_arxiv_atom(xml, "2026-12-23T00:00:00+00:00")
+        self.assertEqual(result["status"], "observed")
+        self.assertEqual(result["item_count"], 1)
+        item = result["items"][0]
+        self.assertEqual(item["provider"], "arxiv")
+        self.assertEqual(item["authors"], ["Example Author"])
+        self.assertEqual(len(item["content_sha256"]), 64)
+        self.assertEqual(len(item["source_digest"]), 64)
+
+    def test_external_reading_is_ranked_and_explicitly_unvalidated(self):
+        repo = self.observation("owner/repo", ["invariant", "communication", "computation"])
+        external = {"status": "observed", "items": [{
+            "identifier": "arxiv:1", "title": "Communication computation",
+            "url": "https://arxiv.org/abs/1", "published": "2026-12-22",
+            "terms": [{"term": "communication"}, {"term": "computation"}],
+            "source_digest": "abc",
+        }]}
+        ranked = rank_external_reading(repo, external)
+        self.assertEqual(len(ranked), 1)
+        self.assertEqual(ranked[0]["interpretation_status"], "retrieval_lead_only")
+        bundle = build_exchange([repo], "2026-12-23T00:00:00+00:00", external)
+        self.assertEqual(bundle["inboxes"]["owner/repo"]["external_reading"][0]["source_digest"], "abc")
     def test_unavailable_peer_is_not_misrepresented_as_a_discovery(self):
         left = self.observation("owner/left", ["invariant", "observer", "structure"])
         right = self.observation("owner/right", [], status="unavailable")

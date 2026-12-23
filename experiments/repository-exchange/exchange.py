@@ -19,12 +19,16 @@ import re
 import time
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlencode, urlparse
+import xml.etree.ElementTree as ET
 from urllib.request import Request, urlopen
 
 SCHEMA = "kier73.repository-exchange/0.1"
 API = "https://api.github.com"
-USER_AGENT = "Kier73-Repository-Exchange/0.1"
+USER_AGENT = "Kier73-Repository-Exchange/0.2"
+ARXIV_API = "https://export.arxiv.org/api/query"
+ARXIV_QUERY = "cat:cs.AI OR cat:cs.CL OR cat:cs.LG OR cat:cs.SE OR cat:cs.DC OR cat:math.CO OR cat:math.CT OR cat:math.LO"
+ARXIV_MAX_BYTES = 2_000_000
 STOPWORDS = set("""
 a about above after again against all also an and any are around as at
 because been before being below between both build builds by can code commit
@@ -258,7 +262,89 @@ def directed_exchange(source: dict[str, Any], target: dict[str, Any]) -> dict[st
     return body
 
 
-def build_exchange(observations: list[dict[str, Any]], generated_at: str) -> dict[str, Any]:
+def parse_arxiv_atom(payload: bytes, fetched_at: str) -> dict[str, Any]:
+    """Parse a bounded arXiv Atom response into provenance-carrying records."""
+    if len(payload) > ARXIV_MAX_BYTES:
+        raise ExchangeError("arXiv response exceeds the 2 MB safety limit")
+    upper = payload[:4096].upper()
+    if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
+        raise ExchangeError("arXiv response contains a prohibited XML declaration")
+    try:
+        root = ET.fromstring(payload)
+    except ET.ParseError as error:
+        raise ExchangeError("arXiv returned malformed Atom XML") from error
+    ns = {"atom": "http://www.w3.org/2005/Atom"}
+    items = []
+    for entry in root.findall("atom:entry", ns):
+        def field(name: str) -> str:
+            node = entry.find(f"atom:{name}", ns)
+            return " ".join((node.text or "").split()) if node is not None else ""
+        identifier, title, abstract = field("id"), field("title"), field("summary")
+        if not identifier or not title:
+            continue
+        authors = [" ".join((node.findtext("atom:name", default="", namespaces=ns)).split())
+                   for node in entry.findall("atom:author", ns)]
+        links = [node.attrib.get("href") for node in entry.findall("atom:link", ns)
+                 if node.attrib.get("rel") == "alternate" and node.attrib.get("href")]
+        record = {
+            "provider": "arxiv", "identifier": identifier, "title": title[:600],
+            "abstract": abstract[:5000], "authors": authors[:12],
+            "published": field("published"), "updated": field("updated"),
+            "url": links[0] if links else identifier,
+            "content_sha256": hashlib.sha256((title + chr(10) + abstract).encode("utf-8")).hexdigest(),
+            "terms": extract_terms(title + chr(10) + abstract, limit=80),
+        }
+        record["source_digest"] = digest(record)
+        items.append(record)
+    return {"provider": "arxiv", "endpoint": ARXIV_API, "query": ARXIV_QUERY,
+            "fetched_at": fetched_at, "status": "observed", "item_count": len(items),
+            "items": items, "parser": "atom-stdlib-v1",
+            "response_sha256": hashlib.sha256(payload).hexdigest()}
+
+
+def fetch_external_observations() -> dict[str, Any]:
+    """Fetch one allowlisted public research feed with strict bounds."""
+    params = urlencode({"search_query": ARXIV_QUERY, "start": 0, "max_results": 30,
+                        "sortBy": "submittedDate", "sortOrder": "descending"})
+    request = Request(ARXIV_API + "?" + params, headers={
+        "Accept": "application/atom+xml, application/xml;q=0.9", "User-Agent": USER_AGENT})
+    fetched_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    try:
+        with urlopen(request, timeout=20) as response:
+            final_host = (urlparse(response.geturl()).hostname or "").lower()
+            if final_host not in {"export.arxiv.org", "arxiv.org"}:
+                raise ExchangeError("arXiv redirect left the allowlisted host set")
+            content_type = response.headers.get_content_type()
+            if content_type not in {"application/atom+xml", "application/xml", "text/xml"}:
+                raise ExchangeError(f"arXiv returned unexpected content type {content_type}")
+            payload = response.read(ARXIV_MAX_BYTES + 1)
+        return parse_arxiv_atom(payload, fetched_at)
+    except (HTTPError, URLError, TimeoutError, OSError, ExchangeError) as error:
+        return {"provider": "arxiv", "endpoint": ARXIV_API, "query": ARXIV_QUERY,
+                "fetched_at": fetched_at, "status": "unavailable", "item_count": 0,
+                "items": [], "error_class": type(error).__name__, "parser": "atom-stdlib-v1"}
+
+
+def rank_external_reading(repository: dict[str, Any], external: dict[str, Any],
+                          limit: int = 8) -> list[dict[str, Any]]:
+    """Return bounded research leads; overlap is retrieval, not validation."""
+    if repository.get("status") != "observed" or external.get("status") != "observed":
+        return []
+    repo_terms = {item["term"] for item in repository.get("terms", [])}
+    ranked = []
+    for item in external.get("items", []):
+        shared = sorted(repo_terms & {term["term"] for term in item.get("terms", [])})
+        if len(shared) < 2:
+            continue
+        ranked.append({"provider": "arxiv", "identifier": item["identifier"],
+            "title": item["title"], "url": item["url"], "published": item["published"],
+            "matching_terms": shared[:16], "overlap_count": len(shared),
+            "source_digest": item["source_digest"], "interpretation_status": "retrieval_lead_only"})
+    ranked.sort(key=lambda item: (-item["overlap_count"], item["identifier"]))
+    return ranked[:limit]
+
+def build_exchange(observations: list[dict[str, Any]], generated_at: str,
+                   external_sources: dict[str, Any] | None = None) -> dict[str, Any]:
     by_name = {item["repository"]: item for item in observations}
     exchanges = [
         directed_exchange(by_name[source], by_name[target])
@@ -272,6 +358,7 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str) -> dic
             "recipient": target,
             "generated_at": generated_at,
             "messages": [message for message in exchanges if message["recipient"] == target],
+            "external_reading": rank_external_reading(by_name[target], external_sources or {}),
         }
         for target in sorted(by_name)
     }
@@ -284,15 +371,19 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str) -> dic
         "withheld_private_or_unknown_peers": sum(item.get("status", "").endswith("withheld") for item in observations),
         "unavailable_peers": sum(item.get("status") == "unavailable" for item in observations),
         "lexical_candidate_count": sum(item["signal"] == "shared_vocabulary_candidate" for item in exchanges),
-        "claim_boundary": "This is a read-only metadata/README/commit/workflow pulse and lexical relationship baseline, not semantic discovery or independent verification.",
+        "external_source_count": 1 if external_sources and external_sources.get("status") == "observed" else 0,
+        "external_item_count": len((external_sources or {}).get("items", [])),
+        "external_reading_assignment_count": sum(len(box["external_reading"]) for box in inboxes.values()),
+        "claim_boundary": "Repository relations are lexical candidates; external paper matches are retrieval leads only. Neither constitutes semantic discovery or independent verification.",
     }
     summary["summary_digest"] = digest(summary)
-    return {"summary": summary, "observations": observations, "exchanges": exchanges, "inboxes": inboxes}
+    return {"summary": summary, "observations": observations, "exchanges": exchanges,
+            "inboxes": inboxes, "external_sources": external_sources or {"status": "not_configured", "items": [], "item_count": 0}}
 
 
 def write_bundle(bundle: dict[str, Any], output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
-    for name in ("summary", "observations", "exchanges"):
+    for name in ("summary", "observations", "exchanges", "external_sources"):
         (output / f"{name}.json").write_bytes(canonical(bundle[name]) + b"\n")
     inbox_dir = output / "inboxes"
     inbox_dir.mkdir(exist_ok=True)
@@ -309,7 +400,8 @@ def main() -> int:
     token = os.environ.get(args.token_env) or None
     generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     observations = [observe_repository(name, token) for name in REPOSITORIES]
-    bundle = build_exchange(observations, generated_at)
+    external_sources = fetch_external_observations()
+    bundle = build_exchange(observations, generated_at, external_sources)
     run_id = os.environ.get("GITHUB_RUN_ID")
     repository = os.environ.get("GITHUB_REPOSITORY")
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
