@@ -291,6 +291,21 @@ def main() -> int:
     generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     observations = [observe_repository(name, token) for name in REPOSITORIES]
     bundle = build_exchange(observations, generated_at)
+    run_id = os.environ.get("GITHUB_RUN_ID")
+    repository = os.environ.get("GITHUB_REPOSITORY")
+    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
+    bundle["summary"]["execution"] = {
+        "provider": "github-actions",
+        "repository": repository,
+        "workflow": os.environ.get("GITHUB_WORKFLOW"),
+        "workflow_ref": os.environ.get("GITHUB_WORKFLOW_REF"),
+        "source_commit": os.environ.get("GITHUB_SHA"),
+        "run_id": run_id,
+        "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+        "run_url": f"{server}/{repository}/actions/runs/{run_id}" if repository and run_id else None,
+    }
+    bundle["summary"].pop("summary_digest", None)
+    bundle["summary"]["summary_digest"] = digest(bundle["summary"])
     write_bundle(bundle, args.output)
     print(json.dumps(bundle["summary"], sort_keys=True))
     return 0
