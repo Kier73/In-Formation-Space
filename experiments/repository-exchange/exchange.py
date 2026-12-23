@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Hourly, provenance-preserving exchange across the Kier73 research repositories.
+
+The first adapter is deliberately read-only: it observes repository metadata,
+recent commits and Actions run summaries, then publishes every directed peer
+message. It does not clone, execute, modify, or merge peer code.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+from collections import Counter
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import time
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+SCHEMA = "kier73.repository-exchange/0.1"
+API = "https://api.github.com"
+USER_AGENT = "Kier73-Repository-Exchange/0.1"
+STOPWORDS = set("""
+about after again against all also any are around because been before being
+between both build builds can code commit commits could data each every from
+have into its more most other our over repository repositories should since
+some such than that their them then there these this through under using very
+was were what when where which while with would your
+""".split())
+REPOSITORIES = [
+    "Kier73/The-Virtual-Layer",
+    "Kier73/E-CPU",
+    "Kier73/R-CPU",
+    "Kier73/VL-K",
+    "Kier73/VL-I",
+    "Kier73/VL-64",
+    "Kier73/Virtual-Ground-Interpreter",
+    "Kier73/vDNA-Lang",
+    "Kier73/VLD-Genomic-Algebra",
+    "Kier73/Virtual-Layer-Observer",
+    "Kier73/V.I.P",
+    "Kier73/FileVisor",
+    "Kier73/Structural-Vision",
+    "Kier73/Algosolve",
+    "Kier73/I_Star",
+    "Kier73/S.A.V.C.E",
+    "Kier73/In-Formation-Space",
+    "Kier73/Navigable-Compute",
+    "Kier73/Virtual-Layer-Dynamics",
+    "Kier73/P-NP",
+    "Kier73/VL-Math",
+    "Kier73/temp",
+]
+
+
+class ExchangeError(RuntimeError):
+    pass
+
+
+def canonical(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
+def digest(value: Any) -> str:
+    return hashlib.sha256(canonical(value)).hexdigest()
+
+
+def api_get(path: str, token: str | None, *, attempts: int = 3) -> Any:
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": USER_AGENT,
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    url = API + path
+    for attempt in range(attempts):
+        request = Request(url, headers=headers)
+        try:
+            with urlopen(request, timeout=25) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except HTTPError as error:
+            if error.code in (403, 429) and attempt + 1 < attempts:
+                retry = error.headers.get("Retry-After")
+                delay = min(int(retry), 30) if retry and retry.isdigit() else 2 ** attempt
+                time.sleep(delay)
+                continue
+            raise ExchangeError(f"GitHub API {error.code} for {path}") from error
+        except (URLError, TimeoutError, json.JSONDecodeError) as error:
+            if attempt + 1 < attempts:
+                time.sleep(2 ** attempt)
+                continue
+            raise ExchangeError(f"GitHub API request failed for {path}: {type(error).__name__}") from error
+    raise ExchangeError(f"GitHub API retries exhausted for {path}")
+
+
+def tokenize(text: str) -> list[str]:
+    words = re.findall(r"[a-z][a-z0-9_+.-]{2,}", text.lower())
+    return [word for word in words if word not in STOPWORDS and not word.isdigit()]
+
+
+def extract_terms(text: str, limit: int = 48) -> list[dict[str, Any]]:
+    counts = Counter(tokenize(text))
+    return [{"term": term, "count": count}
+            for term, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:limit]]
+
+
+def observe_repository(full_name: str, token: str | None) -> dict[str, Any]:
+    encoded = quote(full_name, safe="/")
+    try:
+        metadata = api_get(f"/repos/{encoded}", token)
+    except ExchangeError as error:
+        return {
+            "repository": full_name,
+            "status": "unavailable",
+            "error_class": str(error).split(" for ")[0],
+            "observed_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+    visibility = metadata.get("visibility", "unknown")
+    # Never copy private repository content, commit messages, workflow names,
+    # descriptions, or topics into this public exchange ledger.
+    if visibility != "public":
+        return {
+            "repository": full_name,
+            "visibility": visibility,
+            "status": "private_content_withheld" if visibility == "private" else "visibility_unknown_content_withheld",
+            "observed_at": datetime.now(timezone.utc).isoformat(),
+            "metadata_digest": digest({
+                "id": metadata.get("id"),
+                "visibility": visibility,
+                "default_branch": metadata.get("default_branch"),
+            }),
+        }
+
+    commits: list[dict[str, Any]] = []
+    runs: list[dict[str, Any]] = []
+    readme_text = ""
+    try:
+        raw_commits = api_get(f"/repos/{encoded}/commits?per_page=5", token)
+        for item in raw_commits if isinstance(raw_commits, list) else []:
+            commit = item.get("commit", {})
+            message = (commit.get("message") or "").splitlines()[0][:240]
+            commits.append({
+                "sha": item.get("sha"),
+                "message": message,
+                "committed_at": (commit.get("committer") or {}).get("date"),
+                "url": item.get("html_url"),
+            })
+    except ExchangeError as error:
+        commits = [{"status": "unavailable", "error_class": str(error).split(" for ")[0]}]
+    try:
+        run_data = api_get(f"/repos/{encoded}/actions/runs?per_page=8", token)
+        for run in run_data.get("workflow_runs", []):
+            runs.append({
+                "id": run.get("id"),
+                "name": run.get("name"),
+                "event": run.get("event"),
+                "status": run.get("status"),
+                "conclusion": run.get("conclusion"),
+                "updated_at": run.get("updated_at"),
+                "html_url": run.get("html_url"),
+            })
+    except ExchangeError as error:
+        runs = [{"status": "unavailable", "error_class": str(error).split(" for ")[0]}]
+    try:
+        readme = api_get(f"/repos/{encoded}/readme", token)
+        if readme.get("encoding") == "base64":
+            readme_text = base64.b64decode(readme.get("content", "")).decode("utf-8", "replace")
+    except ExchangeError:
+        pass
+
+    description = metadata.get("description") or ""
+    topics = metadata.get("topics") or []
+    material = "\n".join([
+        metadata.get("name") or "",
+        description,
+        " ".join(topics),
+        readme_text[:12000],
+        " ".join(item.get("message", "") for item in commits),
+    ])
+    core = {
+        "repository": full_name,
+        "visibility": "public",
+        "status": "observed",
+        "default_branch": metadata.get("default_branch"),
+        "description": description[:500],
+        "topics": topics[:30],
+        "recent_commits": commits,
+        "recent_workflow_runs": runs,
+        "readme_sha256": hashlib.sha256(readme_text.encode("utf-8")).hexdigest() if readme_text else None,
+        "readme_excerpt": readme_text[:1200],
+        "terms": extract_terms(material),
+        "observed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    core["observation_digest"] = digest(core)
+    return core
+
+
+def directed_exchange(source: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
+    source_terms = {item["term"] for item in source.get("terms", [])}
+    target_terms = {item["term"] for item in target.get("terms", [])}
+    shared = sorted(source_terms & target_terms)
+    union = source_terms | target_terms
+    similarity = len(shared) / len(union) if union else 0.0
+    if source.get("status") != "observed" or target.get("status") != "observed":
+        signal = "insufficient_observation"
+    elif len(shared) >= 3:
+        signal = "shared_vocabulary_candidate"
+    else:
+        signal = "no_strong_lexical_signal"
+    body = {
+        "schema": SCHEMA,
+        "kind": "directed_peer_exchange",
+        "source": source["repository"],
+        "recipient": target["repository"],
+        "source_observation_digest": source.get("observation_digest"),
+        "recipient_observation_digest": target.get("observation_digest"),
+        "signal": signal,
+        "shared_terms": shared[:24],
+        "source_distinct_terms": sorted(source_terms - target_terms)[:12],
+        "recipient_distinct_terms": sorted(target_terms - source_terms)[:12],
+        "jaccard_similarity": round(similarity, 6),
+        "interpretation_status": "lexical_candidate_only",
+        "limitations": [
+            "Lexical overlap is not semantic equivalence or evidence of causal influence.",
+            "Distinct vocabulary is not proof of complementary capability.",
+            "Private repository content is withheld from this public ledger.",
+            "No peer code is executed or modified by this workflow.",
+        ],
+    }
+    body["exchange_digest"] = digest(body)
+    return body
+
+
+def build_exchange(observations: list[dict[str, Any]], generated_at: str) -> dict[str, Any]:
+    by_name = {item["repository"]: item for item in observations}
+    exchanges = [
+        directed_exchange(by_name[source], by_name[target])
+        for source in sorted(by_name)
+        for target in sorted(by_name)
+        if source != target
+    ]
+    inboxes = {
+        target: {
+            "schema": SCHEMA,
+            "recipient": target,
+            "generated_at": generated_at,
+            "messages": [message for message in exchanges if message["recipient"] == target],
+        }
+        for target in sorted(by_name)
+    }
+    summary = {
+        "schema": SCHEMA,
+        "generated_at": generated_at,
+        "peer_count": len(observations),
+        "directed_exchange_count": len(exchanges),
+        "observed_public_peers": sum(item.get("status") == "observed" for item in observations),
+        "withheld_private_or_unknown_peers": sum(item.get("status", "").endswith("withheld") for item in observations),
+        "unavailable_peers": sum(item.get("status") == "unavailable" for item in observations),
+        "lexical_candidate_count": sum(item["signal"] == "shared_vocabulary_candidate" for item in exchanges),
+        "claim_boundary": "This is a read-only metadata/README/commit/workflow pulse and lexical relationship baseline, not semantic discovery or independent verification.",
+    }
+    summary["summary_digest"] = digest(summary)
+    return {"summary": summary, "observations": observations, "exchanges": exchanges, "inboxes": inboxes}
+
+
+def write_bundle(bundle: dict[str, Any], output: Path) -> None:
+    output.mkdir(parents=True, exist_ok=True)
+    for name in ("summary", "observations", "exchanges"):
+        (output / f"{name}.json").write_bytes(canonical(bundle[name]) + b"\n")
+    inbox_dir = output / "inboxes"
+    inbox_dir.mkdir(exist_ok=True)
+    for repository, inbox in bundle["inboxes"].items():
+        safe_name = repository.replace("/", "__").replace(".", "_")
+        (inbox_dir / f"{safe_name}.json").write_bytes(canonical(inbox) + b"\n")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--token-env", default="PEER_GITHUB_TOKEN")
+    args = parser.parse_args()
+    token = os.environ.get(args.token_env) or None
+    generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    observations = [observe_repository(name, token) for name in REPOSITORIES]
+    bundle = build_exchange(observations, generated_at)
+    run_id = os.environ.get("GITHUB_RUN_ID")
+    repository = os.environ.get("GITHUB_REPOSITORY")
+    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
+    bundle["summary"]["execution"] = {
+        "provider": "github-actions",
+        "repository": repository,
+        "workflow": os.environ.get("GITHUB_WORKFLOW"),
+        "workflow_ref": os.environ.get("GITHUB_WORKFLOW_REF"),
+        "source_commit": os.environ.get("GITHUB_SHA"),
+        "run_id": run_id,
+        "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+        "run_url": f"{server}/{repository}/actions/runs/{run_id}" if repository and run_id else None,
+    }
+    bundle["summary"].pop("summary_digest", None)
+    bundle["summary"]["summary_digest"] = digest(bundle["summary"])
+    write_bundle(bundle, args.output)
+    print(json.dumps(bundle["summary"], sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
