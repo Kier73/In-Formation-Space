@@ -130,7 +130,7 @@ def test_transfer():
         self.assertEqual(result["artifact_kind"], "python_source")
         self.assertTrue(any(item["name"] == "transfer" for item in result["operations"]))
         self.assertEqual(result["invariants"][0]["kind"], "assertion_guard")
-        self.assertTrue(any(item["test_name"] == "test_transfer" for item in result["test_evidence"]))
+        self.assertEqual([item["test_name"] for item in result["test_evidence"]], ["test_transfer"])
         self.assertEqual(len(result["content_sha256"]), 64)
 
     def test_json_schema_interface_extraction_is_bounded_and_typed(self):
@@ -161,6 +161,51 @@ def test_transfer():
         from contracts import MAX_SOURCE_BYTES, parse_source_artifact
         with self.assertRaises(ValueError):
             parse_source_artifact("src/large.py", "x" * (MAX_SOURCE_BYTES + 1))
+
+
+    def test_python_typed_models_become_interface_contracts(self):
+        from contracts import parse_source_artifact
+        source = """
+from dataclasses import dataclass
+from typing import TypedDict
+
+@dataclass
+class TransferRequest:
+    source: bytes
+    destination: str
+    mode: str = "copy"
+
+class TransferResult(TypedDict):
+    accepted: bool
+    output_path: str
+"""
+        result = parse_source_artifact("src/models.py", source)
+        interfaces = {item["name"]: item for item in result["interfaces"]}
+        self.assertIn("TransferRequest", interfaces)
+        self.assertIn("TransferResult", interfaces)
+        self.assertEqual(interfaces["TransferRequest"]["property_names"],
+                         ["destination", "mode", "source"])
+        self.assertEqual(interfaces["TransferRequest"]["required"],
+                         ["destination", "source"])
+        self.assertEqual(interfaces["TransferResult"]["required"],
+                         ["accepted", "output_path"])
+        self.assertEqual(interfaces["TransferRequest"]["source_status"],
+                         "python_typed_model_structure_observed")
+
+    def test_python_model_interface_can_match_callable_parameters(self):
+        from contracts import parse_source_artifact
+        source = parse_source_artifact("src/models.py",
+            "from typing import TypedDict\nclass TransferRequest(TypedDict):\n    source: bytes\n    destination: str\n")
+        implementation = parse_source_artifact("src/transfer.py",
+            "def transfer(source, destination):\n    return True\n")
+        left = self.observation("owner/spec", [])
+        right = self.observation("owner/impl", [])
+        left["source_artifacts"] = {"status": "observed", "files": [source]}
+        right["source_artifacts"] = {"status": "observed", "files": [implementation]}
+        relations = contract_relations(left, right)
+        self.assertEqual(len(relations), 1)
+        self.assertEqual(relations[0]["matching_parameter_names"],
+                         ["destination", "source"])
 
     def test_unavailable_peer_is_not_misrepresented_as_a_discovery(self):
         left = self.observation("owner/left", ["invariant", "observer", "structure"])
