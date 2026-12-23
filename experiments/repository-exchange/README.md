@@ -26,7 +26,7 @@ The collector checks visibility before reading repository content. If a selected
 
 Each run writes an immutable UTC epoch under:
 
-`exchange-ledger/YYYY/MM/DD/HHMMSSZ/`
+`exchange-ledger/YYYY/MM/DD/HHMMSSZ-run-RUNID-attempt-ATTEMPT/`
 
 - `summary.json` — counts and claim boundaries
 - `observations.json` — per-peer observations and source revisions
