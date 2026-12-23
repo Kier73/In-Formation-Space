@@ -24,10 +24,10 @@ class ExchangeTests(unittest.TestCase):
 
     def test_tokenizer_removes_urls_markup_code_and_boilerplate(self):
         source = (
-            "Invariant observer relation [proof](https://github.com/Kier73/example)\n"
-            "```python\n"
-            "hiddenconcept = 1\n"
-            "```\n"
+            "Invariant observer relation [proof](https://github.com/Kier73/example)\\n"
+            "```python\\n"
+            "hiddenconcept = 1\\n"
+            "```\\n"
             "| build | linux |"
         )
         self.assertEqual(extract_terms(source),
