@@ -21,6 +21,20 @@ class ExchangeTests(unittest.TestCase):
                           {"term": "observer", "count": 1},
                           {"term": "observes", "count": 1}])
 
+    def test_tokenizer_removes_urls_markup_code_and_boilerplate(self):
+        source = (
+            "Invariant observer relation [proof](https://github.com/Kier73/example)\\n"
+            "```python\\n"
+            "hiddenconcept = 1\\n"
+            "```\\n"
+            "| build | linux |"
+        )
+        self.assertEqual(extract_terms(source),
+                         [{"term": "invariant", "count": 1},
+                          {"term": "observer", "count": 1},
+                          {"term": "proof", "count": 1},
+                          {"term": "relation", "count": 1}])
+
     def test_exchange_is_directed_and_evidence_bound(self):
         left = self.observation("owner/left", ["invariant", "observer", "structure", "proof"])
         right = self.observation("owner/right", ["invariant", "observer", "structure", "compiler"])
