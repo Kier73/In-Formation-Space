@@ -29,7 +29,7 @@ STOPWORDS = set("""
 about after again against all also any are around because been before being
 between both build builds can code commit commits could data each every from
 have into its more most other our over repository repositories should since
-some such than that their them then there these this through under using very
+some such than that their them then there these this the through under using very
 was were what when where which while with would your
 """.split())
 REPOSITORIES = [
