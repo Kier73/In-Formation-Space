@@ -50,6 +50,7 @@ The first implementation and its follow-on refinements are merged:
 - [TEMP PR #32 — Information-gain active observation planning](https://github.com/Kier73/temp/pull/32)
 - [TEMP PR #33 — FileVisor-backed active acquisition](https://github.com/Kier73/temp/pull/33)
 - [TEMP PR #34 — Structural Vision exact acquisition to FileVisor](https://github.com/Kier73/temp/pull/34)
+- [TEMP PR #37 — Build and challenge a model from selected external ranges](https://github.com/Kier73/temp/pull/37)
 
 Mainline now separates pre-read source addresses, post-read content identity,
 typed operation composition, epistemic status, and challenge-bound
@@ -116,11 +117,27 @@ likelihoods were hand-declared and uncalibrated. This is evidence that the
 active acquisition control path works, not that its probabilities are
 accurate or that a semantic claim has been verified.
 
-The source reported revision strength `unknown`. The exact observed bytes are
-content-addressed, but a future visit cannot assume that the same URL denotes
-the same revision. A timeout is reported as a failed acquisition, never as a
-successful interpretation. None of these experiments establishes general
-intelligence or an advantage over trained models.
+A third controlled experiment then closed the model-building loop. From one
+55-byte seed observation, Structural Vision selected three rank-completing
+transition records (165 bytes) from an eight-record, 440-byte source. TEMP
+mapped the selected logical states to indexed byte ranges, and FileVisor read
+only those ranges. The reconstructed affine polynomial model became unique
+within the declared degree-one hypothesis class over `GF(2)^3`. It predicted
+a withheld state; FileVisor then acquired the 55-byte held-out transition,
+and an independent equality challenge matched the prediction. Total
+transferred data was 275 bytes. The claim was adjudicated `verified` against
+that one held-out transition.
+
+This experiment used FileVisor's local-file address space with a strong local
+revision descriptor and a supplied sidecar range index. It is a controlled
+proof of the architecture's acquisition → model construction → prediction →
+external challenge path, not yet a remote-source demonstration or evidence of
+generalization beyond the declared polynomial family. The arXiv source still
+reported revision strength `unknown`; a future revisit must reacquire and
+compare content rather than assume URL stability. A timeout is reported as a
+failed acquisition, never as a successful interpretation. None of these
+experiments establishes general intelligence or an advantage over trained
+models.
 
 ## Experiment sequence
 
@@ -269,6 +286,8 @@ it cannot reconstruct bytes that were discarded.
   `a3ed92e946f4fc86636373359fdf644eb5436d14`.
 - TEMP Structural Vision exact acquisition bridge: PR #34 merge commit
   `4075a9d27d48cca0bf9b3b9ea2eb4a6536f1ecdc`.
+- TEMP polynomial active acquisition and held-out challenge: PR #37 merge
+  commit `b093e71ac0a4e8c9cac99f94380d385819c4fe87`.
 - Live active-acquisition PR validation run:
   `https://github.com/Kier73/temp/actions/runs/51507551996`.
 - FileVisor transport pin:
