@@ -238,28 +238,57 @@ end-to-end cost rather than only interpreter latency.
 
 ### EIX-006 — Active observation and information acquisition
 
-**Implemented foundation:** TEMP now accepts candidate source ranges with an
-explicit hypothesis prior and outcome-likelihood matrix, computes expected
-information gain, and ranks by gain per byte. It selects one observation at a
-time so the posterior can be updated before planning the next read. The live
-FileVisor workflow demonstrates the full control path with two candidate
-ranges and one acquired range.
+**Implemented foundation:** TEMP now supports two distinct acquisition
+objectives. Its probabilistic planner computes expected information gain per
+byte from explicit hypothesis priors and outcome-likelihood matrices.
+Structural Vision's exact polynomial and linear acquisition engines select
+minimum-cost rank-completing measurements within a declared candidate set.
+TEMP maps replay-verified selections to FileVisor ranges and preserves source,
+revision, range, selection, and execution receipts.
 
-**Remaining work:** replace hand-declared likelihoods with calibrated
-predictors; derive candidate ranges from Structural Vision uncertainty,
-residuals, and missing structural relations; compare predicted outcomes with
-held-out observations; and test whether the selected observation actually
-improves downstream interpretation. Compare adaptive acquisition with
-sequential scans and fixed sampling. Likelihood calibration, information
-gain, and actual task value must be reported separately.
+The remote polynomial experiment closes the controlled loop: FileVisor fetches
+both a sidecar index and transition source from immutable remote commit URLs;
+the source provides a strong revision validator; Structural Vision selects
+three rank-completing training observations; TEMP constructs and verifies a
+unique affine model over GF(2)^3; a withheld transition is predicted and
+separately acquired; and the resulting data-only verified model is imported
+into Intelligent Emulation. The combined transfer was 857 bytes (275 bytes of
+transition data and 582 bytes of index) across eight HTTP requests. Intelligent
+Emulation's compiled genome matched a separate polynomial evaluator over all
+eight states.
 
-### EIX-007 — Interpreter capability transfer
+**Remaining work:**
+- Replace hand-declared likelihoods with calibrated predictors and report
+  calibration separately from expected information gain.
+- Generate source range indexes from Structural Vision observations or
+  bounded index-building operations, rather than supplying a sidecar manually.
+- Transfer the same acquisition/model pipeline to a different transition
+  family, higher-degree models, multiple actions, and non-polynomial sources.
+- Add active intervention: choose an action, write through an explicit
+  capability, observe the result, and compare it with the predicted effect.
+- Bind writes and other external effects to E-CPU's idempotent operation
+  ledger, compare-and-swap authority, and recovery checkpoints.
+- Test recovery after transient source bodies and working state are discarded.
+- Compare adaptive acquisition with sequential scans and fixed sampling.
+  Likelihood calibration, exact rank completion, transfer success, and actual
+  task value must remain separate metrics.
 
-Construct an interpreter on one source family, then test it on a different
-source family that shares only a declared structural invariant. Measure what
-transfers, what fails, and which assumptions were source-specific. A reusable
-interpreter is not established by matching field names; it must preserve the
-target domain's invariants and pass held-out challenges.
+### EIX-007 — Interpreter and model capability transfer
+
+The first controlled model handoff now exists: Structural Vision's verified
+affine GF(2) model is exported by TEMP and imported into Intelligent
+Emulation's allowlisted Genome primitives. The import validates source
+identity, training evidence digests, and the held-out verification receipt.
+The compiled genome matches the source model's polynomial evaluator across
+the complete finite state space.
+
+This is a model-family handoff, not yet proof of general interpreter transfer.
+The next test must construct an interpreter or model on one source family and
+apply it to a different family that shares only a declared structural
+invariant. Measure what transfers, what fails, and which assumptions were
+source-specific. A reusable interpreter is not established by matching field
+names; it must preserve the target domain's invariants and pass held-out
+challenges.
 
 ## Metrics
 
