@@ -46,12 +46,18 @@ The first implementation and its follow-on refinements are merged:
 - [TEMP PR #28 — FileVisor transport authority](https://github.com/Kier73/temp/pull/28)
 - [TEMP PR #29 — Source-grounded epistemic evidence ledger](https://github.com/Kier73/temp/pull/29)
 - [TEMP PR #30 — Bounded typed interpreter composition search](https://github.com/Kier73/temp/pull/30)
+- [TEMP PR #31 — Source revision confidence and content identity](https://github.com/Kier73/temp/pull/31)
+- [TEMP PR #32 — Information-gain active observation planning](https://github.com/Kier73/temp/pull/32)
+- [TEMP PR #33 — FileVisor-backed active acquisition](https://github.com/Kier73/temp/pull/33)
 
-Mainline now separates external source addressing, typed operation composition,
-epistemic status, and challenge-bound adjudication. It searches trusted
-interpreter specifications for bounded typed paths and binds plans to exact
-registry fingerprints. The live cycle uses that planner rather than a hardcoded
-operation chain.
+Mainline now separates pre-read source addresses, post-read content identity,
+typed operation composition, epistemic status, and challenge-bound
+adjudication. It searches trusted interpreter specifications for bounded typed
+paths and binds plans to exact registry fingerprints. The live interpretation
+cycle uses that planner rather than a hardcoded operation chain. A second live
+cycle now selects one external byte range by expected information gain per
+byte, acquires it through FileVisor, and binds the interpreted outcome to a
+source-address and evidence receipt.
 
 Current implementation boundaries:
 
@@ -72,6 +78,16 @@ Current implementation boundaries:
   operations, deterministic candidate ordering, registry/spec fingerprints,
   and refusal after registry drift. The current planner only composes
   empty-configuration operations.
+- TEMP source identity: pre-read `SourceAddress` is distinct from post-read
+  `SourceRef`; revision strength is explicit, and content fingerprints remain
+  stable when the same bytes are reacquired under a new unversioned session.
+- TEMP active acquisition: candidate reads carry a hypothesis prior and
+  predicted outcome likelihoods. The planner ranks them by expected
+  information gain per byte, selects one read, and records the observed
+  outcome and posterior update.
+- FileVisor-backed active read: the live workflow performs a HEAD description
+  and exactly one bounded range read, then retains only the compact plan,
+  source, range digest, posterior, and epistemic receipt.
 - Structural Vision's existing DataGround and modality adapters: next-stage
   formation of common observations from source bytes, text, JSON, HTML, tables,
   images, and other modalities.
@@ -82,16 +98,32 @@ Current implementation boundaries:
   durable execution and resumable multi-step inquiry.
 
 The first live probe is a plumbing, composition, and provenance experiment.
-The initial live run succeeded, interpreting 20 Atom records. A subsequent run
-hit the external source's 20-second transport timeout; the bounded timeout was
-raised to 60 seconds and the next run records actual transport requests and
-bytes. A timeout is reported as a failed acquisition, never as a successful
-interpretation. None of these runs establishes semantic understanding, general
-intelligence, or an advantage over trained models.
+It successfully interpreted 20 Atom records from a 47,272-byte source using
+two candidate typed interpreter paths.
+
+The second live probe selected a 64-byte closing-tag range from two candidate
+observations. It transferred 64 bytes in two HTTP requests (one HEAD and one
+range GET), observed the feed closing marker, and updated the declared
+hypothesis prior to approximately 0.895 for Atom and 0.105 for non-Atom. The
+likelihoods were hand-declared and uncalibrated. This is evidence that the
+active acquisition control path works, not that its probabilities are
+accurate or that a semantic claim has been verified.
+
+The source reported revision strength `unknown`. The exact observed bytes are
+content-addressed, but a future visit cannot assume that the same URL denotes
+the same revision. A timeout is reported as a failed acquisition, never as a
+successful interpretation. None of these experiments establishes general
+intelligence or an advantage over trained models.
 
 ## Experiment sequence
 
 ### EIX-001 — Source-addressed interpretation
+
+**Implemented foundation:** FileVisor descriptors now produce a pre-read
+`SourceAddress`; acquired ranges produce a content-bound `SourceRef`. The
+address identity is distinct from the exact content identity. Strong, weak,
+and unknown revision strength are recorded separately. The live probe
+demonstrates one range acquisition without retaining the range body.
 
 1. Receive an intention and one or more externally supplied locators.
 2. Admit the requested source operations and byte/query budget.
@@ -160,12 +192,20 @@ end-to-end cost rather than only interpreter latency.
 
 ### EIX-006 — Active observation and information acquisition
 
-Given an intention and a resource budget, choose which external region, modality,
-or source to inspect next. Candidate observations should be ranked by expected
-ability to distinguish competing hypotheses, not by novelty or lexical
-similarity alone. Record why each read was selected, what uncertainty it was
-intended to resolve, and whether the resulting observation changed the model.
-Compare adaptive acquisition with sequential scans and fixed sampling.
+**Implemented foundation:** TEMP now accepts candidate source ranges with an
+explicit hypothesis prior and outcome-likelihood matrix, computes expected
+information gain, and ranks by gain per byte. It selects one observation at a
+time so the posterior can be updated before planning the next read. The live
+FileVisor workflow demonstrates the full control path with two candidate
+ranges and one acquired range.
+
+**Remaining work:** replace hand-declared likelihoods with calibrated
+predictors; derive candidate ranges from Structural Vision uncertainty,
+residuals, and missing structural relations; compare predicted outcomes with
+held-out observations; and test whether the selected observation actually
+improves downstream interpretation. Compare adaptive acquisition with
+sequential scans and fixed sampling. Likelihood calibration, information
+gain, and actual task value must be reported separately.
 
 ### EIX-007 — Interpreter capability transfer
 
@@ -214,6 +254,14 @@ it cannot reconstruct bytes that were discarded.
   `452e30b3110e0a055dfc9bd77fb5c99c91ee7cfc`.
 - TEMP live-cycle timeout and transport-measurement refinement:
   `26f44c95625da1d18c2920df94b3c8706bd5890c`.
+- TEMP source revision/content identity: PR #31 merge commit
+  `a5ec98776bcdafe0d8a7d443626fd1b85c4668ed`.
+- TEMP information-gain acquisition planner: PR #32 merge commit
+  `5f75d1fda8ce5eb73922433b5d198b6d8fa3a3d4`.
+- TEMP FileVisor active-acquisition vertical slice: PR #33 merge commit
+  `a3ed92e946f4fc86636373359fdf644eb5436d14`.
+- Live active-acquisition PR validation run:
+  `https://github.com/Kier73/temp/actions/runs/51507551996`.
 - FileVisor transport pin:
   `Kier73/FileVisor@84b1f313e3820c10d59a4dadf3baeb0efa8dc905`.
 - Structural Vision reference at study start:
