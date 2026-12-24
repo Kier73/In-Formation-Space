@@ -51,6 +51,9 @@ The first implementation and its follow-on refinements are merged:
 - [TEMP PR #33 — FileVisor-backed active acquisition](https://github.com/Kier73/temp/pull/33)
 - [TEMP PR #34 — Structural Vision exact acquisition to FileVisor](https://github.com/Kier73/temp/pull/34)
 - [TEMP PR #37 — Build and challenge a model from selected external ranges](https://github.com/Kier73/temp/pull/37)
+- [TEMP PR #38 — Probe remote revision anchors and bounded range support](https://github.com/Kier73/temp/pull/38)
+- [TEMP PR #39 — Move polynomial model acquisition to remote revision-pinned sources](https://github.com/Kier73/temp/pull/39)
+- [Intelligent Emulation PR #69 — Import verified TEMP polynomial models](https://github.com/Kier73/Intelligent-Emulation/pull/69)
 
 Mainline now separates pre-read source addresses, post-read content identity,
 typed operation composition, epistemic status, and challenge-bound
@@ -117,27 +120,46 @@ likelihoods were hand-declared and uncalibrated. This is evidence that the
 active acquisition control path works, not that its probabilities are
 accurate or that a semantic claim has been verified.
 
-A third controlled experiment then closed the model-building loop. From one
-55-byte seed observation, Structural Vision selected three rank-completing
-transition records (165 bytes) from an eight-record, 440-byte source. TEMP
-mapped the selected logical states to indexed byte ranges, and FileVisor read
-only those ranges. The reconstructed affine polynomial model became unique
+The third experiment now runs against remote, revision-pinned sources.
+Both the compact range index and the eight-record transition log are fetched
+through FileVisor from immutable raw GitHub commit URLs. FileVisor observes a
+strong HTTP revision validator, allowing the seed, selected training ranges,
+and held-out challenge to share one pinned source session.
+
+From one 55-byte seed observation, Structural Vision selected three
+rank-completing transition records (165 bytes). TEMP mapped those logical
+action/state queries through the remote sidecar index, and FileVisor read only
+the selected ranges. The reconstructed affine polynomial model became unique
 within the declared degree-one hypothesis class over `GF(2)^3`. It predicted
 a withheld state; FileVisor then acquired the 55-byte held-out transition,
-and an independent equality challenge matched the prediction. Total
-transferred data was 275 bytes. The claim was adjudicated `verified` against
-that one held-out transition.
+and an independent equality challenge matched the prediction. The claim was
+adjudicated `verified` against that held-out transition.
 
-This experiment used FileVisor's local-file address space with a strong local
-revision descriptor and a supplied sidecar range index. It is a controlled
-proof of the architecture's acquisition → model construction → prediction →
-external challenge path, not yet a remote-source demonstration or evidence of
-generalization beyond the declared polynomial family. The arXiv source still
-reported revision strength `unknown`; a future revisit must reacquire and
-compare content rather than assume URL stability. A timeout is reported as a
-failed acquisition, never as a successful interpretation. None of these
-experiments establishes general intelligence or an advantage over trained
-models.
+Measured transfer:
+- Transition data: 275 bytes from a 440-byte source.
+- Remote sidecar index: 582 bytes.
+- Combined: 857 bytes across eight HTTP requests.
+- No raw source body was retained in the experiment receipt.
+
+The verified coefficients, training range digests, source identity, and
+challenge-bound verification receipt are exported as a data-only model
+envelope. Intelligent Emulation imports that envelope, validates its
+fingerprints and verification status, and compiles the affine GF(2) model into
+trusted `set_literal` and `xor` Genome operations. CI checks all eight states
+in the finite `GF(2)^3` space against a separate polynomial evaluator: zero
+mismatches. No imported source code is executed.
+
+This is a controlled remote-source proof of the acquisition → model
+construction → prediction → external challenge → verified model transfer
+path. The range index is still supplied, the model family is declared in
+advance, and only one transition is used as the independent external
+challenge. Exhaustive eight-state interoperability checks translation
+fidelity, not independent external generalization. The live arXiv source
+continues to report revision strength `unknown`; revisits to that source must
+reacquire and compare content rather than assume URL stability. A timeout is
+reported as a failed acquisition, never as a successful interpretation.
+None of these experiments establishes general intelligence or an advantage
+over trained models.
 
 ## Experiment sequence
 
@@ -288,6 +310,10 @@ it cannot reconstruct bytes that were discarded.
   `4075a9d27d48cca0bf9b3b9ea2eb4a6536f1ecdc`.
 - TEMP polynomial active acquisition and held-out challenge: PR #37 merge
   commit `b093e71ac0a4e8c9cac99f94380d385819c4fe87`.
+- TEMP remote revision-pinned acquisition and model export: PR #39 merge
+  commit `9aa0c57069409ca0714c3aee9c6acc2ce405bc7a`.
+- Intelligent Emulation verified polynomial importer: PR #69 merge commit
+  `91bd9b6e9262689376190fb0dc33961954111e70`.
 - Live active-acquisition PR validation run:
   `https://github.com/Kier73/temp/actions/runs/51507551996`.
 - FileVisor transport pin:
