@@ -49,6 +49,7 @@ The first implementation and its follow-on refinements are merged:
 - [TEMP PR #31 — Source revision confidence and content identity](https://github.com/Kier73/temp/pull/31)
 - [TEMP PR #32 — Information-gain active observation planning](https://github.com/Kier73/temp/pull/32)
 - [TEMP PR #33 — FileVisor-backed active acquisition](https://github.com/Kier73/temp/pull/33)
+- [TEMP PR #34 — Structural Vision exact acquisition to FileVisor](https://github.com/Kier73/temp/pull/34)
 
 Mainline now separates pre-read source addresses, post-read content identity,
 typed operation composition, epistemic status, and challenge-bound
@@ -88,6 +89,12 @@ Current implementation boundaries:
 - FileVisor-backed active read: the live workflow performs a HEAD description
   and exactly one bounded range read, then retains only the compact plan,
   source, range digest, posterior, and epistemic receipt.
+- Structural Vision exact acquisition: its polynomial and linear acquisition
+  engines can produce replay-verifiable, minimum-cost query sets over a
+  declared candidate set. TEMP now maps selected logical action/state queries
+  to explicit byte ranges and executes them through a FileVisor-compatible
+  range source. It preserves the optimizer's declared optimality scope and
+  refuses multi-range plans when revision strength is unknown.
 - Structural Vision's existing DataGround and modality adapters: next-stage
   formation of common observations from source bytes, text, JSON, HTML, tables,
   images, and other modalities.
@@ -260,6 +267,8 @@ it cannot reconstruct bytes that were discarded.
   `5f75d1fda8ce5eb73922433b5d198b6d8fa3a3d4`.
 - TEMP FileVisor active-acquisition vertical slice: PR #33 merge commit
   `a3ed92e946f4fc86636373359fdf644eb5436d14`.
+- TEMP Structural Vision exact acquisition bridge: PR #34 merge commit
+  `4075a9d27d48cca0bf9b3b9ea2eb4a6536f1ecdc`.
 - Live active-acquisition PR validation run:
   `https://github.com/Kier73/temp/actions/runs/51507551996`.
 - FileVisor transport pin:
