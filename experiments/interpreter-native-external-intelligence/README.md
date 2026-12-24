@@ -41,9 +41,17 @@ for FileVisor's operation authority.
 
 ## First executable vertical slice
 
-The first implementation is merged in
-[TEMP PR #27](https://github.com/Kier73/temp/pull/27), with a transport
-refinement in progress in [TEMP PR #28](https://github.com/Kier73/temp/pull/28).
+The first implementation and its follow-on refinements are merged:
+- [TEMP PR #27 — External interpreter substrate](https://github.com/Kier73/temp/pull/27)
+- [TEMP PR #28 — FileVisor transport authority](https://github.com/Kier73/temp/pull/28)
+- [TEMP PR #29 — Source-grounded epistemic evidence ledger](https://github.com/Kier73/temp/pull/29)
+- [TEMP PR #30 — Bounded typed interpreter composition search](https://github.com/Kier73/temp/pull/30)
+
+Mainline now separates external source addressing, typed operation composition,
+epistemic status, and challenge-bound adjudication. It searches trusted
+interpreter specifications for bounded typed paths and binds plans to exact
+registry fingerprints. The live cycle uses that planner rather than a hardcoded
+operation chain.
 
 Current implementation boundaries:
 
@@ -53,8 +61,17 @@ Current implementation boundaries:
 - FileVisor `RemoteHTTPSource`: HTTPS host admission, public-IP validation and
   pinning, redirect refusal, bounded exact ranges, source revision checks, and
   resource budgets. TEMP consumes its verified range observations.
-- A live arXiv Atom metadata probe: bounded read, strict UTF-8 decode, typed
-  Atom metadata interpretation, compact receipt, no retained feed body.
+- A live arXiv Atom metadata probe: bounded FileVisor read, strict UTF-8
+  decode, bounded typed composition search, Atom metadata interpretation,
+  source-linked observed claims, and compact receipt without retaining the
+  source body.
+- TEMP epistemic records: proposed, observed, inferred, predicted, challenged,
+  verified, refuted, and unknown states. The live measurements remain observed;
+  the parser does not certify its own semantic correctness.
+- TEMP composition planner: bounded path search over explicitly registered
+  operations, deterministic candidate ordering, registry/spec fingerprints,
+  and refusal after registry drift. The current planner only composes
+  empty-configuration operations.
 - Structural Vision's existing DataGround and modality adapters: next-stage
   formation of common observations from source bytes, text, JSON, HTML, tables,
   images, and other modalities.
@@ -64,9 +81,13 @@ Current implementation boundaries:
 - E-CPU's existing computation DAG and recovery authority: next-stage
   durable execution and resumable multi-step inquiry.
 
-The first live probe is a plumbing and provenance experiment. It does not
-establish semantic understanding, general intelligence, or an advantage over
-trained models.
+The first live probe is a plumbing, composition, and provenance experiment.
+The initial live run succeeded, interpreting 20 Atom records. A subsequent run
+hit the external source's 20-second transport timeout; the bounded timeout was
+raised to 60 seconds and the next run records actual transport requests and
+bytes. A timeout is reported as a failed acquisition, never as a successful
+interpretation. None of these runs establishes semantic understanding, general
+intelligence, or an advantage over trained models.
 
 ## Experiment sequence
 
@@ -83,9 +104,15 @@ trained models.
 
 ### EIX-002 — Interpreter composition and refinement
 
+**Implemented foundation:** TEMP now enumerates bounded paths through registered
+typed operations and executes a plan only against the exact registry snapshot
+used to construct it. Operation order is no longer hardcoded in the live
+probe.
+
+**Remaining work:** score candidate compositions using explicit task oracles.
 Construct a bounded space of candidate interpreter compositions from declared
-operators. Each candidate must declare its input/output types, preconditions,
-postconditions, loss profile, and resource bounds.
+operators. Each candidate must declare its input/output types, configuration
+contract, preconditions, postconditions, loss profile, and resource bounds.
 
 Use held-out sources and independently written challenge oracles. A candidate
 may be admitted only when it:
@@ -131,6 +158,23 @@ Compare against at least:
 Use the same source revisions, tasks, and held-out challenge cases. Measure
 end-to-end cost rather than only interpreter latency.
 
+### EIX-006 — Active observation and information acquisition
+
+Given an intention and a resource budget, choose which external region, modality,
+or source to inspect next. Candidate observations should be ranked by expected
+ability to distinguish competing hypotheses, not by novelty or lexical
+similarity alone. Record why each read was selected, what uncertainty it was
+intended to resolve, and whether the resulting observation changed the model.
+Compare adaptive acquisition with sequential scans and fixed sampling.
+
+### EIX-007 — Interpreter capability transfer
+
+Construct an interpreter on one source family, then test it on a different
+source family that shares only a declared structural invariant. Measure what
+transfers, what fails, and which assumptions were source-specific. A reusable
+interpreter is not established by matching field names; it must preserve the
+target domain's invariants and pass held-out challenges.
+
 ## Metrics
 
 - source bytes requested / source bytes available;
@@ -162,8 +206,14 @@ it cannot reconstruct bytes that were discarded.
 
 ## Initial source revisions and provenance
 
-- TEMP substrate: `Kier73/temp`, merge commit
-  `6f17b2de14b0a51c71a908b2b1550fa75b0ee0f9`.
+- TEMP initial substrate: `Kier73/temp`, first merged base
+  `a4cb7658b6d3e546308d5286686e3820a492de35`.
+- TEMP epistemic ledger: PR #29 merge commit
+  `2deb1d318da68724a7c24aa9601ed7ca080f2f5b`.
+- TEMP typed composition planner: PR #30 merge commit
+  `452e30b3110e0a055dfc9bd77fb5c99c91ee7cfc`.
+- TEMP live-cycle timeout and transport-measurement refinement:
+  `26f44c95625da1d18c2920df94b3c8706bd5890c`.
 - FileVisor transport pin:
   `Kier73/FileVisor@84b1f313e3820c10d59a4dadf3baeb0efa8dc905`.
 - Structural Vision reference at study start:
@@ -188,7 +238,22 @@ verification, Intelligent Emulation operational prediction, and E-CPU durable
 navigation/recovery. The new work is to make the handoffs explicit and test
 whether their composition yields a useful interpreter-native learning loop.
 
-The next meaningful milestone is not a larger model. It is one end-to-end task
-where a fresh external source is acquired under budget, interpreted through a
-newly composed operation graph, independently verified, and later reconstructed
-from structural evidence after the original bytes have been discarded.
+The next meaningful milestone is a single end-to-end task in which a fresh
+external source is acquired under budget, a useful interpreter is selected or
+constructed, a structural relation is discovered, an independent challenge
+distinguishes it from plausible alternatives, and the result is later
+reconstructed after transient source bytes have been discarded.
+
+The strategic gap is now clearer. The repositories already provide much of
+the infrastructure for external grounding, structural observation, bounded
+computation, synthesis, counterexample-guided refinement, and recovery. What
+remains is to connect these into one closed learning loop:
+
+**intention → active observation → interpreter composition → structural model
+→ prediction → action or query → independent challenge → refinement →
+structural persistence → recovery.**
+
+The critical research question is whether this loop can improve its own
+interpretive capability while keeping domain facts externally grounded and
+its claims epistemically accountable. The system must learn not just a model
+of a source, but when and how to build a better interpreter for the next source.
