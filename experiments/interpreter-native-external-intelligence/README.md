@@ -274,6 +274,23 @@ eight states.
   Likelihood calibration, exact rank completion, transfer success, and actual
   task value must remain separate metrics.
 
+### EIX-007 — Interpreter and model capability transfer
+
+The first controlled model handoff now exists: Structural Vision's verified
+affine GF(2) model is exported by TEMP and imported into Intelligent
+Emulation's allowlisted Genome primitives. The import validates source
+identity, training evidence digests, and the held-out verification receipt.
+The compiled genome matches the source model's polynomial evaluator across
+the complete finite state space.
+
+This is a model-family handoff, not yet proof of general interpreter transfer.
+The next test must construct an interpreter or model on one source family and
+apply it to a different family that shares only a declared structural
+invariant. Measure what transfers, what fails, and which assumptions were
+source-specific. A reusable interpreter is not established by matching field
+names; it must preserve the target domain's invariants and pass held-out
+challenges.
+
 ### EIX-008 — Capability-scoped external writes and recovery
 
 **Implemented protocol:** TEMP now distinguishes read access from explicit
@@ -301,23 +318,6 @@ to deduplicate operation IDs; the ledger alone cannot provide that guarantee.
 connector that enforces the capability and idempotency contract. Then compose
 it with E-CPU's execution ledger so a multi-step action can be prepared,
 written, observed, verified, checkpointed, and safely resumed across systems.
-
-### EIX-007 — Interpreter and model capability transfer
-
-The first controlled model handoff now exists: Structural Vision's verified
-affine GF(2) model is exported by TEMP and imported into Intelligent
-Emulation's allowlisted Genome primitives. The import validates source
-identity, training evidence digests, and the held-out verification receipt.
-The compiled genome matches the source model's polynomial evaluator across
-the complete finite state space.
-
-This is a model-family handoff, not yet proof of general interpreter transfer.
-The next test must construct an interpreter or model on one source family and
-apply it to a different family that shares only a declared structural
-invariant. Measure what transfers, what fails, and which assumptions were
-source-specific. A reusable interpreter is not established by matching field
-names; it must preserve the target domain's invariants and pass held-out
-challenges.
 
 ## Metrics
 
