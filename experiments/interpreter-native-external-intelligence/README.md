@@ -55,6 +55,8 @@ The first implementation and its follow-on refinements are merged:
 - [TEMP PR #39 — Move polynomial model acquisition to remote revision-pinned sources](https://github.com/Kier73/temp/pull/39)
 - [Intelligent Emulation PR #69 — Import verified TEMP polynomial models](https://github.com/Kier73/Intelligent-Emulation/pull/69)
 - [TEMP PR #40 — Add capability-scoped durable external writes](https://github.com/Kier73/temp/pull/40)
+- [FileVisor PR #4 — Add durable local file CAS writable address space](https://github.com/Kier73/FileVisor/pull/4)
+- [TEMP PR #41 — Integrate durable writes with FileVisor local CAS](https://github.com/Kier73/temp/pull/41)
 
 Mainline now separates pre-read source addresses, post-read content identity,
 typed operation composition, epistemic status, and challenge-bound
@@ -293,31 +295,41 @@ challenges.
 
 ### EIX-008 — Capability-scoped external writes and recovery
 
-**Implemented protocol:** TEMP now distinguishes read access from explicit
-write authority. A `WriteCapability` is scoped to an exact source-address
-fingerprint, permitted operations, and a maximum payload size. Writes require
-a strong or weak revision-bound address and compare-and-swap against the
-expected revision. The receipt binds the source identity, previous/new
-revision, payload digest, capability fingerprint, and stable operation ID.
+**Implemented protocol and local sink:** TEMP distinguishes read access
+from explicit write authority. A `WriteCapability` is scoped to an exact
+source-address fingerprint, permitted operations, and a maximum payload
+size. Writes require a strong or weak revision-bound address and
+compare-and-swap against the expected revision. The receipt binds source
+identity, previous/new revision, payload digest, capability fingerprint, and
+stable operation ID.
 
 `write_external_durable` coordinates the write with FileVisor's real
-prepare/commit/publish OperationLedger. Tests simulate process loss after the
-sink effect but before ledger commit, and after ledger commit but before
-publish acknowledgement. Retrying with the same operation ID results in one
-sink-side effect and a single committed receipt; replay after publication
-returns the stored receipt without writing again.
+prepare/commit/publish OperationLedger. FileVisor now also provides
+`LocalFileCASAddressSpace`: a root-confined local writer with content-addressed
+strong revisions, whole-file atomic replacement, and a durable per-operation
+idempotency journal. It rejects path traversal, symlinks, stale revisions,
+and idempotency-key reuse with different content.
 
-**Boundary:** this is a tested protocol with a reference idempotent CAS sink,
-not yet a production remote writable address-space adapter. The current
-`WriteCapability` is an explicit in-process authority contract, not an
-unforgeable security token. Production capability issuance must be controlled
-by a trusted authority. Exactly-once effect semantics require the sink itself
-to deduplicate operation IDs; the ledger alone cannot provide that guarantee.
+TEMP's integration test composes its capability and durable coordinator with
+the actual FileVisor local writer and OperationLedger. It verifies the
+revision change, reads the written content back, confirms publication, and
+replays the published operation without another write. FileVisor tests also
+simulate crashes before and after atomic target replacement; TEMP tests cover
+the sink-effect/ledger-commit and ledger-commit/publish crash windows.
 
-**Next:** implement a real FileVisor writable adapter or external service
-connector that enforces the capability and idempotency contract. Then compose
-it with E-CPU's execution ledger so a multi-step action can be prepared,
-written, observed, verified, checkpointed, and safely resumed across systems.
+**Boundary:** the local writer supports existing files and whole-object
+replacement; it is not yet a remote HTTP writer. Its lock coordinates
+cooperating FileVisor writers, so its root must be controlled against
+unrelated processes. The current `WriteCapability` is an explicit in-process
+authority contract, not an unforgeable security token. Production capability
+issuance must be controlled by a trusted authority. Exactly-once effect
+semantics require the sink itself to deduplicate operation IDs; the ledger
+alone cannot provide that guarantee.
+
+**Next:** implement a real remote writable address space or external service
+connector with conditional writes and sink-side idempotency. Then compose it
+with E-CPU's execution ledger so a multi-step action can be prepared, written,
+observed, verified, checkpointed, and safely resumed across systems.
 
 ## Metrics
 
@@ -376,6 +388,8 @@ it cannot reconstruct bytes that were discarded.
   `https://github.com/Kier73/temp/actions/runs/51507551996`.
 - FileVisor transport pin:
   `Kier73/FileVisor@84b1f313e3820c10d59a4dadf3baeb0efa8dc905`.
+- FileVisor local CAS writable address space: merge commit
+  `Kier73/FileVisor@080eb1fd1a0ef4359a8e4c94d68c5b474bbdc2c9`.
 - Structural Vision reference at study start:
   `Kier73/Structural-Vision@1be9afce35aa5fb5d8bb3beb3ea174b86d8c6836`.
 - Intelligent Emulation reference at study start:
