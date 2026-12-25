@@ -99,6 +99,18 @@ def test_law3_log_stabilized_partial_directed_gw_clean_noisy_and_symmetry() -> N
     assert abs(float(P_ab2.sum()) - 1.0) < 1e-9 and abs(float(P_ba2.sum()) - 1.0) < 1e-9
     assert d_ab2 < 1e-2 and abs(d_ab2 - d_ba2) < 1e-9
 
+    # Out-of-bounds edges and n_null < 1 MUST raise ValueError fail-closed
+    try:
+        gw.align(3, [(-1, 0)], 3, [(0, 1)])
+        raise AssertionError("Expected ValueError for negative edge index")
+    except ValueError:
+        pass
+    try:
+        gw.align_with_null_gate(3, [(0, 1)], 3, [(0, 1)], n_null=0)
+        raise AssertionError("Expected ValueError for n_null=0")
+    except ValueError:
+        pass
+
 
 def test_law4_h1_obstruction_lifter_and_alien_cipher_invariance() -> None:
     claims = [
@@ -120,6 +132,18 @@ def test_law4_h1_obstruction_lifter_and_alien_cipher_invariance() -> None:
         for v, s in res["resolutions"][("water", "boils_at")]["separators"].items()
     }
     assert res_c["resolutions"][(_cipher("water"), _cipher("boils_at"))]["separators"] == sep_orig
+
+    # 3-regime lift with 1 unmarked default regime resolves cleanly (h1_after == 0)
+    tri_default = [
+        ("water", "phase", "solid", {"subzero"}),
+        ("water", "phase", "gas", {"superheated"}),
+        ("water", "phase", "liquid", set()),
+    ]
+    tri_res = H1ObstructionLifter.lift(tri_default)
+    assert tri_res["h1_before"] == 1 and tri_res["h1_after"] == 0
+    assert tri_res["lifted_sheaf"][("water", "phase", "subzero")] == "solid"
+    assert tri_res["lifted_sheaf"][("water", "phase", "superheated")] == "gas"
+    assert tri_res["lifted_sheaf"][("water", "phase", None)] == "liquid"
 
     # Unresolvable genuine contradiction (identical contexts) MUST leave h1_after == 1
     bad_claims = [

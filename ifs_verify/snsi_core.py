@@ -183,6 +183,8 @@ class LogStabilizedDirectedGW:
         np.fill_diagonal(Df, 0.0)
         np.fill_diagonal(Du, 0.0)
         for u, v in edges:
+            if not (0 <= u < n and 0 <= v < n):
+                raise ValueError(f"Edge ({u}, {v}) out of bounds for graph size n={n}")
             A[u, v] = 1.0
             Df[u, v] = 1.0
             Du[u, v] = 1.0
@@ -317,6 +319,8 @@ class LogStabilizedDirectedGW:
         seed: int = 2026,
     ) -> dict[str, Any]:
         """Matched-shape null-hypothesis gate with identical optimization effort for query and nulls."""
+        if n_null < 1:
+            raise ValueError(f"n_null must be >= 1, got {n_null}")
         P, dist = self.align(nA, edgesA, nB, edgesB, n_restarts=n_restarts, seed=seed)
         rng = np.random.default_rng(seed)
         null_dists: list[float] = []
@@ -473,20 +477,24 @@ class H1ObstructionLifter:
                 other_union = set().union(*(val_unions[v2] for v2 in vmap if v2 != v))
                 separators[v] = frozenset(val_cores[v] - other_union)
 
-            all_separated = all(len(s) > 0 for s in separators.values())
-            binary_complement = len(vmap) == 2 and any(len(s) > 0 for s in separators.values())
+            non_empty_sep = [v for v, s in separators.items() if len(s) > 0]
+            all_separated = len(non_empty_sep) == len(vmap)
+            # General k-regime complement lift: if k - 1 regimes carry mutually exclusive
+            # separator tokens, the remaining single unmarked regime is uniquely identified
+            # by the absence of all k - 1 separator sets (generalizes binary complement).
+            default_complement = len(non_empty_sep) == len(vmap) - 1 and len(vmap) >= 2
 
-            if all_separated or binary_complement:
+            if all_separated or default_complement:
                 if all_separated:
                     for v, sep in separators.items():
                         for rtok in sorted(sep):
                             lifted_sheaf[(ent, slot, rtok)] = v
                 else:
-                    pos_val = next(v for v, s in separators.items() if len(s) > 0)
-                    neg_val = next(v for v in vmap if v != pos_val)
-                    for rtok in sorted(separators[pos_val]):
-                        lifted_sheaf[(ent, slot, rtok)] = pos_val
-                    lifted_sheaf[(ent, slot, None)] = neg_val
+                    default_val = next(v for v, s in separators.items() if len(s) == 0)
+                    for v in non_empty_sep:
+                        for rtok in sorted(separators[v]):
+                            lifted_sheaf[(ent, slot, rtok)] = v
+                    lifted_sheaf[(ent, slot, None)] = default_val
                 resolutions[(ent, slot)] = {"resolved": True, "separators": separators}
             else:
                 h1_after += 1
