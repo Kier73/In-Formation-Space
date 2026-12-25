@@ -260,6 +260,32 @@ class TransferResult(TypedDict):
                             and r["pinned_ref"] == "080eb1fd1a0ef4359a8e4c94d68c5b474bbdc2c9"
                             for r in pin_rels))
 
+    def test_workflow_git_fetch_pins_preserve_full_repository_name(self):
+        from contracts import parse_source_artifact
+        wf = parse_source_artifact(
+            ".github/workflows/intelligent-emulation-tests.yml",
+            (
+                "steps:\n"
+                "  - run: |\n"
+                "      git init /tmp/filevisor\n"
+                "      git -C /tmp/filevisor remote add origin https://github.com/Kier73/FileVisor.git\n"
+                "      git -C /tmp/filevisor fetch --depth 1 origin 080eb1fd1a0ef4359a8e4c94d68c5b474bbdc2c9\n"
+                "      git init /tmp/temp\n"
+                "      git -C /tmp/temp remote add origin https://github.com/Kier73/temp.git\n"
+                "      git -C /tmp/temp fetch --depth 1 origin e74fab7acf5a2b71cd8c3815d277ecfa28495784\n"
+                "      pip install git+https://github.com/Kier73/S.A.V.C.E.git@c595fa70\n"
+            ),
+        )
+        pins = {(p["target_repository"], p["pinned_ref"]) for p in wf["workflow_pins"]}
+        self.assertEqual(
+            pins,
+            {
+                ("Kier73/FileVisor", "080eb1fd1a0ef4359a8e4c94d68c5b474bbdc2c9"),
+                ("Kier73/temp", "e74fab7acf5a2b71cd8c3815d277ecfa28495784"),
+                ("Kier73/S.A.V.C.E", "c595fa70"),
+            },
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

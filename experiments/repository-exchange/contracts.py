@@ -23,12 +23,15 @@ def _annotation(node: ast.AST | None) -> str | None:
         return None
 
 SCHEMA_URI_RE = re.compile(r"^[a-z][a-z0-9_.-]+\.[a-z0-9_.-]+\.v[0-9]+(?:\.[0-9]+)?$|^[a-z][a-z0-9_.-]+/[0-9]+(?:\.[0-9]+)?$")
-WORKFLOW_REPO_RE = re.compile(r"Kier73/([A-Za-z0-9_.-]+?)(?:\.git)?(?=['\"\s/]|$)")
+WORKFLOW_REPO_RE = re.compile(r"Kier73/([A-Za-z0-9_.-]+?)(?:\.git)?(?=['\"\s/@,)\]]|$)")
 WORKFLOW_PIN_RE = re.compile(
-    r"repository\s*:\s*['\"]?(Kier73/[A-Za-z0-9_.-]+)['\"]?[\s\S]{0,160}?ref\s*:\s*['\"]?([0-9a-fA-F]{7,40})['\"]?"
+    r"repository\s*:\s*['\"]?(Kier73/[A-Za-z0-9_.-]+?)(?:\.git)?(?=['\"\s/]|$)[\s\S]{0,160}?ref\s*:\s*['\"]?([0-9a-fA-F]{7,40})['\"]?"
 )
 WORKFLOW_FETCH_PIN_RE = re.compile(
-    r"https://github\.com/(Kier73/[A-Za-z0-9_.-]+?)(?:\.git)?[\s\S]{0,200}?origin\s+([0-9a-fA-F]{7,40})\b"
+    r"https://github\.com/(Kier73/[A-Za-z0-9_.-]+?)(?:\.git)?(?=['\"\s/]|$)[\s\S]{0,200}?origin\s+([0-9a-fA-F]{7,40})\b"
+)
+WORKFLOW_GIT_AT_PIN_RE = re.compile(
+    r"https://github\.com/(Kier73/[A-Za-z0-9_.-]+?)(?:\.git)?@([0-9a-fA-F]{7,40})\b"
 )
 
 
@@ -181,7 +184,11 @@ def _yaml_workflow_pins(path: str, source: str) -> list[dict[str, Any]]:
     if not path.lower().startswith(".github/workflows/"):
         return []
     pins: dict[tuple[str, str | None], dict[str, Any]] = {}
-    for repo, sha in WORKFLOW_PIN_RE.findall(source) + WORKFLOW_FETCH_PIN_RE.findall(source):
+    for repo, sha in (
+        WORKFLOW_PIN_RE.findall(source)
+        + WORKFLOW_FETCH_PIN_RE.findall(source)
+        + WORKFLOW_GIT_AT_PIN_RE.findall(source)
+    ):
         clean_repo = repo[:-4] if repo.endswith(".git") else repo
         key = (clean_repo, sha.lower())
         pins[key] = {
