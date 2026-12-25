@@ -1,7 +1,17 @@
 import unittest
 
-from exchange import (build_exchange, canonical, contract_relations, digest, directed_exchange, extract_terms,
-                      extract_structural_profile, parse_arxiv_atom, rank_external_reading, structural_relations)
+from exchange import (
+    build_exchange,
+    canonical,
+    contract_relations,
+    digest,
+    directed_exchange,
+    extract_structural_profile,
+    extract_terms,
+    parse_arxiv_atom,
+    rank_external_reading,
+    structural_relations,
+)
 
 
 class ExchangeTests(unittest.TestCase):

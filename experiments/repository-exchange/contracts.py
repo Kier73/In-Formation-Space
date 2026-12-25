@@ -1,11 +1,12 @@
 """Bounded, non-executing source evidence extraction."""
 from __future__ import annotations
+
 import ast
 import hashlib
 import json
 import re
-from typing import Any
 import warnings
+from typing import Any
 
 MAX_SOURCE_BYTES = 32768
 PARSER = "static-source-contracts-v1"
@@ -19,7 +20,7 @@ def _annotation(node: ast.AST | None) -> str | None:
         return None
     try:
         return ast.unparse(node)[:160]
-    except Exception:
+    except (TypeError, ValueError, AttributeError, RecursionError):
         return None
 
 SCHEMA_URI_RE = re.compile(r"^[a-z][a-z0-9_.-]+\.[a-z0-9_.-]+\.v[0-9]+(?:\.[0-9]+)?$|^[a-z][a-z0-9_.-]+/[0-9]+(?:\.[0-9]+)?$")
@@ -48,11 +49,15 @@ def _python_artifact(path: str, source: str) -> dict[str, Any]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign):
             for target in node.targets:
-                if isinstance(target, ast.Name) and "SCHEMA" in target.id.upper():
-                    if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-                        val = node.value.value.strip()
-                        if 4 <= len(val) <= 128 and SCHEMA_URI_RE.match(val):
-                            seen_schemas.add(val)
+                if (
+                    isinstance(target, ast.Name)
+                    and "SCHEMA" in target.id.upper()
+                    and isinstance(node.value, ast.Constant)
+                    and isinstance(node.value.value, str)
+                ):
+                    val = node.value.value.strip()
+                    if 4 <= len(val) <= 128 and SCHEMA_URI_RE.match(val):
+                        seen_schemas.add(val)
         elif isinstance(node, ast.Dict):
             for key_node, val_node in zip(node.keys, node.values):
                 if (isinstance(key_node, ast.Constant) and key_node.value == "schema"
@@ -157,7 +162,7 @@ def _json_interfaces(path: str, source: str) -> list[dict[str, Any]]:
     return found[:24]
 
 def _yaml_interfaces(path: str, source: str) -> list[dict[str, Any]]:
-    operation_ids = re.findall(r"^\s*operationId\s*:\s*['\"]?([A-Za-z0-9_.:-]+)", source, re.M)
+    operation_ids = re.findall(r"^\s*operationId\s*:\s*['\"]?([A-Za-z0-9_.:-]+)", source, re.MULTILINE)
     properties = []
     in_properties = False
     for line in source.splitlines():
@@ -189,7 +194,7 @@ def _yaml_workflow_pins(path: str, source: str) -> list[dict[str, Any]]:
         + WORKFLOW_FETCH_PIN_RE.findall(source)
         + WORKFLOW_GIT_AT_PIN_RE.findall(source)
     ):
-        clean_repo = repo[:-4] if repo.endswith(".git") else repo
+        clean_repo = repo.removesuffix(".git")
         key = (clean_repo, sha.lower())
         pins[key] = {
             "target_repository": clean_repo,
