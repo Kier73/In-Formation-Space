@@ -50,9 +50,20 @@ readme source sources test tests text workflow workflows windows www
 """.split())
 STRUCTURAL_PARSER = "readme-typed-claims-v1"
 SOURCE_TREE_MAX_BYTES = 4_000_000
-SOURCE_FILES_PER_REPOSITORY = 6
-SOURCE_TOTAL_BYTES_PER_REPOSITORY = 120_000
+SOURCE_FILES_PER_REPOSITORY = 16
+SOURCE_TOTAL_BYTES_PER_REPOSITORY = 320_000
+SOURCE_CATEGORY_LIMITS = {0: 8, 1: 3, 2: 2, 3: 3}
 SOURCE_ALLOWED_EXTENSIONS = {".py", ".json", ".yaml", ".yml"}
+CONTRACT_MODULE_HINTS = (
+    "adapter", "bridge", "contract", "epistemic", "external", "genome",
+    "interface", "kernel", "manifest", "model", "protocol", "schema",
+    "source", "synthesis", "writable", "writes",
+)
+PRIMARY_WORKFLOW_NAMES = (
+    "tests.yml", "ci.yml", "organism_loop.yml", "repo-exchange-hourly.yml",
+    "intelligent-emulation-tests.yml", "live-filevisor-source-probe.yml",
+    "gtn-model-director.yml", "internet-006-native-dag.yml",
+)
 CLAIM_PATTERNS = {
     "operation": re.compile(r"\b(implements?|provides?|supports?|enables?|performs?|executes?|computes?|transforms?|parses?|observes?|routes?|generates?|interprets?|emulates?|constructs?|builds?|compares?|predicts?|encodes?|decodes?)\b", re.I),
     "invariant": re.compile(r"\b(invariant|preserves?|guarantees?|must|always|never|deterministic|reversible|idempotent|bounded|monotonic|consistent|constraint)\b", re.I),
@@ -146,6 +157,7 @@ REPOSITORIES = [
     "Kier73/P-NP",
     "Kier73/VL-Math",
     "Kier73/temp",
+    "Kier73/Intelligent-Emulation",
 ]
 
 
@@ -215,10 +227,12 @@ def extract_terms(text: str, limit: int = 48) -> list[dict[str, Any]]:
 
 
 
-def _source_path_priority(path: str) -> int | None:
+def _source_path_priority(path: str, package_dirs: set[str] | None = None) -> int | None:
     lower = path.lower()
     parts = lower.split("/")
-    if any(part in {"node_modules", "vendor", "dist", "build", "coverage", "__pycache__", "fixtures"} for part in parts):
+    filename = parts[-1]
+    if any(part in {"node_modules", "vendor", "dist", "build", "coverage", "__pycache__",
+                    "fixtures", "exchange-ledger", ".git", "target", "docs"} for part in parts):
         return None
     if any(token in lower for token in (".env", "secret", "credential", "private_key", "lock.")):
         return None
@@ -227,15 +241,36 @@ def _source_path_priority(path: str) -> int | None:
         return None
     if lower.endswith((".min.js", ".min.css")):
         return None
-    if any(part in {"tests", "test", "spec", "specs"} for part in parts) or re.search(r"(^|/)test_[^/]+\.py$", lower):
-        return 0
-    if any(part in {"schemas", "schema", "openapi", "api", "contracts"} for part in parts):
+    if any(part in {"schemas", "schema", "openapi", "api", "contracts"} for part in parts) or filename == "workspace_manifest.json":
         return 1
     if lower.startswith(".github/workflows/"):
-        return 2
-    if any(part in {"src", "lib", "app", "core"} for part in parts):
         return 3
+    if any(part in {"tests", "test", "spec", "specs"} for part in parts) or re.search(r"(^|/)test_[^/]+\.py$", lower):
+        return 2
+    if suffix == ".py":
+        if filename in {"setup.py", "conftest.py"}:
+            return None
+        if any(part in {"examples", "scripts", "benchmarks"} for part in parts):
+            return None
+        parent = "/".join(parts[:-1])
+        in_package = bool(package_dirs and any(
+            parent == pkg or parent.startswith(pkg + "/") for pkg in package_dirs
+        ))
+        if in_package or any(part in {"src", "lib", "app", "core", "python", "adapters", "verifiers"} for part in parts):
+            return 0
     return None
+
+
+def _source_sort_key(priority: int, path: str) -> tuple[int, int, int, int, str]:
+    lower = path.lower()
+    parts = lower.split("/")
+    filename = parts[-1]
+    is_init = 1 if filename == "__init__.py" else 0
+    if priority == 3:
+        wf_rank = 0 if filename in PRIMARY_WORKFLOW_NAMES else 1
+        return (priority, wf_rank, len(parts), 0, path)
+    has_hint = 0 if any(hint in filename for hint in CONTRACT_MODULE_HINTS) else 1
+    return (priority, is_init, len(parts), has_hint, path)
 
 
 def fetch_source_artifacts(full_name: str, default_branch: str, token: str | None) -> dict[str, Any]:
@@ -253,23 +288,27 @@ def fetch_source_artifacts(full_name: str, default_branch: str, token: str | Non
         )
         result["tree_sha"] = tree.get("sha")
         result["tree_truncated"] = bool(tree.get("truncated"))
+        blobs = [item for item in tree.get("tree", []) if item.get("type") == "blob" and item.get("sha")]
+        package_dirs = {
+            "/".join(item.get("path", "").lower().split("/")[:-1])
+            for item in blobs
+            if item.get("path", "").lower().endswith("/__init__.py")
+        }
         entries = []
-        for item in tree.get("tree", []):
-            if item.get("type") != "blob" or not item.get("sha"):
-                continue
-            priority = _source_path_priority(item.get("path", ""))
+        for item in blobs:
+            priority = _source_path_priority(item.get("path", ""), package_dirs=package_dirs)
             size = item.get("size")
             if priority is None or not isinstance(size, int) or size <= 0 or size > MAX_SOURCE_BYTES:
                 continue
             entries.append((priority, item["path"], item["sha"], size))
-        entries.sort(key=lambda item: (item[0], item[1]))
+        entries.sort(key=lambda item: _source_sort_key(item[0], item[1]))
         chosen = []
         category_counts = Counter()
         total_bytes = 0
         for priority, path, sha, size in entries:
             if len(chosen) >= SOURCE_FILES_PER_REPOSITORY or total_bytes + size > SOURCE_TOTAL_BYTES_PER_REPOSITORY:
                 continue
-            if category_counts[priority] >= 2:
+            if category_counts[priority] >= SOURCE_CATEGORY_LIMITS.get(priority, 2):
                 continue
             chosen.append((path, sha, size))
             category_counts[priority] += 1
@@ -295,6 +334,8 @@ def fetch_source_artifacts(full_name: str, default_branch: str, token: str | Non
     result["interface_count"] = sum(len(item.get("interfaces", [])) for item in result["files"])
     result["test_evidence_count"] = sum(len(item.get("test_evidence", [])) for item in result["files"])
     result["invariant_count"] = sum(len(item.get("invariants", [])) for item in result["files"])
+    result["schema_contract_count"] = len({s for item in result["files"] for s in item.get("schema_ids", [])})
+    result["workflow_pin_count"] = sum(len(item.get("workflow_pins", [])) for item in result["files"])
     result["profile_digest"] = digest(result)
     return result
 
@@ -345,9 +386,54 @@ def contract_relations(source: dict[str, Any], target: dict[str, Any], limit: in
             }
             candidate["candidate_digest"] = digest(candidate)
             candidates.append(candidate)
-    candidates.sort(key=lambda item: (-int(item["exact_operation_id_match"]),
-                                      -len(item["matching_parameter_names"]),
-                                      item["interface_digest"], item["operation_digest"]))
+
+    source_schemas: dict[str, list[str]] = {}
+    for artifact in source_profile.get("files", []):
+        for schema_id in artifact.get("schema_ids", []):
+            source_schemas.setdefault(schema_id, []).append(artifact["path"])
+    target_schemas: dict[str, list[str]] = {}
+    for artifact in target_profile.get("files", []):
+        for schema_id in artifact.get("schema_ids", []):
+            target_schemas.setdefault(schema_id, []).append(artifact["path"])
+    for shared_schema in sorted(set(source_schemas) & set(target_schemas)):
+        candidate = {
+            "relation": "schema_contract_match_candidate",
+            "source": source["repository"], "target": target["repository"],
+            "schema_id": shared_schema,
+            "source_paths": sorted(set(source_schemas[shared_schema]))[:4],
+            "target_paths": sorted(set(target_schemas[shared_schema]))[:4],
+            "interpretation_status": "static_schema_contract_candidate_unverified",
+        }
+        candidate["candidate_digest"] = digest(candidate)
+        candidates.append(candidate)
+
+    target_repo_cf = target["repository"].casefold()
+    seen_pins: set[tuple[str, str | None]] = set()
+    for artifact in source_profile.get("files", []):
+        for pin in artifact.get("workflow_pins", []):
+            if pin.get("target_repository", "").casefold() != target_repo_cf:
+                continue
+            key = (pin.get("workflow_path", ""), pin.get("pinned_ref"))
+            if key in seen_pins:
+                continue
+            seen_pins.add(key)
+            candidate = {
+                "relation": "workflow_dependency_pin_observed",
+                "source": source["repository"], "target": target["repository"],
+                "workflow_path": pin.get("workflow_path"),
+                "pinned_ref": pin.get("pinned_ref"),
+                "interpretation_status": pin.get("source_status", "static_workflow_pin_observed"),
+            }
+            candidate["candidate_digest"] = digest(candidate)
+            candidates.append(candidate)
+
+    candidates.sort(key=lambda item: (
+        0 if item["relation"] == "schema_contract_match_candidate"
+        else (1 if item["relation"] == "workflow_dependency_pin_observed" else 2),
+        -int(item.get("exact_operation_id_match", False)),
+        -len(item.get("matching_parameter_names", [])),
+        item["candidate_digest"],
+    ))
     return candidates[:limit]
 
 
@@ -602,6 +688,8 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
         "source_interface_count": sum(item.get("source_artifacts", {}).get("interface_count", 0) for item in observations),
         "source_test_evidence_count": sum(item.get("source_artifacts", {}).get("test_evidence_count", 0) for item in observations),
         "source_invariant_count": sum(item.get("source_artifacts", {}).get("invariant_count", 0) for item in observations),
+        "source_schema_contract_count": sum(item.get("source_artifacts", {}).get("schema_contract_count", 0) for item in observations),
+        "source_workflow_pin_count": sum(item.get("source_artifacts", {}).get("workflow_pin_count", 0) for item in observations),
         "contract_candidate_count": sum(len(item.get("contract_relations", [])) for item in exchanges),
         "external_source_count": 1 if external_sources and external_sources.get("status") == "observed" else 0,
         "external_item_count": len((external_sources or {}).get("items", [])),

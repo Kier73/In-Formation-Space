@@ -212,6 +212,54 @@ class TransferResult(TypedDict):
         right = self.observation("owner/right", [], status="unavailable")
         self.assertEqual(directed_exchange(left, right)["signal"], "insufficient_observation")
 
+    def test_repository_roster_includes_all_23_ecosystem_peers(self):
+        from exchange import REPOSITORIES
+        self.assertEqual(len(REPOSITORIES), 23)
+        self.assertIn("Kier73/Intelligent-Emulation", REPOSITORIES)
+        self.assertEqual(len(set(REPOSITORIES)), 23)
+
+    def test_source_path_priority_discovers_package_modules_and_prefers_contract_files(self):
+        from exchange import _source_path_priority, _source_sort_key
+        pkgs = {"tempsynth", "intelligent_emulation"}
+        self.assertEqual(_source_path_priority("tempsynth/boolean_source.py", package_dirs=pkgs), 0)
+        self.assertEqual(_source_path_priority("intelligent_emulation/boolean_model_adapter.py", package_dirs=pkgs), 0)
+        self.assertEqual(_source_path_priority("tests/test_boolean_source.py", package_dirs=pkgs), 2)
+        self.assertEqual(_source_path_priority(".github/workflows/tests.yml", package_dirs=pkgs), 3)
+        self.assertLess(
+            _source_sort_key(0, "tempsynth/boolean_source.py"),
+            _source_sort_key(0, "tempsynth/__init__.py"),
+        )
+
+    def test_schema_contract_and_workflow_pin_relations_are_extracted(self):
+        from contracts import parse_source_artifact
+        temp_mod = parse_source_artifact(
+            "tempsynth/boolean_source.py",
+            'SCHEMA = "tempsynth.boolean-source-ground.v1"\ndef emit_envelope(): return {"schema": SCHEMA}\n',
+        )
+        ie_mod = parse_source_artifact(
+            "intelligent_emulation/boolean_model_adapter.py",
+            'SCHEMA = "tempsynth.boolean-source-ground.v1"\ndef validate_boolean_evidence(envelope): pass\n',
+        )
+        wf = parse_source_artifact(
+            ".github/workflows/tests.yml",
+            "steps:\n  - uses: actions/checkout@v4\n    with:\n      repository: Kier73/FileVisor\n      ref: 080eb1fd1a0ef4359a8e4c94d68c5b474bbdc2c9\n",
+        )
+        left = self.observation("Kier73/temp", [])
+        right = self.observation("Kier73/Intelligent-Emulation", [])
+        fv = self.observation("Kier73/FileVisor", [])
+        left["source_artifacts"] = {"status": "observed", "files": [temp_mod, wf]}
+        right["source_artifacts"] = {"status": "observed", "files": [ie_mod]}
+        fv["source_artifacts"] = {"status": "observed", "files": []}
+
+        schema_rels = contract_relations(left, right)
+        self.assertTrue(any(r["relation"] == "schema_contract_match_candidate"
+                            and r["schema_id"] == "tempsynth.boolean-source-ground.v1"
+                            for r in schema_rels))
+        pin_rels = contract_relations(left, fv)
+        self.assertTrue(any(r["relation"] == "workflow_dependency_pin_observed"
+                            and r["pinned_ref"] == "080eb1fd1a0ef4359a8e4c94d68c5b474bbdc2c9"
+                            for r in pin_rels))
+
 
 if __name__ == "__main__":
     unittest.main()

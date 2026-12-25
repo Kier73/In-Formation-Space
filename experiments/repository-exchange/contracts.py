@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 from typing import Any
+import warnings
 
 MAX_SOURCE_BYTES = 32768
 PARSER = "static-source-contracts-v1"
@@ -21,13 +22,42 @@ def _annotation(node: ast.AST | None) -> str | None:
     except Exception:
         return None
 
+SCHEMA_URI_RE = re.compile(r"^[a-z][a-z0-9_.-]+\.[a-z0-9_.-]+\.v[0-9]+(?:\.[0-9]+)?$|^[a-z][a-z0-9_.-]+/[0-9]+(?:\.[0-9]+)?$")
+WORKFLOW_REPO_RE = re.compile(r"Kier73/([A-Za-z0-9_.-]+?)(?:\.git)?(?=['\"\s/]|$)")
+WORKFLOW_PIN_RE = re.compile(
+    r"repository\s*:\s*['\"]?(Kier73/[A-Za-z0-9_.-]+)['\"]?[\s\S]{0,160}?ref\s*:\s*['\"]?([0-9a-fA-F]{7,40})['\"]?"
+)
+WORKFLOW_FETCH_PIN_RE = re.compile(
+    r"https://github\.com/(Kier73/[A-Za-z0-9_.-]+?)(?:\.git)?[\s\S]{0,200}?origin\s+([0-9a-fA-F]{7,40})\b"
+)
+
+
 def _python_artifact(path: str, source: str) -> dict[str, Any]:
-    result = {"operations": [], "interfaces": [], "test_evidence": [], "invariants": []}
+    result = {"operations": [], "interfaces": [], "test_evidence": [], "invariants": [], "schema_ids": []}
     try:
-        tree = ast.parse(source, filename=path)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(source, filename=path)
     except (SyntaxError, ValueError, TypeError):
         result["parse_status"] = "syntax_error_or_unsupported"
         return result
+    seen_schemas: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and "SCHEMA" in target.id.upper():
+                    if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                        val = node.value.value.strip()
+                        if 4 <= len(val) <= 128 and SCHEMA_URI_RE.match(val):
+                            seen_schemas.add(val)
+        elif isinstance(node, ast.Dict):
+            for key_node, val_node in zip(node.keys, node.values):
+                if (isinstance(key_node, ast.Constant) and key_node.value == "schema"
+                        and isinstance(val_node, ast.Constant) and isinstance(val_node.value, str)):
+                    val = val_node.value.strip()
+                    if 4 <= len(val) <= 128 and SCHEMA_URI_RE.match(val):
+                        seen_schemas.add(val)
+    result["schema_ids"] = sorted(seen_schemas)[:24]
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -147,6 +177,32 @@ def _yaml_interfaces(path: str, source: str) -> list[dict[str, Any]]:
     item["interface_digest"] = _digest({"path": path, **item})
     return [item]
 
+def _yaml_workflow_pins(path: str, source: str) -> list[dict[str, Any]]:
+    if not path.lower().startswith(".github/workflows/"):
+        return []
+    pins: dict[tuple[str, str | None], dict[str, Any]] = {}
+    for repo, sha in WORKFLOW_PIN_RE.findall(source) + WORKFLOW_FETCH_PIN_RE.findall(source):
+        clean_repo = repo[:-4] if repo.endswith(".git") else repo
+        key = (clean_repo, sha.lower())
+        pins[key] = {
+            "target_repository": clean_repo,
+            "pinned_ref": sha.lower(),
+            "workflow_path": path,
+            "source_status": "static_workflow_pin_observed",
+        }
+    pinned_repos = {repo for repo, _ in pins}
+    for repo_name in sorted(set(WORKFLOW_REPO_RE.findall(source))):
+        full_repo = f"Kier73/{repo_name}"
+        if full_repo not in pinned_repos:
+            pins[(full_repo, None)] = {
+                "target_repository": full_repo,
+                "pinned_ref": None,
+                "workflow_path": path,
+                "source_status": "static_workflow_reference_observed",
+            }
+    return [pins[k] for k in sorted(pins, key=lambda item: (item[0], item[1] or ""))][:24]
+
+
 def parse_source_artifact(path: str, source: str) -> dict[str, Any]:
     encoded = source.encode("utf-8")
     if len(encoded) > MAX_SOURCE_BYTES:
@@ -155,7 +211,8 @@ def parse_source_artifact(path: str, source: str) -> dict[str, Any]:
     result = {"path": path, "byte_size": len(encoded),
               "content_sha256": hashlib.sha256(encoded).hexdigest(),
               "parser": PARSER, "operations": [], "interfaces": [],
-              "test_evidence": [], "invariants": []}
+              "test_evidence": [], "invariants": [], "schema_ids": [],
+              "workflow_pins": []}
     if suffix == "py":
         result.update(_python_artifact(path, source))
         result["artifact_kind"] = "python_source"
@@ -164,6 +221,7 @@ def parse_source_artifact(path: str, source: str) -> dict[str, Any]:
         result["artifact_kind"] = "json_contract"
     elif suffix in {"yaml", "yml"}:
         result["interfaces"] = _yaml_interfaces(path, source)
+        result["workflow_pins"] = _yaml_workflow_pins(path, source)
         result["artifact_kind"] = "yaml_contract_shallow"
     else:
         result["artifact_kind"] = "other_static_source"
