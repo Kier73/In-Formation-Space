@@ -87,6 +87,9 @@ jobs:
           ref: da747621fb7901de7c298f59edc1c0ef0a4d1fb4
           path: TEMP
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Download this epoch's repository exchange
         uses: actions/download-artifact@v4
         with:
