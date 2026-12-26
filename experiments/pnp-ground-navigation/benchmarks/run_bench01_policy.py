@@ -48,15 +48,15 @@ def verify_bytes(raw, entry):
     return parsed
 
 RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
-MAX_DOWNLOAD_ATTEMPTS = 3
+MAX_DOWNLOAD_ATTEMPTS = 5
 
 
 def _retry_delay(attempt, headers=None):
-    delay = min(2.0, 0.25 * (2 ** max(0, attempt - 1)))
+    delay = min(4.0, 0.5 * (2 ** max(0, attempt - 1)))
     retry_after = headers.get("Retry-After") if headers is not None else None
     if isinstance(retry_after, str) and retry_after.isdecimal():
-        delay = max(delay, min(2.0, float(retry_after)))
-    return min(2.0, delay)
+        delay = max(delay, min(4.0, float(retry_after)))
+    return min(4.0, delay)
 
 
 def _fetch_pinned_source(url):
