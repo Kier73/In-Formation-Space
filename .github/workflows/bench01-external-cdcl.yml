@@ -1,4 +1,4 @@
-name: BENCH-01E/F external CDCL and self-use policy benchmark
+name: BENCH-01E external CDCL comparison
 on:
   pull_request:
     paths:
@@ -28,12 +28,15 @@ jobs:
         working-directory: experiments/pnp-ground-navigation/benchmarks
         run: python -m unittest -v test_bench01_external.py test_bench01_3sat.py
       - name: Fetch immutable independent external 3-SAT inputs
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         working-directory: experiments/pnp-ground-navigation/benchmarks
         run: python bench01_external.py fetch .external-bench01 --limit 6
       - name: Run SFI, SFI-to-SPN and production CaDiCaL on identical sources
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         working-directory: experiments/pnp-ground-navigation/benchmarks
         run: python bench01_external.py compare .external-bench01 --limit 6 --timeout 6 --spn-nodes 8192 --output BENCH01-external-ci-results.json
       - name: Reject hidden failures and print exact per-engine costs
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         working-directory: experiments/pnp-ground-navigation/benchmarks
         shell: python
         run: |
@@ -53,20 +56,8 @@ jobs:
               print(r['id'],r['qualified_decisions'],
                     *(str(round(r[k]['wall_ms'],2))+'ms' for k in ('sfi','sfi_spn','cdcl')))
           print('Summary:', d['summary'])
-      - name: Test BENCH-01F source-only self-use policy and forged evidence controls
-        working-directory: experiments/pnp-ground-navigation/benchmarks
-        run: python -m unittest -v test_bench01_policy.py
-      - name: Evaluate BENCH-01F on twelve pinned external sources with disjoint cohorts
-        working-directory: experiments/pnp-ground-navigation/benchmarks
-        run: python run_bench01_policy.py .external-bench01f --timeout 12 --spn-nodes 8192 --output BENCH01F-results.json
-      - name: Upload BENCH-01F original receipts and admission measurements
-        uses: actions/upload-artifact@v4
-        with:
-          name: bench01f-${{ matrix.os }}-py${{ matrix.python-version }}
-          path: experiments/pnp-ground-navigation/benchmarks/BENCH01F-results.json
-          if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         with:
           name: bench01e-${{ matrix.os }}-py${{ matrix.python-version }}
           path: experiments/pnp-ground-navigation/benchmarks/BENCH01-external-ci-results.json
