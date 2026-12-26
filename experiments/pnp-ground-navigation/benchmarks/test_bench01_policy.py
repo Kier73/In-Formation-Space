@@ -4,7 +4,10 @@ from copy import deepcopy
 import hashlib
 import json
 import random
+import tempfile
 import unittest
+from pathlib import Path
+from urllib.error import HTTPError, URLError
 from unittest.mock import patch
 
 from bench01_3sat import exhaustive_reference, satisfies, sha as source_hash
@@ -12,6 +15,7 @@ from bench01_policy import (
  SCHEMA, RULES, _satisfies_meta, _satisfiable_mask,
  _validate_observation, _encode_or, audit_policy, evaluate_final,
  meta_problem, selection, source_features, train_policy,validate_and_freeze)
+import run_bench01_policy as runner
 from run_bench01_policy import catalog, verify_bytes, obtain
 
 
@@ -185,5 +189,81 @@ class MetaSATTests(unittest.TestCase):
         policy=train_policy(t)
         self.assertTrue(audit_policy(policy,t))
         self.assertFalse(policy['selected_rules'])
+
+
+class PinnedDownloadRetryTests(unittest.TestCase):
+    class Response:
+        def __init__(self, payload):
+            self.payload = payload
+        def __enter__(self):
+            return self
+        def __exit__(self, exc_type, exc, tb):
+            return False
+        def read(self, limit=-1):
+            return self.payload if limit < 0 else self.payload[:limit]
+
+    def temporary_error(self, status=503, headers=None):
+        return HTTPError(
+            "https://raw.githubusercontent.com/pinned/source",
+            status,
+            "temporary",
+            headers or {},
+            None,
+        )
+
+    def test_transient_503_retries_then_verifies_and_records_attempts(self):
+        entry = catalog()[0]
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(runner, "urlopen", side_effect=[
+                self.temporary_error(503, {"Retry-After": "0"}),
+                self.Response(b"p cnf 1 1\\n1 0\\n"),
+            ]) as open_url, patch.object(runner, "sleep") as pause, patch.object(
+                runner, "verify_bytes",
+                return_value={"n": 1, "clauses": [[1]], "bytes_sha256": "a" * 64},
+            ):
+                result = obtain(entry, Path(directory))
+            self.assertEqual(result["download_attempts"], 2)
+            self.assertFalse(result["cache_hit"])
+            self.assertEqual(open_url.call_count, 2)
+            pause.assert_called_once()
+
+    def test_permanent_404_is_not_retried(self):
+        entry = catalog()[0]
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(runner, "urlopen", side_effect=self.temporary_error(404)) as open_url, patch.object(
+                runner, "sleep"
+            ) as pause:
+                with self.assertRaises(HTTPError):
+                    obtain(entry, Path(directory))
+            self.assertEqual(open_url.call_count, 1)
+            pause.assert_not_called()
+
+    def test_transient_failures_stop_at_three_physical_attempts(self):
+        entry = catalog()[0]
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(runner, "urlopen", side_effect=[
+                self.temporary_error(503),
+                self.temporary_error(503),
+                self.temporary_error(503),
+            ]) as open_url, patch.object(runner, "sleep") as pause:
+                with self.assertRaises(HTTPError):
+                    obtain(entry, Path(directory))
+            self.assertEqual(open_url.call_count, runner.MAX_DOWNLOAD_ATTEMPTS)
+            self.assertEqual(pause.call_count, runner.MAX_DOWNLOAD_ATTEMPTS - 1)
+
+    def test_cached_verified_source_performs_no_network_request(self):
+        entry = catalog()[0]
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = Path(directory) / (entry["id"] + ".cnf")
+            cache_path.write_bytes(b"cached-pinned-source")
+            with patch.object(runner, "urlopen") as open_url, patch.object(
+                runner, "verify_bytes",
+                return_value={"n": 1, "clauses": [[1]], "bytes_sha256": "b" * 64},
+            ):
+                result = obtain(entry, Path(directory))
+            self.assertEqual(result["download_attempts"], 0)
+            self.assertTrue(result["cache_hit"])
+            open_url.assert_not_called()
+
 
 if __name__=='__main__': unittest.main()
