@@ -82,6 +82,7 @@ jobs:
               handle.write(json.dumps(summary, sort_keys=True, indent=2))
               handle.write("\n~~~\n")
           PY
+        shell: bash
       - name: Upload original evidence with complete source proofs
         uses: actions/upload-artifact@v4
         with:
