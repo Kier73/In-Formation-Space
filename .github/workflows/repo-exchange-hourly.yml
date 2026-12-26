@@ -96,7 +96,8 @@ jobs:
           name: repository-exchange-${{ github.run_id }}
           path: exchange-data
       - name: Train CPU README and communication language models
-        run: python TEMP/scripts/train_exchange_byte_lm.py --exchange-dir exchange-data --output-dir "$RUNNER_TEMP/exchange-byte-lm"
+        working-directory: TEMP
+        run: python scripts/train_exchange_byte_lm.py --exchange-dir ../exchange-data --output-dir "$RUNNER_TEMP/exchange-byte-lm"
       - name: Summarize candidate selection and promotion
         run: |
           python - <<'PY'
