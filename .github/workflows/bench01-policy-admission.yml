@@ -46,7 +46,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install fixed production CDCL baseline
-        run: python -m pip install --only-binary=:all: python-sat==1.9.dev13
+        run: "python -m pip install --only-binary=:all: python-sat==1.9.dev13"
       - name: Native SAT, source-proof and meta-policy adversarial regressions
         working-directory: experiments/pnp-ground-navigation/benchmarks
         run: python -m unittest -v test_bench01_policy.py test_bench01_3sat.py test_bench01_external.py
