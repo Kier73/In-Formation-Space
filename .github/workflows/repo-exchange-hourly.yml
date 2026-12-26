@@ -141,3 +141,125 @@ jobs:
           path: ${{ runner.temp }}/exchange-byte-lm
           if-no-files-found: error
           retention-days: 30
+
+  publish-model:
+    needs: cpu-byte-language-model
+    if: needs.cpu-byte-language-model.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download promoted and candidate model artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: exchange-byte-lm-${{ github.run_id }}-${{ github.run_attempt }}
+          path: model-artifacts
+      - name: Publish content-addressed model checkpoint release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODEL_TRAINER_REPO: Kier73/temp
+          MODEL_TRAINER_COMMIT: da747621fb7901de7c298f59edc1c0ef0a4d1fb4
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          root = Path("model-artifacts")
+          receipt = json.loads((root / "training-receipt.json").read_text(encoding="utf-8"))
+          corpora = receipt["corpora"]
+          accepted = [name for name, result in corpora.items() if result["promotion"] == "ACCEPTED"]
+          if not accepted:
+              print("No model passed promotion; durable release skipped.")
+              raise SystemExit(0)
+
+          model_files = {
+              "readme": root / "readme-byte-ngram-model.json",
+              "exchange": root / "exchange-byte-ngram-model.json",
+          }
+          fingerprints = {
+              name: corpora[name]["promoted_fingerprint"] for name in ("readme", "exchange")
+          }
+          tag = f"byte-lm-{fingerprints['readme'][:16]}-{fingerprints['exchange'][:16]}"
+          file_hashes = {
+              name: hashlib.sha256(path.read_bytes()).hexdigest()
+              for name, path in model_files.items()
+          }
+          manifest = {
+              "schema": "kier73.content-addressed-model-registry.v1",
+              "tag": tag,
+              "trainer": {
+                  "repository": os.environ["MODEL_TRAINER_REPO"],
+                  "commit": os.environ["MODEL_TRAINER_COMMIT"],
+              },
+              "publication_run": {
+                  "repository": os.environ["GITHUB_REPOSITORY"],
+                  "run_id": os.environ["GITHUB_RUN_ID"],
+                  "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+                  "workflow_commit": os.environ["GITHUB_SHA"],
+              },
+              "source_exchange_run": receipt["source_exchange_run"],
+              "input_artifact_digest": receipt["input_artifact_digest"],
+              "training_state": receipt["training_state"],
+              "accepted_corpora": accepted,
+              "models": {
+                  name: {
+                      "promoted_fingerprint": fingerprints[name],
+                      "candidate_fingerprint": corpora[name]["candidate_fingerprint"],
+                      "promoted_order": corpora[name]["promoted_order"],
+                      "promotion": corpora[name]["promotion"],
+                      "file": model_files[name].name,
+                      "file_sha256": file_hashes[name],
+                      "validation_gain_fraction": corpora[name]["validation_gain_fraction_vs_unigram"],
+                      "challenge_guard_ratio": corpora[name]["challenge_guard_ratio_vs_unigram"],
+                  }
+                  for name in ("readme", "exchange")
+              },
+          }
+          manifest_path = root / "model-registry-manifest.json"
+          manifest_path.write_text(
+              json.dumps(manifest, sort_keys=True, indent=2, allow_nan=False) + "\n",
+              encoding="utf-8",
+          )
+          notes_path = root / "release-notes.md"
+          notes_path.write_text(
+              "# CPU byte language-model checkpoint\n\n"
+              f"Content-addressed model pair: {tag}.\n\n"
+              f"Accepted corpora: {', '.join(accepted)}.\n\n"
+              f"Source exchange run: {receipt['source_exchange_run'].get('run_id')}.\n\n"
+              "Training is deterministic CPU integer-count byte n-gram learning. "
+              "Per-run evidence and challenge metrics remain in the corresponding Actions artifact; "
+              "this release stores the promoted model files and their content manifest.\n",
+              encoding="utf-8",
+          )
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          existing = subprocess.run(
+              ["gh", "release", "view", tag, "--repo", repository],
+              capture_output=True,
+              text=True,
+          )
+          if existing.returncode == 0:
+              print(f"Model checkpoint already registered: {tag}")
+              raise SystemExit(0)
+
+          command = [
+              "gh", "release", "create", tag,
+              str(model_files["readme"]),
+              str(model_files["exchange"]),
+              str(manifest_path),
+              "--repo", repository,
+              "--title", f"CPU byte language models {tag}",
+              "--notes-file", str(notes_path),
+              "--target", os.environ["GITHUB_SHA"],
+          ]
+          subprocess.run(command, check=True)
+          print(f"Published durable model checkpoint release: {tag}")
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as handle:
+              handle.write(f"## Durable model registry\n\nPublished content-addressed release: {tag}.\n")
+          PY
