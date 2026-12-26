@@ -222,11 +222,12 @@ class TransferResult(TypedDict):
         right = self.observation("owner/right", [], status="unavailable")
         self.assertEqual(directed_exchange(left, right)["signal"], "insufficient_observation")
 
-    def test_repository_roster_includes_all_23_ecosystem_peers(self):
+    def test_repository_roster_includes_all_24_ecosystem_peers(self):
         from exchange import REPOSITORIES
-        self.assertEqual(len(REPOSITORIES), 23)
+        self.assertEqual(len(REPOSITORIES), 24)
         self.assertIn("Kier73/Intelligent-Emulation", REPOSITORIES)
-        self.assertEqual(len(set(REPOSITORIES)), 23)
+        self.assertIn("Kier73/Agent-Improv", REPOSITORIES)
+        self.assertEqual(len(set(REPOSITORIES)), 24)
 
     def test_source_path_priority_discovers_package_modules_and_prefers_contract_files(self):
         from exchange import _source_path_priority, _source_sort_key
