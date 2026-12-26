@@ -213,6 +213,7 @@ jobs:
                       "candidate_fingerprint": corpora[name]["candidate_fingerprint"],
                       "promoted_order": corpora[name]["promoted_order"],
                       "promotion": corpora[name]["promotion"],
+                      "training_algorithm": corpora[name]["algorithm"],
                       "file": model_files[name].name,
                       "file_sha256": file_hashes[name],
                       "validation_gain_fraction": corpora[name]["validation_gain_fraction_vs_unigram"],
