@@ -62,7 +62,23 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add "$destination"
           git commit -m "Record hourly repository exchange $epoch"
-          git push
+          # A PR merge or another workflow can advance main while this epoch is
+          # being collected. Rebase the unique append-only epoch and retry rather
+          # than losing a valid observation bundle to a non-fast-forward push.
+          pushed=false
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              pushed=true
+              break
+            fi
+            sleep "$((attempt * 2))"
+          done
+          if [ "$pushed" != true ]; then
+            echo "Could not publish exchange epoch after five fetch/rebase/push attempts" >&2
+            exit 1
+          fi
       - name: Retain exchange bundle as a run artifact
         uses: actions/upload-artifact@v4
         with:
