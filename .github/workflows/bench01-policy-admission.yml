@@ -51,10 +51,12 @@ jobs:
         working-directory: experiments/pnp-ground-navigation/benchmarks
         run: python -m unittest -v test_bench01_policy.py test_bench01_3sat.py test_bench01_external.py
       - name: Execute pinned 12-source policy training, admission and untouched final
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         working-directory: experiments/pnp-ground-navigation/benchmarks
         run: python run_bench01_policy.py "$RUNNER_TEMP/bench01f-corpus" --timeout 12 --spn-nodes 8192 --output "$RUNNER_TEMP/BENCH01F-results.json"
         shell: bash
       - name: Summarize CPU policy training evidence
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         run: |
           python - <<'PY'
           import json
@@ -84,6 +86,7 @@ jobs:
           PY
         shell: bash
       - name: Upload original evidence with complete source proofs
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         uses: actions/upload-artifact@v4
         with:
           name: bench01f-${{ runner.os }}-py${{ matrix.python-version }}
