@@ -37,7 +37,7 @@ CDCL_PACKAGE_VERSION = "1.9.dev13"
 CDCL_ENGINE = "cadical195"
 MAX_BYTES = 64_000
 RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
-MAX_SOURCE_ATTEMPTS = 3
+MAX_SOURCE_ATTEMPTS = 5
 SOURCES = (
     ("sat50-a", "sat_50_218/01.cnf", "9732bcb915dbb788fc6db5f336e9481e15cb4b8d", "SAT"),
     ("unsat50-a", "unsat_50_218/01.cnf", "9aa88f52c8a2bd54c58b0244861633b37d3ddffe", "UNSAT"),
@@ -77,11 +77,11 @@ def raw_url(entry):
 
 
 def _retry_delay(attempt: int, headers=None) -> float:
-    delay = min(2.0, 0.25 * (2 ** max(0, attempt - 1)))
+    delay = min(4.0, 0.5 * (2 ** max(0, attempt - 1)))
     retry_after = headers.get("Retry-After") if headers is not None else None
     if isinstance(retry_after, str) and retry_after.isdecimal():
-        delay = max(delay, min(2.0, float(retry_after)))
-    return min(2.0, delay)
+        delay = max(delay, min(4.0, float(retry_after)))
+    return min(4.0, delay)
 
 
 def _read_pinned_source_with_retry(url: str, *, timeout: float):
