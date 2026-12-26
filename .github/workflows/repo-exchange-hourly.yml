@@ -144,7 +144,7 @@ jobs:
 
   publish-model:
     needs: cpu-byte-language-model
-    if: needs.cpu-byte-language-model.result == 'success'
+    if: needs['cpu-byte-language-model'].result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
