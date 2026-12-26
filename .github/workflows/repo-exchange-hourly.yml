@@ -84,7 +84,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Kier73/temp
-          ref: da747621fb7901de7c298f59edc1c0ef0a4d1fb4
+          ref: e02950e8e0d79b7432484da58b59e9bf643d5e56
           path: TEMP
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -160,7 +160,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MODEL_TRAINER_REPO: Kier73/temp
-          MODEL_TRAINER_COMMIT: da747621fb7901de7c298f59edc1c0ef0a4d1fb4
+          MODEL_TRAINER_COMMIT: e02950e8e0d79b7432484da58b59e9bf643d5e56
         run: |
           python - <<'PY'
           import hashlib
