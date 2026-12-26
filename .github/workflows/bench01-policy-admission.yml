@@ -1,14 +1,45 @@
 name: BENCH-01F self-use SAT interpreter policy and held-out admission
+
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/bench01-policy-admission.yml"
+      - "experiments/pnp-ground-navigation/benchmarks/bench01_policy.py"
+      - "experiments/pnp-ground-navigation/benchmarks/run_bench01_policy.py"
+      - "experiments/pnp-ground-navigation/benchmarks/bench01_external.py"
+      - "experiments/pnp-ground-navigation/benchmarks/test_bench01_policy.py"
+      - "experiments/pnp-ground-navigation/benchmarks/test_bench01_3sat.py"
+      - "experiments/pnp-ground-navigation/benchmarks/test_bench01_external.py"
+  pull_request:
+    paths:
+      - ".github/workflows/bench01-policy-admission.yml"
+      - "experiments/pnp-ground-navigation/benchmarks/bench01_policy.py"
+      - "experiments/pnp-ground-navigation/benchmarks/run_bench01_policy.py"
+      - "experiments/pnp-ground-navigation/benchmarks/bench01_external.py"
+      - "experiments/pnp-ground-navigation/benchmarks/test_bench01_policy.py"
+      - "experiments/pnp-ground-navigation/benchmarks/test_bench01_3sat.py"
+      - "experiments/pnp-ground-navigation/benchmarks/test_bench01_external.py"
+  schedule:
+    - cron: "43 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench01f-policy-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   adaptive-policy:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         python-version: ['3.11', '3.13']
-    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,9 +54,38 @@ jobs:
         working-directory: experiments/pnp-ground-navigation/benchmarks
         run: python run_bench01_policy.py "$RUNNER_TEMP/bench01f-corpus" --timeout 12 --spn-nodes 8192 --output "$RUNNER_TEMP/BENCH01F-results.json"
         shell: bash
+      - name: Summarize CPU policy training evidence
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          path = Path(os.environ["RUNNER_TEMP"]) / "BENCH01F-results.json"
+          result = json.loads(path.read_text(encoding="utf-8"))
+          summary = {
+              "source_repository": result["source_repository"],
+              "source_commit": result["source_commit"],
+              "source_count": len(result["source_pins"]),
+              "candidate_rules": result["candidate"]["selected_rules"],
+              "admission": result["frozen"]["admission"],
+              "frozen_rules": result["frozen"]["selected_rules"],
+              "validation": result["frozen"]["validation"],
+              "final": result["final"],
+              "cdcl_final": result["cdcl_final"],
+              "campaign_wall_ms": result["campaign_wall_ms"],
+          }
+          print(json.dumps(summary, sort_keys=True, indent=2))
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as handle:
+              handle.write("## BENCH-01F CPU policy training\n\n")
+              handle.write("~~~json\n")
+              handle.write(json.dumps(summary, sort_keys=True, indent=2))
+              handle.write("\n~~~\n")
+          PY
       - name: Upload original evidence with complete source proofs
         uses: actions/upload-artifact@v4
         with:
           name: bench01f-${{ runner.os }}-py${{ matrix.python-version }}
           path: ${{ runner.temp }}/BENCH01F-results.json
           if-no-files-found: error
+          retention-days: 30
