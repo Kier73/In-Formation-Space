@@ -100,6 +100,28 @@ def test_law3_log_stabilized_partial_directed_gw_clean_noisy_and_symmetry() -> N
     assert abs(float(P_ab2.sum()) - 1.0) < 1e-9 and abs(float(P_ba2.sum()) - 1.0) < 1e-9
     assert d_ab2 < 1e-2 and abs(d_ab2 - d_ba2) < 1e-9
 
+    # Duplicate edges and self-loops in edgesB MUST NOT inflate null-model edge density:
+    # 6 copies of (0,1) have only 1 distinct edge, so every 1-edge null digraph on 3 nodes is
+    # isomorphic to [(0,1)] (null_mean == 0.0, accepted == False — would falsely accept if mB=6!).
+    res_dup = gw.align_with_null_gate(
+        3,
+        [(0, 1)],
+        3,
+        [(0, 1)] * 6,
+        n_null=4,
+        n_restarts=4,
+    )
+    assert res_dup["null_mean"] < 1e-9 and res_dup["accepted"] is False
+    res_self = gw.align_with_null_gate(
+        3,
+        [(0, 1)],
+        3,
+        [(0, 1), (0, 0), (1, 1), (2, 2)],
+        n_null=4,
+        n_restarts=4,
+    )
+    assert res_self["null_mean"] < 1e-9 and res_self["accepted"] is False
+
     # Out-of-bounds edges and n_null < 1 MUST raise ValueError fail-closed
     try:
         gw.align(3, [(-1, 0)], 3, [(0, 1)])
@@ -171,7 +193,9 @@ def test_law5_alien_cipher_polarity_induction_to_q16_transformer_and_edge_cases(
 
     # Compile induced zero-English sheaf directly into HardenedUniversalQ16Transformer
     ent_ids: dict[str, int] = {}
-    eid = lambda x: ent_ids.setdefault(x, len(ent_ids) + 1)
+
+    def eid(x: str) -> int:
+        return ent_ids.setdefault(x, len(ent_ids) + 1)
     cnf: list[list[int]] = []
     for pred, elist in cipher_edges.items():
         k = induced[pred]["kind"]

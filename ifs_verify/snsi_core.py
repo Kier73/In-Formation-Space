@@ -323,7 +323,7 @@ class LogStabilizedDirectedGW:
         P, dist = self.align(nA, edgesA, nB, edgesB, n_restarts=n_restarts, seed=seed)
         rng = np.random.default_rng(seed)
         null_dists: list[float] = []
-        mB = min(len(edgesB), nB * max(0, nB - 1))
+        mB = min(len({(u, v) for u, v in edgesB if u != v}), nB * max(0, nB - 1))
         for k in range(n_null):
             ne: set[tuple[int, int]] = set()
             while len(ne) < mB:
