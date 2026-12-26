@@ -70,3 +70,70 @@ jobs:
           path: ${{ runner.temp }}/repository-exchange
           if-no-files-found: error
           retention-days: 90
+
+  cpu-byte-language-model:
+    needs: exchange
+    if: needs.exchange.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout pinned TEMP model trainer
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/temp
+          ref: da747621fb7901de7c298f59edc1c0ef0a4d1fb4
+          path: TEMP
+          persist-credentials: false
+      - name: Download this epoch's repository exchange
+        uses: actions/download-artifact@v4
+        with:
+          name: repository-exchange-${{ github.run_id }}
+          path: exchange-data
+      - name: Train CPU README and communication language models
+        run: python TEMP/scripts/train_exchange_byte_lm.py --exchange-dir exchange-data --output-dir "$RUNNER_TEMP/exchange-byte-lm"
+      - name: Summarize candidate selection and promotion
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "exchange-byte-lm"
+          receipt = json.loads((root / "training-receipt.json").read_text(encoding="utf-8"))
+          manifest = json.loads((root / "corpus-manifest.json").read_text(encoding="utf-8"))
+          summary = {
+              "status": receipt["status"],
+              "training_backend": receipt["training_backend"],
+              "gpu_required": receipt["gpu_required"],
+              "input_artifact_digest": receipt["input_artifact_digest"],
+              "corpus_counts": manifest["counts"],
+              "models": {
+                  name: {
+                      "promotion": result["promotion"],
+                      "selected_order": result["selected_order_by_validation_only"],
+                      "promoted_order": result["promoted_order"],
+                      "validation_gain_fraction": result["validation_gain_fraction_vs_unigram"],
+                      "challenge_guard_ratio": result["challenge_guard_ratio_vs_unigram"],
+                      "candidate_fingerprint": result["candidate_fingerprint"],
+                      "promoted_fingerprint": result["promoted_fingerprint"],
+                  }
+                  for name, result in receipt["corpora"].items()
+              },
+          }
+          print(json.dumps(summary, sort_keys=True, indent=2))
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as handle:
+              handle.write("## CPU byte language-model training\n\n")
+              handle.write("~~~json\n")
+              handle.write(json.dumps(summary, sort_keys=True, indent=2))
+              handle.write("\n~~~\n")
+          PY
+      - name: Retain candidate, promoted models and training provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: exchange-byte-lm-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/exchange-byte-lm
+          if-no-files-found: error
+          retention-days: 30
