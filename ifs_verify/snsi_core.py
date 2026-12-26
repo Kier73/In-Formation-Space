@@ -27,7 +27,6 @@ from typing import Any
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-
 # ==============================================================================
 # 1. LAW II: DETERMINISTIC 2D OBJECT-MORPHISM ROLE CLASSIFIER (ZERO DICTIONARIES)
 # ==============================================================================

@@ -13,17 +13,18 @@ for _p in (WS_ROOT / "In-Formation-Space-main", WS_ROOT / "temp-main"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+from tempsynth.q16_neural_rup import HardenedUniversalQ16Transformer
+
 from ifs_verify.snsi_core import (
     H1ObstructionLifter,
     LogStabilizedDirectedGW,
     PredicateAlgebraInducer,
     ScaleInvariantRoleClassifier,
 )
-from tempsynth.q16_neural_rup import HardenedUniversalQ16Transformer
 
 
 def _cipher(tok: str) -> str:
-    return "c_" + hashlib.sha256(f"alien_cipher_2026:{tok}".encode("utf-8")).hexdigest()[:12]
+    return "c_" + hashlib.sha256(f"alien_cipher_2026:{tok}".encode()).hexdigest()[:12]
 
 
 def test_law2_scale_invariant_roles_bridge_objects_and_alien_cipher() -> None:
