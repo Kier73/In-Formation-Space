@@ -85,6 +85,7 @@ jobs:
               handle.write("\n~~~\n")
           PY
       - name: Upload original evidence with complete source proofs
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.11'
         uses: actions/upload-artifact@v4
         with:
           name: bench01f-${{ runner.os }}-py${{ matrix.python-version }}
