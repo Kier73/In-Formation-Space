@@ -37,7 +37,7 @@ CDCL_PACKAGE_VERSION = "1.9.dev13"
 CDCL_ENGINE = "cadical195"
 MAX_BYTES = 64_000
 RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
-MAX_SOURCE_ATTEMPTS = 5
+MAX_SOURCE_ATTEMPTS = 3
 SOURCES = (
     ("sat50-a", "sat_50_218/01.cnf", "9732bcb915dbb788fc6db5f336e9481e15cb4b8d", "SAT"),
     ("unsat50-a", "unsat_50_218/01.cnf", "9aa88f52c8a2bd54c58b0244861633b37d3ddffe", "UNSAT"),
