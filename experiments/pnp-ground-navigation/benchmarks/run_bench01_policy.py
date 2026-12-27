@@ -48,7 +48,7 @@ def verify_bytes(raw, entry):
     return parsed
 
 RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
-MAX_DOWNLOAD_ATTEMPTS = 5
+MAX_DOWNLOAD_ATTEMPTS = 3
 
 
 def _retry_delay(attempt, headers=None):
