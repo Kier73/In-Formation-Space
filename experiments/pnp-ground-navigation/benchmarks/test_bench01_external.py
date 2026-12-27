@@ -164,7 +164,8 @@ class PinnedSourceRetryTests(unittest.TestCase):
         entry = manifest()[0]
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(external, "urlopen", side_effect=[
-                self.error(503), self.error(503), self.error(503)
+                self.error(503), self.error(503), self.error(503),
+                self.error(503), self.error(503)
             ]) as open_url, patch.object(external, "sleep") as pause:
                 with self.assertRaises(HTTPError):
                     fetch_one(entry, Path(directory))
