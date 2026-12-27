@@ -19,8 +19,9 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-from time import perf_counter_ns
+from time import perf_counter_ns, sleep
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 
 from bench01_3sat import parse_dimacs, read_cnf_file, run_case, satisfies
 
@@ -73,22 +74,58 @@ def raw_url(entry):
     return f"https://raw.githubusercontent.com/{CORPUS_REPO}/{CORPUS_COMMIT}/{entry['path']}"
 
 
+RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
+MAX_SOURCE_ATTEMPTS = 5
+
+
+def _retry_delay(attempt: int, headers=None) -> float:
+    delay = min(4.0, 0.5 * (2 ** max(0, attempt - 1)))
+    retry_after = headers.get("Retry-After") if headers is not None else None
+    if isinstance(retry_after, str) and retry_after.isdecimal():
+        delay = max(delay, min(8.0, float(retry_after)))
+    return min(8.0, delay)
+
+
+def _read_pinned_source_with_retry(url: str, *, timeout: float):
+    """Retry only idempotent GETs on bounded transient HTTP/transport failures."""
+    for attempt in range(1, MAX_SOURCE_ATTEMPTS + 1):
+        try:
+            request = Request(
+                url,
+                headers={"User-Agent": "IFS-BENCH01-reproducible-source/1.0"},
+            )
+            with urlopen(request, timeout=timeout) as response:
+                return response.read(MAX_BYTES + 1), attempt
+        except HTTPError as error:
+            if error.code not in RETRYABLE_HTTP_STATUSES or attempt >= MAX_SOURCE_ATTEMPTS:
+                raise
+            sleep(_retry_delay(attempt, error.headers))
+        except (URLError, TimeoutError, OSError):
+            if attempt >= MAX_SOURCE_ATTEMPTS:
+                raise
+            sleep(_retry_delay(attempt))
+    raise RuntimeError("pinned source retry budget exhausted")
+
+
 def fetch_one(entry: dict, directory: Path, *, timeout=20.):
     destination = directory / f"{entry['id']}.cnf"
     directory.mkdir(parents=True, exist_ok=True)
-    if destination.exists():
-        parsed = verify_source(destination.read_bytes(), entry)
-        return destination, parsed
-    request = Request(raw_url(entry), headers={"User-Agent": "IFS-BENCH01-reproducible-source/1.0"})
-    with urlopen(request, timeout=timeout) as response:
-        raw = response.read(MAX_BYTES + 1)
+    cache_hit = destination.exists()
+    if cache_hit:
+        raw = destination.read_bytes()
+        download_attempts = 0
+    else:
+        raw, download_attempts = _read_pinned_source_with_retry(raw_url(entry), timeout=timeout)
     parsed = verify_source(raw, entry)
-    temp = destination.with_suffix(".cnf.partial")
-    try:
-        temp.write_bytes(raw)
-        temp.replace(destination)
-    finally:
-        temp.unlink(missing_ok=True)
+    if not cache_hit:
+        temp = destination.with_suffix(".cnf.partial")
+        try:
+            temp.write_bytes(raw)
+            temp.replace(destination)
+        finally:
+            temp.unlink(missing_ok=True)
+    parsed["download_attempts"] = download_attempts
+    parsed["cache_hit"] = cache_hit
     return destination, parsed
 
 
