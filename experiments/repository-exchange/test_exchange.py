@@ -224,10 +224,11 @@ class TransferResult(TypedDict):
 
     def test_repository_roster_includes_all_24_ecosystem_peers(self):
         from exchange import REPOSITORIES
-        self.assertEqual(len(REPOSITORIES), 24)
+        self.assertEqual(len(REPOSITORIES), 25)
         self.assertIn("Kier73/Intelligent-Emulation", REPOSITORIES)
         self.assertIn("Kier73/Agent-Improv", REPOSITORIES)
-        self.assertEqual(len(set(REPOSITORIES)), 24)
+        self.assertIn("Kier73/formal-papers", REPOSITORIES)
+        self.assertEqual(len(set(REPOSITORIES)), 25)
 
     def test_source_path_priority_discovers_package_modules_and_prefers_contract_files(self):
         from exchange import _source_path_priority, _source_sort_key

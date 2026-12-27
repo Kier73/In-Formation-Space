@@ -159,6 +159,7 @@ REPOSITORIES = [
     "Kier73/temp",
     "Kier73/Intelligent-Emulation",
     "Kier73/Agent-Improv",
+    "Kier73/formal-papers",
 ]
 
 
