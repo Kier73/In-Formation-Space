@@ -237,10 +237,12 @@ class PinnedDownloadRetryTests(unittest.TestCase):
             self.assertEqual(open_url.call_count, 1)
             pause.assert_not_called()
 
-    def test_transient_failures_stop_at_three_physical_attempts(self):
+    def test_transient_failures_stop_at_five_physical_attempts(self):
         entry = catalog()[0]
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(runner, "urlopen", side_effect=[
+                self.temporary_error(503),
+                self.temporary_error(503),
                 self.temporary_error(503),
                 self.temporary_error(503),
                 self.temporary_error(503),
