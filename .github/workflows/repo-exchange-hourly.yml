@@ -100,7 +100,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Kier73/temp
-          ref: e02950e8e0d79b7432484da58b59e9bf643d5e56
+          ref: 03fe1e78ee8fae56014969e7d053e3d510d4e6b5
           path: TEMP
           persist-credentials: false
       - uses: actions/setup-python@v5
