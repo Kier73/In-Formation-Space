@@ -1,13 +1,17 @@
 """Adversarial tests for external source pinning and CDCL publication evidence."""
 from __future__ import annotations
 import hashlib
+import tempfile
+from pathlib import Path
+from urllib.error import HTTPError
+import bench01_external as external
 import unittest
 from unittest.mock import patch
 from subprocess import TimeoutExpired, CompletedProcess
 from bench01_3sat import as_dimacs
 from bench01_external import (
     CORPUS_COMMIT, OFFICIAL_2026_COMMIT, git_blob_sha1, manifest,
-    model_to_bitset, parent_accept_cdcl, raw_url, run_cdcl, verify_source,
+    model_to_bitset, parent_accept_cdcl, raw_url, run_cdcl, verify_source, fetch_one,
 )
 
 class ExternalSourceTests(unittest.TestCase):
@@ -101,6 +105,87 @@ class CDBLBoundaryTests(unittest.TestCase):
                    return_value=CompletedProcess(['python'],0,'not-json','')):
             r=run_cdcl(2,[[1]],timeout=1)
         self.assertEqual(r['accepted'],'ERROR')
+
+class PinnedSourceRetryTests(unittest.TestCase):
+    class Response:
+        def __init__(self, payload):
+            self.payload = payload
+        def __enter__(self):
+            return self
+        def __exit__(self, exc_type, exc, tb):
+            return False
+        def read(self, limit=-1):
+            return self.payload if limit < 0 else self.payload[:limit]
+
+    def error(self, status=503, headers=None):
+        return HTTPError(
+            "https://raw.githubusercontent.com/pinned/source",
+            status,
+            "temporary",
+            headers or {},
+            None,
+        )
+
+    def parsed(self):
+        return {
+            "n": 50,
+            "clauses": [[1, 2, 3]],
+            "bytes_sha256": "a" * 64,
+        }
+
+    def test_transient_503_retries_and_records_physical_attempts(self):
+        entry = manifest()[0]
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(external, "urlopen", side_effect=[
+                self.error(503, {"Retry-After": "0"}),
+                self.Response(b"p cnf 50 1\\n1 2 3 0\\n"),
+            ]) as open_url, patch.object(external, "sleep") as pause, patch.object(
+                external, "verify_source", return_value=self.parsed()
+            ):
+                path, parsed = fetch_one(entry, Path(directory))
+            self.assertTrue(path.exists())
+            self.assertEqual(parsed["download_attempts"], 2)
+            self.assertFalse(parsed["cache_hit"])
+            self.assertEqual(open_url.call_count, 2)
+            pause.assert_called_once()
+
+    def test_permanent_404_is_not_retried(self):
+        entry = manifest()[0]
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(external, "urlopen", side_effect=self.error(404)) as open_url, patch.object(
+                external, "sleep"
+            ) as pause:
+                with self.assertRaises(HTTPError):
+                    fetch_one(entry, Path(directory))
+            self.assertEqual(open_url.call_count, 1)
+            pause.assert_not_called()
+
+    def test_transient_failure_retry_budget_is_bounded(self):
+        entry = manifest()[0]
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(external, "urlopen", side_effect=[
+                self.error(503), self.error(503), self.error(503),
+                self.error(503), self.error(503)
+            ]) as open_url, patch.object(external, "sleep") as pause:
+                with self.assertRaises(HTTPError):
+                    fetch_one(entry, Path(directory))
+            self.assertEqual(open_url.call_count, external.MAX_SOURCE_ATTEMPTS)
+            self.assertEqual(pause.call_count, external.MAX_SOURCE_ATTEMPTS - 1)
+
+    def test_cached_source_is_verified_without_network(self):
+        entry = manifest()[0]
+        with tempfile.TemporaryDirectory() as directory:
+            cached = Path(directory) / f"{entry['id']}.cnf"
+            cached.write_bytes(b"cached-pinned-source")
+            with patch.object(external, "urlopen") as open_url, patch.object(
+                external, "verify_source", return_value=self.parsed()
+            ):
+                path, parsed = fetch_one(entry, Path(directory))
+            self.assertEqual(path, cached)
+            self.assertEqual(parsed["download_attempts"], 0)
+            self.assertTrue(parsed["cache_hit"])
+            open_url.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()
