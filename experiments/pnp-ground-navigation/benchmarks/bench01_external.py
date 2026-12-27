@@ -78,6 +78,10 @@ RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
 MAX_SOURCE_ATTEMPTS = 3
 
 
+RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
+MAX_SOURCE_ATTEMPTS = 3
+
+
 def _retry_delay(attempt: int, headers=None) -> float:
     delay = min(4.0, 0.5 * (2 ** max(0, attempt - 1)))
     retry_after = headers.get("Retry-After") if headers is not None else None
