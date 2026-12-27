@@ -176,7 +176,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MODEL_TRAINER_REPO: Kier73/temp
-          MODEL_TRAINER_COMMIT: e02950e8e0d79b7432484da58b59e9bf643d5e56
+          MODEL_TRAINER_COMMIT: 03fe1e78ee8fae56014969e7d053e3d510d4e6b5
         run: |
           python - <<'PY'
           import hashlib
@@ -201,7 +201,7 @@ jobs:
           fingerprints = {
               name: corpora[name]["promoted_fingerprint"] for name in ("readme", "exchange")
           }
-          tag = f"byte-lm-{fingerprints['readme'][:16]}-{fingerprints['exchange'][:16]}"
+          tag = f"byte-lm-{os.environ['MODEL_TRAINER_COMMIT'][:8]}-{fingerprints['readme'][:16]}-{fingerprints['exchange'][:16]}"
           file_hashes = {
               name: hashlib.sha256(path.read_bytes()).hexdigest()
               for name, path in model_files.items()
@@ -247,6 +247,7 @@ jobs:
           notes_path.write_text(
               "# CPU byte language-model checkpoint\n\n"
               f"Content-addressed model pair: {tag}.\n\n"
+              f"Trainer commit: {os.environ['MODEL_TRAINER_COMMIT']}.\n\n"
               f"Accepted corpora: {', '.join(accepted)}.\n\n"
               f"Source exchange run: {receipt['source_exchange_run'].get('run_id')}.\n\n"
               "Training is deterministic CPU integer-count byte n-gram learning. "
