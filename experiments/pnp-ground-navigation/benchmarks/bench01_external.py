@@ -79,7 +79,7 @@ MAX_SOURCE_ATTEMPTS = 5
 
 
 def _retry_delay(attempt: int, headers=None) -> float:
-    delay = min(4.0, 0.5 * (2 ** max(0, attempt - 1)))
+    delay = min(8.0, 1.0 * (2 ** max(0, attempt - 1)))
     retry_after = headers.get("Retry-After") if headers is not None else None
     if isinstance(retry_after, str) and retry_after.isdecimal():
         delay = max(delay, min(8.0, float(retry_after)))
