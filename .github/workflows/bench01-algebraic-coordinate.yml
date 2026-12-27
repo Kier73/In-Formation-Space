@@ -5,6 +5,7 @@ on:
       - 'experiments/pnp-ground-navigation/benchmarks/**'
       - '.github/workflows/bench01-algebraic-coordinate.yml'
   push:
+    branches: [main]
     paths:
       - 'experiments/pnp-ground-navigation/benchmarks/**'
       - '.github/workflows/bench01-algebraic-coordinate.yml'
