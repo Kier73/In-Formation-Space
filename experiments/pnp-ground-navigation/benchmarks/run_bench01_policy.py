@@ -9,8 +9,9 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
-from time import perf_counter_ns
+from time import perf_counter_ns, sleep
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 from bench01_3sat import parse_dimacs
 from bench01_external import (CORPUS_REPO, CORPUS_COMMIT, git_blob_sha1,
                               run_cdcl, parent_accept_cdcl)
@@ -46,24 +47,56 @@ def verify_bytes(raw, entry):
         raise ValueError("source cohort dimensions mismatch")
     return parsed
 
+RETRYABLE_HTTP_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
+MAX_DOWNLOAD_ATTEMPTS = 3
+
+
+def _retry_delay(attempt, headers=None):
+    delay = min(4.0, 0.5 * (2 ** max(0, attempt - 1)))
+    retry_after = headers.get("Retry-After") if headers is not None else None
+    if isinstance(retry_after, str) and retry_after.isdecimal():
+        delay = max(delay, min(4.0, float(retry_after)))
+    return min(4.0, delay)
+
+
+def _fetch_pinned_source(url):
+    """Retry only idempotent GET acquisition on bounded transient failures."""
+    for attempt in range(1, MAX_DOWNLOAD_ATTEMPTS + 1):
+        try:
+            with urlopen(Request(url, headers={"User-Agent":"IFS-BENCH01F/1.0"}), timeout=20) as response:
+                return response.read(64001), attempt
+        except HTTPError as error:
+            if error.code not in RETRYABLE_HTTP_STATUSES or attempt >= MAX_DOWNLOAD_ATTEMPTS:
+                raise
+            sleep(_retry_delay(attempt, error.headers))
+        except (URLError, TimeoutError, OSError):
+            if attempt >= MAX_DOWNLOAD_ATTEMPTS:
+                raise
+            sleep(_retry_delay(attempt))
+    raise RuntimeError("pinned source retry budget exhausted")
+
+
 def obtain(entry,directory:Path,*,download=True):
     allowed={row["path"]:row["blob_sha1"] for row in catalog()}
     if entry["path"] not in allowed or allowed[entry["path"]]!=entry["blob_sha1"]:
         raise ValueError("unregistered external source")
     destination=directory/(entry["id"]+".cnf")
     directory.mkdir(parents=True,exist_ok=True)
-    if destination.exists(): raw=destination.read_bytes()
+    cache_hit=destination.exists()
+    if cache_hit:
+        raw=destination.read_bytes()
+        download_attempts=0
     elif download:
         url=(f"https://raw.githubusercontent.com/{CORPUS_REPO}/{CORPUS_COMMIT}/"
              +entry["path"])
-        with urlopen(Request(url,headers={"User-Agent":"IFS-BENCH01F/1.0"}),timeout=20) as response:
-            raw=response.read(64001)
+        raw,download_attempts=_fetch_pinned_source(url)
     else: raise FileNotFoundError(destination)
     parsed=verify_bytes(raw,entry)
-    if not destination.exists():
+    if not cache_hit:
         target=destination.with_suffix('.partial');target.write_bytes(raw);target.replace(destination)
     return {"id":entry["id"],"n":parsed["n"],"clauses":parsed["clauses"],
-            "origin":"third-party-repo-immutable", "publisher_label_ignored":True}
+            "origin":"third-party-repo-immutable", "publisher_label_ignored":True,
+            "download_attempts":download_attempts,"cache_hit":cache_hit}
 
 
 def campaign(cache:Path,*,timeout=12.,spn_nodes=8192,download=True,with_cdcl=True):
@@ -76,7 +109,8 @@ def campaign(cache:Path,*,timeout=12.,spn_nodes=8192,download=True,with_cdcl=Tru
         item=obtain(entry,cache,download=download)
         source_provenance.append({"id":entry["id"],"path":entry["path"],
           "sha1_git_blob":entry["blob_sha1"],"source_sha256":sha256((cache/(entry["id"]+".cnf")).read_bytes()).hexdigest(),
-          "cohort":entry["cohort"]})
+          "cohort":entry["cohort"],"download_attempts":item["download_attempts"],
+          "cache_hit":item["cache_hit"]})
         stages[entry["cohort"]].append(observed(item,timeout=timeout,nodes=spn_nodes))
     candidate=train_policy(stages["training"])
     frozen=validate_and_freeze(candidate,stages["training"],stages["validation"])
