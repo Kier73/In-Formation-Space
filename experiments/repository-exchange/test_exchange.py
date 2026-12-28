@@ -205,6 +205,47 @@ def test_transfer():
         self.assertEqual(result["interfaces"][0]["property_names"], ["destination", "source"])
         self.assertEqual(result["interfaces"][0]["required"], ["source"])
 
+    def test_external_github_schema_ref_links_consumer_to_observed_provider(self):
+        import json
+        from contracts import parse_source_artifact
+        commit = "a" * 40
+        source = self.observation("Kier73/Agent-Improv", [])
+        target = self.observation("Kier73/VLD-Genomic-Algebra", [])
+        ref = (
+            "https://raw.githubusercontent.com/Kier73/VLD-Genomic-Algebra/"
+            + commit
+            + "/schemas/github_model_pointer_ingestion.v1.json#/$defs/model_pointer"
+        )
+        consumer = parse_source_artifact(
+            "schemas/model_ingestion_request.v1.json",
+            json.dumps({
+                "title": "Agent Improv model ingestion request",
+                "type": "object",
+                "properties": {"model_source": {"$ref": ref}},
+                "required": ["model_source"],
+            }),
+        )
+        provider = parse_source_artifact(
+            "schemas/github_model_pointer_ingestion.v1.json",
+            json.dumps({
+                "$id": "vld.github-model-pointer-ingestion.v1",
+                "title": "GitHub model pointer",
+                "type": "object",
+                "properties": {"model": {"type": "object"}, "source": {"type": "object"}},
+            }),
+        )
+        source["source_artifacts"] = {"status": "observed", "files": [consumer]}
+        target["source_artifacts"] = {"status": "observed", "files": [provider]}
+        target["commits"] = [{"sha": commit}]
+        relations = contract_relations(source, target)
+        matches = [item for item in relations if item["relation"] == "schema_reference_candidate"]
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["target_path"], "schemas/github_model_pointer_ingestion.v1.json")
+        self.assertEqual(matches[0]["target_schema_ids"], ["vld.github-model-pointer-ingestion.v1"])
+        self.assertTrue(matches[0]["target_revision_observed"])
+        self.assertEqual(matches[0]["interpretation_status"],
+                         "static_schema_reference_candidate_unverified")
+
     def test_contract_relation_requires_matching_interface_fields(self):
         from contracts import parse_source_artifact
         left = self.observation("owner/spec", [])

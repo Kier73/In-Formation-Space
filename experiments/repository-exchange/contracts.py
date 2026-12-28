@@ -146,11 +146,30 @@ def _json_interfaces(path: str, source: str) -> list[dict[str, Any]]:
                 and SCHEMA_URI_RE.match(raw_schema_id.strip())
                 else None
             )
-            if isinstance(properties, dict) or isinstance(parameters, list) or operation_id or schema_id:
+            raw_ref = value.get("$ref")
+            ref_match = (
+                re.fullmatch(
+                    r"https://raw\.githubusercontent\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/([0-9a-f]{40})/([A-Za-z0-9_./-]+)(?:#([A-Za-z0-9_~./$-]*))?",
+                    raw_ref.strip(),
+                )
+                if isinstance(raw_ref, str) and len(raw_ref.strip()) <= 512
+                else None
+            )
+            schema_ref = None
+            if ref_match and ".." not in ref_match.group(4).split("/"):
+                schema_ref = {
+                    "uri": raw_ref.strip(),
+                    "target_repository": f"{ref_match.group(1)}/{ref_match.group(2)}",
+                    "target_revision": ref_match.group(3),
+                    "target_path": ref_match.group(4),
+                    "fragment": ref_match.group(5) or "",
+                }
+            if isinstance(properties, dict) or isinstance(parameters, list) or operation_id or schema_id or schema_ref:
                 item = {
                     "name": str(value.get("title") or operation_id or schema_id or pointer)[:180],
                     "operation_id": str(operation_id)[:180] if operation_id else None,
                     "schema_id": schema_id,
+                    "schema_ref": schema_ref,
                     "property_names": sorted(str(k) for k in properties)[:64] if isinstance(properties, dict) else [],
                     "parameter_names": sorted(str(p.get("name")) for p in (parameters or [])
                                                if isinstance(p, dict) and p.get("name"))[:32],
@@ -243,6 +262,14 @@ def parse_source_artifact(path: str, source: str) -> dict[str, Any]:
             item["schema_id"] for item in result["interfaces"]
             if isinstance(item.get("schema_id"), str)
         })[:24]
+        result["schema_refs"] = sorted(
+            {
+                json.dumps(item["schema_ref"], sort_keys=True, separators=(",", ":"))
+                for item in result["interfaces"]
+                if isinstance(item.get("schema_ref"), dict)
+            }
+        )[:24]
+        result["schema_refs"] = [json.loads(item) for item in result["schema_refs"]]
         result["artifact_kind"] = "json_contract"
     elif suffix in {"yaml", "yml"}:
         result["interfaces"] = _yaml_interfaces(path, source)
