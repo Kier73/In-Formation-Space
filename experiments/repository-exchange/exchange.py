@@ -25,7 +25,7 @@ from urllib.request import Request, urlopen
 
 from contracts import MAX_SOURCE_BYTES, parse_source_artifact
 
-SCHEMA = "kier73.repository-exchange/0.2"
+SCHEMA = "kier73.repository-exchange/0.3"
 API = "https://api.github.com"
 USER_AGENT = "Kier73-Repository-Exchange/0.2"
 ARXIV_API = "https://export.arxiv.org/api/query"
@@ -534,6 +534,85 @@ def observe_repository(full_name: str, token: str | None) -> dict[str, Any]:
     return core
 
 
+def capability_handoff_candidates(
+    source: dict[str, Any],
+    target: dict[str, Any],
+    relations: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Compose static schema, callable, and workflow-pin matches into task candidates."""
+    source_name, target_name = source["repository"], target["repository"]
+    schemas = [
+        item for item in relations
+        if item.get("relation") == "schema_contract_match_candidate"
+        and item.get("source") == source_name
+        and item.get("target") == target_name
+    ]
+    callables = [
+        item for item in relations
+        if item.get("relation") == "interface_to_callable_candidate"
+        and item.get("source") == source_name
+        and item.get("target") == target_name
+        and len(item.get("matching_parameter_names", [])) >= 3
+    ]
+    pins = [
+        item for item in relations
+        if item.get("relation") == "workflow_dependency_pin_observed"
+        and item.get("source") == source_name
+        and item.get("target") == target_name
+        and item.get("pinned_ref")
+    ]
+    if not schemas or not callables or not pins:
+        return []
+
+    def test_paths(observation: dict[str, Any]) -> list[str]:
+        files = observation.get("source_artifacts", {}).get("files", [])
+        return sorted({
+            item.get("path", "") for item in files
+            if item.get("path", "").startswith("tests/")
+            and any(token in item.get("path", "").lower()
+                    for token in ("tensor", "model_information", "genomic"))
+        })[:8]
+
+    candidates = []
+    for schema in schemas:
+        for interface in callables:
+            for pin in pins:
+                candidate = {
+                    "relation": "capability_handoff_candidate",
+                    "source": source_name,
+                    "target": target_name,
+                    "schema_id": schema["schema_id"],
+                    "source_interface_path": interface.get("interface_path"),
+                    "target_operation": interface.get("operation_name"),
+                    "target_operation_path": interface.get("operation_path"),
+                    "matching_parameter_names": sorted(
+                        set(interface.get("matching_parameter_names", []))
+                    ),
+                    "workflow_path": pin.get("workflow_path"),
+                    "pinned_ref": pin.get("pinned_ref"),
+                    "source_test_paths": test_paths(source),
+                    "target_test_paths": test_paths(target),
+                    "interpretation_status": "composed_static_handoff_candidate_unverified",
+                    "proposed_validation": [
+                        "Confirm the producer's selected tensor allowlist is passed unchanged to the target operation.",
+                        "Validate the emitted observation against the shared schema ID.",
+                        "Independently recompute the selected payload digest from the pinned source ranges.",
+                        "Replay the receipt in a second consumer before admitting the capability.",
+                    ],
+                    "limitations": [
+                        "This candidate composes static schema, signature, and workflow-pin evidence only.",
+                        "It does not prove semantic compatibility, execute peer code, or grant trust.",
+                    ],
+                }
+                candidate["candidate_digest"] = digest(candidate)
+                candidates.append(candidate)
+    candidates.sort(key=lambda item: (
+        item["schema_id"], item.get("source_interface_path") or "",
+        item.get("target_operation_path") or "", item.get("pinned_ref") or "",
+    ))
+    return candidates[:16]
+
+
 def directed_exchange(source: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
     source_terms = {item["term"] for item in source.get("terms", [])}
     target_terms = {item["term"] for item in target.get("terms", [])}
@@ -546,6 +625,9 @@ def directed_exchange(source: dict[str, Any], target: dict[str, Any]) -> dict[st
         signal = "shared_vocabulary_candidate"
     else:
         signal = "no_strong_lexical_signal"
+    contracts = contract_relations(source, target)
+    handoffs = capability_handoff_candidates(source, target, contracts)
+    contracts.extend(handoffs)
     body = {
         "schema": SCHEMA,
         "kind": "directed_peer_exchange",
@@ -555,7 +637,8 @@ def directed_exchange(source: dict[str, Any], target: dict[str, Any]) -> dict[st
         "recipient_observation_digest": target.get("observation_digest"),
         "signal": signal,
         "structural_relations": structural_relations(source, target),
-        "contract_relations": contract_relations(source, target),
+        "contract_relations": contracts,
+        "capability_handoffs": handoffs,
         "shared_terms": shared[:24],
         "source_distinct_terms": sorted(source_terms - target_terms)[:12],
         "recipient_distinct_terms": sorted(target_terms - source_terms)[:12],
@@ -670,6 +753,7 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
             "messages": [message for message in exchanges if message["recipient"] == target],
             "structural_relations": [relation for message in exchanges if message["recipient"] == target for relation in message.get("structural_relations", [])],
             "contract_relations": [relation for message in exchanges if message["recipient"] == target for relation in message.get("contract_relations", [])],
+            "capability_handoffs": [relation for message in exchanges if message["recipient"] == target for relation in message.get("capability_handoffs", [])],
             "external_reading": rank_external_reading(by_name[target], external_sources or {}),
         }
         for target in sorted(by_name)
@@ -693,19 +777,22 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
         "source_schema_contract_count": sum(item.get("source_artifacts", {}).get("schema_contract_count", 0) for item in observations),
         "source_workflow_pin_count": sum(item.get("source_artifacts", {}).get("workflow_pin_count", 0) for item in observations),
         "contract_candidate_count": sum(len(item.get("contract_relations", [])) for item in exchanges),
+        "capability_handoff_candidate_count": sum(len(item.get("capability_handoffs", [])) for item in exchanges),
         "external_source_count": 1 if external_sources and external_sources.get("status") == "observed" else 0,
         "external_item_count": len((external_sources or {}).get("items", [])),
         "external_reading_assignment_count": sum(len(box["external_reading"]) for box in inboxes.values()),
-        "claim_boundary": "Typed README claims are textual and unverified; source signatures, schemas, assertions, and test names are static observations only; contract matches are unverified candidates; structural relations are lexical candidates; external paper matches are retrieval leads only. None constitutes semantic discovery or independent verification.",
+        "claim_boundary": "Typed README claims are textual and unverified; source signatures, schemas, assertions, and test names are static observations only; contract matches and composed capability handoffs are unverified candidates; structural relations are lexical candidates; external paper matches are retrieval leads only. None constitutes semantic discovery or independent verification.",
     }
     summary["summary_digest"] = digest(summary)
+    handoffs = [item for exchange in exchanges for item in exchange.get("capability_handoffs", [])]
     return {"summary": summary, "observations": observations, "exchanges": exchanges,
-            "inboxes": inboxes, "external_sources": external_sources or {"status": "not_configured", "items": [], "item_count": 0}}
+            "inboxes": inboxes, "capability_handoffs": handoffs,
+            "external_sources": external_sources or {"status": "not_configured", "items": [], "item_count": 0}}
 
 
 def write_bundle(bundle: dict[str, Any], output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
-    for name in ("summary", "observations", "exchanges", "external_sources"):
+    for name in ("summary", "observations", "exchanges", "capability_handoffs", "external_sources"):
         (output / f"{name}.json").write_bytes(canonical(bundle[name]) + b"\n")
     inbox_dir = output / "inboxes"
     inbox_dir.mkdir(exist_ok=True)
