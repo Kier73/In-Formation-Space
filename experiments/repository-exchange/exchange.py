@@ -816,11 +816,16 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
         "source_schema_contract_count": sum(item.get("source_artifacts", {}).get("schema_contract_count", 0) for item in observations),
         "source_workflow_pin_count": sum(item.get("source_artifacts", {}).get("workflow_pin_count", 0) for item in observations),
         "contract_candidate_count": sum(len(item.get("contract_relations", [])) for item in exchanges),
+        "schema_reference_candidate_count": sum(
+            relation.get("relation") == "schema_reference_candidate"
+            for item in exchanges
+            for relation in item.get("contract_relations", [])
+        ),
         "capability_handoff_candidate_count": sum(len(item.get("capability_handoffs", [])) for item in exchanges),
         "external_source_count": 1 if external_sources and external_sources.get("status") == "observed" else 0,
         "external_item_count": len((external_sources or {}).get("items", [])),
         "external_reading_assignment_count": sum(len(box["external_reading"]) for box in inboxes.values()),
-        "claim_boundary": "Typed README claims are textual and unverified; source signatures, schemas, assertions, and test names are static observations only; contract matches and composed capability handoffs are unverified candidates; structural relations are lexical candidates; external paper matches are retrieval leads only. None constitutes semantic discovery or independent verification.",
+        "claim_boundary": "Typed README claims are textual and unverified; source signatures, schemas, assertions, test names, and pinned schema references are static observations only; contract matches, schema-reference links, and composed capability handoffs are unverified candidates; structural relations are lexical candidates; external paper matches are retrieval leads only. None constitutes semantic discovery or independent verification.",
     }
     summary["summary_digest"] = digest(summary)
     handoffs = [item for exchange in exchanges for item in exchange.get("capability_handoffs", [])]
