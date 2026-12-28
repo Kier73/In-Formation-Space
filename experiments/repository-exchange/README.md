@@ -30,9 +30,10 @@ Each run writes an immutable UTC epoch under:
 
 - `summary.json` — counts and claim boundaries
 - `observations.json` — per-peer observations and source revisions
-- `exchanges.json` — all directed messages
+- `exchanges.json` — all directed messages and static contract relations
+- `capability_handoffs.json` — composed schema/signature/workflow-pin task candidates
 - `external_sources.json` — bounded external research observations, source and content hashes\n- `observations.json` — includes typed structural profiles and source-bound README claims\n- `exchanges.json` — includes typed structural relation candidates with claim digests
-- `inboxes/` — each recipient's incoming peer messages
+- `inboxes/` — each recipient's incoming peer messages, contract relations, and capability handoff candidates
 
 The Actions run is the execution/build record. The ledger stores the generated observation payload. Failed or inaccessible peers remain explicit; they are not silently dropped.
 
@@ -50,7 +51,10 @@ The live collector requires outbound HTTPS access to the GitHub REST API and an 
 1. Validate the 25-peer hourly pulse and durable ledger.
 2. Add bounded, allowlisted external research acquisition; the first arXiv Atom adapter is now implemented.
 3. Add source-type-specific acquisition for Crossref/OpenAlex, RSS, datasets and documentation, preserving license/terms notes and parser provenance.
-4. Extend source observations into richer capability contracts and invariant-aware comparisons. The first bounded Python/JSON/YAML static parser and interface-to-callable candidate matcher are now implemented.
-5. Route candidate relations to independent verification in the relevant peer repositories. Only tested or proved capabilities are promoted.
+4. Extend source observations into richer capability contracts and invariant-aware comparisons. The bounded Python/JSON/YAML parser now extracts versioned JSON Schema IDs.
+5. Compose shared schema matches, interface-to-callable candidates, and pinned workflow dependencies into explicit capability handoff candidates. These remain unverified task proposals.
+6. Route handoff candidates to independent verification in the relevant peer repositories. Only tested or proved capabilities are promoted.
+
+The exchange output uses `kier73.repository-exchange/0.3`. Capability handoffs are derived static candidates; they do not execute peer code, authorize changes, or establish semantic equivalence.
 
 The first stage intentionally prioritizes trustworthy observation and recoverable communication over speculative autonomy.

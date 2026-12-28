@@ -47,3 +47,21 @@ Use this shared envelope as a typed communication object. A receiving repository
 5. return acceptance, rejection, or a counterexample to the originating repository.
 
 This makes repository communication a verifiable information transformation rather than merely a notification that another repository changed.
+
+
+## First observed cross-repository handshake
+
+The hourly exchange run `52208759282` observed the shared schema on both public repositories and emitted:
+
+- a `schema_contract_match_candidate` in each direction for `gtn.model-information/1`;
+- an `interface_to_callable_candidate` from Agent-Improv's tensor-selection schema to VLD's `compile_remote_safetensors_to_gtn`;
+- six matching parameter names: `output_path`, `profile`, `scope`, `selected_tensor_names`, `source`, and `source_resolution`;
+- a workflow dependency pin from Agent-Improv to the VLD commit used for integration testing.
+
+The schema match is a static identity result. The callable match is a static parameter-name candidate. Neither alone proves semantic compatibility. The separate Agent-Improv/VLD integration tests provide runtime evidence for the concrete path.
+
+## Composed handoff candidates
+
+The exchange now composes three observations—shared schema identity, interface-to-callable compatibility, and an immutable workflow dependency pin—into a `capability_handoff_candidate`.
+
+Each candidate includes source and target test paths when discoverable, matched parameters, the pinned target revision, and explicit validation obligations. It is a proposed task for a repository worker, not permission to execute or merge peer code. The exchange schema is advanced to `kier73.repository-exchange/0.3` to distinguish this new generated work product.

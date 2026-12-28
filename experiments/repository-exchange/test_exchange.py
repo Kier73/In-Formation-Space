@@ -2,6 +2,7 @@ import unittest
 
 from exchange import (
     build_exchange,
+    capability_handoff_candidates,
     canonical,
     contract_relations,
     digest,
@@ -56,6 +57,59 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(forward["recipient"], "owner/right")
         self.assertNotEqual(forward["exchange_digest"], reverse["exchange_digest"])
         self.assertEqual(forward["interpretation_status"], "lexical_candidate_only")
+
+    def test_capability_handoff_composes_schema_callable_and_pinned_workflow(self):
+        source = self.observation("Kier73/Agent-Improv", ["tensor", "genome"])
+        target = self.observation("Kier73/VLD-Genomic-Algebra", ["tensor", "genome"])
+        source["source_artifacts"] = {
+            "files": [{"path": "tests/test_active_tensor_selection.py"}]
+        }
+        target["source_artifacts"] = {
+            "files": [{"path": "tests/test_remote_safetensors.py"}]
+        }
+        relations = [
+            {
+                "relation": "schema_contract_match_candidate",
+                "schema_id": "gtn.model-information/1",
+                "source": source["repository"],
+                "target": target["repository"],
+            },
+            {
+                "relation": "interface_to_callable_candidate",
+                "source": source["repository"],
+                "target": target["repository"],
+                "interface_path": "schemas/gtn_tensor_selection.v1.json",
+                "operation_name": "compile_remote_safetensors_to_gtn",
+                "operation_path": "src/vld_genomic_algebra/remote_safetensors.py",
+                "matching_parameter_names": [
+                    "output_path", "profile", "scope", "selected_tensor_names",
+                    "source", "source_resolution",
+                ],
+            },
+            {
+                "relation": "workflow_dependency_pin_observed",
+                "source": source["repository"],
+                "target": target["repository"],
+                "workflow_path": ".github/workflows/byte100-multimodal.yml",
+                "pinned_ref": "a" * 40,
+            },
+        ]
+        candidates = capability_handoff_candidates(source, target, relations)
+        self.assertEqual(len(candidates), 1)
+        candidate = candidates[0]
+        self.assertEqual(candidate["relation"], "capability_handoff_candidate")
+        self.assertEqual(candidate["schema_id"], "gtn.model-information/1")
+        self.assertEqual(candidate["target_operation"], "compile_remote_safetensors_to_gtn")
+        self.assertEqual(len(candidate["matching_parameter_names"]), 6)
+        self.assertEqual(candidate["pinned_ref"], "a" * 40)
+        self.assertEqual(candidate["source_test_paths"], ["tests/test_active_tensor_selection.py"])
+        self.assertEqual(candidate["target_test_paths"], ["tests/test_remote_safetensors.py"])
+        self.assertEqual(candidate["interpretation_status"],
+                         "composed_static_handoff_candidate_unverified")
+        self.assertEqual(len(candidate["candidate_digest"]), 64)
+
+        without_pin = capability_handoff_candidates(source, target, relations[:2])
+        self.assertEqual(without_pin, [])
 
     def test_all_ordered_pairs_are_present_and_inboxes_receive_all_peers(self):
         peers = [
