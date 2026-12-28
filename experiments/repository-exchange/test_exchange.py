@@ -14,6 +14,7 @@ from exchange import (
     rank_external_reading,
     structural_relations,
     verify_capability_release,
+    capability_receipt_relations,
 )
 
 
@@ -293,6 +294,71 @@ class ExchangeTests(unittest.TestCase):
             bundle["inboxes"]["owner/repo"]["capability_receipts"][0]["tag"],
             release["tag_name"],
         )
+
+    def test_capability_receipt_join_preserves_historical_revision_and_operation_gaps(self):
+        release, receipt_payload, manifest_payload = self._capability_release_fixture()
+        receipt = verify_capability_release(release, receipt_payload, manifest_payload)
+        handoff = {
+            "relation": "capability_handoff_candidate",
+            "source": "Kier73/temp",
+            "target": "Kier73/Intelligent-Emulation",
+            "schema_id": "tempsynth.boolean-anf-source-ground.v2",
+            "pinned_ref": "e55abd40691d3af93e9e69548377ede390a82d3f",
+            "target_operation": "_source_ref_fingerprints",
+            "candidate_digest": "f" * 64,
+        }
+
+        joined = capability_receipt_relations([handoff], [receipt])
+        self.assertEqual(len(joined), 1)
+        relation = joined[0]
+        self.assertFalse(relation["producer_commit_matches_candidate_pin"])
+        self.assertFalse(relation["consumer_operation_matches_candidate"])
+        self.assertEqual(
+            relation["interpretation_status"],
+            "historical_receipt_context_candidate_not_revision_or_operation_equivalent",
+        )
+        self.assertTrue(relation["receipt_heldout_passed"])
+        self.assertTrue(relation["receipt_independent_execution"])
+        self.assertEqual(len(relation["relation_digest"]), 64)
+
+    def test_capability_receipt_join_marks_exact_identity_without_attesting_runner(self):
+        release, receipt_payload, manifest_payload = self._capability_release_fixture()
+        receipt = verify_capability_release(release, receipt_payload, manifest_payload)
+        handoff = {
+            "relation": "capability_handoff_candidate",
+            "source": "Kier73/temp",
+            "target": "Kier73/Intelligent-Emulation",
+            "schema_id": "tempsynth.boolean-anf-source-ground.v2",
+            "pinned_ref": "d5f97cfd093be33d2b3985b32045e01559f3c4fb",
+            "target_operation": "boolean_evidence_to_genome",
+            "candidate_digest": "e" * 64,
+        }
+
+        joined = capability_receipt_relations([handoff], [receipt])
+        self.assertEqual(len(joined), 1)
+        relation = joined[0]
+        self.assertTrue(relation["producer_commit_matches_candidate_pin"])
+        self.assertTrue(relation["consumer_operation_matches_candidate"])
+        self.assertEqual(
+            relation["interpretation_status"],
+            "receipt_identity_matches_candidate_runner_unattested",
+        )
+        self.assertIn(
+            "does not attest GitHub runner honesty or arbitrary external source truth",
+            relation["limitations"][-1],
+        )
+
+    def test_capability_receipt_join_requires_repository_pair_and_schema_identity(self):
+        release, receipt_payload, manifest_payload = self._capability_release_fixture()
+        receipt = verify_capability_release(release, receipt_payload, manifest_payload)
+        handoff = {
+            "source": "Kier73/temp",
+            "target": "Kier73/Intelligent-Emulation",
+            "schema_id": "tempsynth.other-schema.v1",
+            "pinned_ref": "d5f97cfd093be33d2b3985b32045e01559f3c4fb",
+            "target_operation": "boolean_evidence_to_genome",
+        }
+        self.assertEqual(capability_receipt_relations([handoff], [receipt]), [])
 
     def test_content_addressed_capability_release_rejects_tampered_receipt(self):
         import hashlib

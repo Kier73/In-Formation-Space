@@ -506,6 +506,70 @@ def contract_relations(source: dict[str, Any], target: dict[str, Any], limit: in
     return candidates[:limit]
 
 
+def capability_receipt_relations(
+    handoffs: list[dict[str, Any]],
+    receipts: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Join static handoff candidates to verified historical receipts without erasing revision gaps.
+
+    A receipt is linked only when producer/consumer repositories and schema match.
+    Producer commit and consumer operation are compared separately; a historical
+    receipt never silently upgrades a newer or different static candidate.
+    """
+    relations = []
+    for handoff in handoffs:
+        for receipt in receipts:
+            producer = receipt.get("producer") or {}
+            consumer = receipt.get("consumer") or {}
+            if (
+                producer.get("repository") != handoff.get("source")
+                or consumer.get("repository") != handoff.get("target")
+                or producer.get("schema") != handoff.get("schema_id")
+            ):
+                continue
+            commit_matches = producer.get("commit") == handoff.get("pinned_ref")
+            operation_matches = consumer.get("operation") == handoff.get("target_operation")
+            relation = {
+                "relation": "capability_receipt_context_candidate",
+                "source": handoff["source"],
+                "target": handoff["target"],
+                "schema_id": handoff["schema_id"],
+                "handoff_candidate_digest": handoff.get("candidate_digest"),
+                "receipt_tag": receipt.get("tag"),
+                "receipt_release_url": receipt.get("release_url"),
+                "receipt_sha256": receipt.get("receipt_sha256"),
+                "receipt_interpretation_status": receipt.get("interpretation_status"),
+                "producer_commit": producer.get("commit"),
+                "candidate_pinned_ref": handoff.get("pinned_ref"),
+                "producer_commit_matches_candidate_pin": commit_matches,
+                "receipt_consumer_operation": consumer.get("operation"),
+                "candidate_target_operation": handoff.get("target_operation"),
+                "consumer_operation_matches_candidate": operation_matches,
+                "receipt_heldout_passed": (receipt.get("verification") or {}).get("heldout_passed") is True,
+                "receipt_independent_execution": (
+                    (receipt.get("verification") or {}).get("independent_genome_execution") is True
+                ),
+                "interpretation_status": (
+                    "receipt_identity_matches_candidate_runner_unattested"
+                    if commit_matches and operation_matches
+                    else "historical_receipt_context_candidate_not_revision_or_operation_equivalent"
+                ),
+                "limitations": [
+                    "Repository-pair and schema agreement establish context, not exact code equivalence.",
+                    "A historical producer receipt does not verify a different producer commit.",
+                    "A different consumer operation is not covered by the receipt's execution evidence.",
+                    "The published receipt does not attest GitHub runner honesty or arbitrary external source truth.",
+                ],
+            }
+            relation["relation_digest"] = digest(relation)
+            relations.append(relation)
+    relations.sort(key=lambda item: (
+        item["source"], item["target"], item["schema_id"],
+        item.get("receipt_tag") or "", item.get("handoff_candidate_digest") or "",
+    ))
+    return relations
+
+
 def observe_repository(full_name: str, token: str | None) -> dict[str, Any]:
     encoded = quote(full_name, safe="/")
     try:
@@ -1108,6 +1172,17 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
         for target in sorted(by_name)
         if source != target
     ]
+    handoffs = [item for exchange in exchanges for item in exchange.get("capability_handoffs", [])]
+    receipt_relations = capability_receipt_relations(handoffs, receipt_items)
+    for exchange in exchanges:
+        exchange["capability_receipt_relations"] = [
+            relation for relation in receipt_relations
+            if relation["source"] == exchange["source"]
+            and relation["target"] == exchange["recipient"]
+        ]
+        exchange["exchange_digest"] = digest({
+            key: value for key, value in exchange.items() if key != "exchange_digest"
+        })
     inboxes = {
         target: {
             "schema": SCHEMA,
@@ -1117,6 +1192,7 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
             "structural_relations": [relation for message in exchanges if message["recipient"] == target for relation in message.get("structural_relations", [])],
             "contract_relations": [relation for message in exchanges if message["recipient"] == target for relation in message.get("contract_relations", [])],
             "capability_handoffs": [relation for message in exchanges if message["recipient"] == target for relation in message.get("capability_handoffs", [])],
+            "capability_receipt_relations": [relation for message in exchanges if message["recipient"] == target for relation in message.get("capability_receipt_relations", [])],
             "external_reading": rank_external_reading(by_name[target], external_sources or {}),
             "capability_receipts": receipt_items,
         }
@@ -1151,15 +1227,24 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
         "external_source_count": 1 if external_sources and external_sources.get("status") == "observed" else 0,
         "external_item_count": len((external_sources or {}).get("items", [])),
         "capability_receipt_count": len(receipt_items),
+        "capability_receipt_relation_count": len(receipt_relations),
+        "capability_receipt_relation_exact_match_count": sum(
+            relation["interpretation_status"] == "receipt_identity_matches_candidate_runner_unattested"
+            for relation in receipt_relations
+        ),
+        "capability_receipt_relation_historical_count": sum(
+            relation["interpretation_status"] == "historical_receipt_context_candidate_not_revision_or_operation_equivalent"
+            for relation in receipt_relations
+        ),
         "capability_receipt_rejected_count": int((capability_receipts or {}).get("rejected_count", 0)),
         "capability_receipt_status": (capability_receipts or {}).get("status", "not_configured"),
         "external_reading_assignment_count": sum(len(box["external_reading"]) for box in inboxes.values()),
         "claim_boundary": "Typed README claims are textual and unverified; source signatures, schemas, assertions, test names, and pinned schema references are static observations only; contract matches, schema-reference links, and composed capability handoffs are unverified candidates; structural relations are lexical candidates; external paper matches are retrieval leads only. Content-addressed capability receipts verify published artifact digests and declared checks but do not attest runner honesty or external source truth.",
     }
     summary["summary_digest"] = digest(summary)
-    handoffs = [item for exchange in exchanges for item in exchange.get("capability_handoffs", [])]
     return {"summary": summary, "observations": observations, "exchanges": exchanges,
             "inboxes": inboxes, "capability_handoffs": handoffs,
+            "capability_receipt_relations": receipt_relations,
             "external_sources": external_sources or {"status": "not_configured", "items": [], "item_count": 0},
             "capability_receipts": capability_receipts or {
                 "provider": "github-release", "status": "not_configured", "items": [],
@@ -1169,7 +1254,7 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
 
 def write_bundle(bundle: dict[str, Any], output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
-    for name in ("summary", "observations", "exchanges", "capability_handoffs", "external_sources", "capability_receipts"):
+    for name in ("summary", "observations", "exchanges", "capability_handoffs", "capability_receipt_relations", "external_sources", "capability_receipts"):
         (output / f"{name}.json").write_bytes(canonical(bundle[name]) + b"\n")
     inbox_dir = output / "inboxes"
     inbox_dir.mkdir(exist_ok=True)
