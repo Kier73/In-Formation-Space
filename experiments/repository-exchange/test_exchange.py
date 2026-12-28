@@ -245,6 +245,8 @@ def test_transfer():
         self.assertTrue(matches[0]["target_revision_observed"])
         self.assertEqual(matches[0]["interpretation_status"],
                          "static_schema_reference_candidate_unverified")
+        bundle = build_exchange([source, target], "2026-12-28T00:00:00+00:00")
+        self.assertEqual(bundle["summary"]["schema_reference_candidate_count"], 1)
 
     def test_contract_relation_requires_matching_interface_fields(self):
         from contracts import parse_source_artifact
