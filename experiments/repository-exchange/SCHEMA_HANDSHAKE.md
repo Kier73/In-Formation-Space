@@ -1,0 +1,49 @@
+# Shared model-information schema handshake
+
+This note records a concrete cross-repository contract now available to the hourly exchange.
+
+## Shared schema identity
+
+Two repositories publish the same JSON Schema blob:
+
+- `Kier73/VLD-Genomic-Algebra/schemas/model_information.v1.json`
+- `Kier73/Agent-Improv/schemas/model_information.v1.json`
+
+Both use the schema ID:
+
+`gtn.model-information/1`
+
+The two Git blob IDs were checked and are identical. The schema defines a source-pinned model-information envelope with:
+
+- source provider, source identity, safe URI, and immutable revision;
+- artifact kind, logical name, and encoding;
+- observation scope and typed locator;
+- byte length and SHA-256 digest;
+- interpretation metadata;
+- acquisition evidence, including verified HTTP 206 ranges;
+- explicit non-negative acquisition costs.
+
+## Producer and consumer responsibilities
+
+**VLD-Genomic-Algebra** emits one envelope for each selected tensor in its remote Safetensors-to-GenomicTensor receipt. The envelope digest covers the full selected tensor payload, while individual range digests and byte intervals remain available as evidence. Empty tensors are represented as metadata-only observations rather than being misreported as verified payload reads.
+
+**Agent-Improv** consumes the envelope through `ModelInformationEnvelope.from_dict`. Its 100-byte GTN policy ranks four typed tensor candidates for a task intention, then passes the selected tensor name to VLD's remote compiler. The genome is a learned acquisition policy; it is not a container for the pretrained model weights.
+
+The Agent-Improv integration test uses the actual VLD receipt, validates it through the shared typed consumer, independently recomputes the selected tensor digest, and verifies the source-bound redirect/range evidence.
+
+## What the exchange should establish
+
+The JSON contract parser extracts valid root `$id` values into `source_artifacts.schema_ids`. The existing contract-relation pass can therefore emit a `schema_contract_match_candidate` for the shared `gtn.model-information/1` identity across the two repositories.
+
+That relation is an interoperability candidate, not an automatic trust grant or proof by itself. The executable producer/consumer test supplies the separate runtime evidence. The exchange should preserve both forms of evidence and allow other repositories to propose compatible adapters or additional validation tasks.
+
+## Next useful generation step
+
+Use this shared envelope as a typed communication object. A receiving repository should be able to:
+1. validate the schema and source revision;
+2. interpret only the declared observation scope;
+3. test a transformation or policy against the envelope;
+4. publish a new receipt referencing the consumed envelope digest;
+5. return acceptance, rejection, or a counterexample to the originating repository.
+
+This makes repository communication a verifiable information transformation rather than merely a notification that another repository changed.
