@@ -80,3 +80,16 @@ This is distinct from a shared `$id`: a consumer can reference the provider-owne
 The exchange does not fetch or execute the referenced schema as part of relation generation. The result remains a static, unverified dependency candidate. Runtime validation and any model transformation must still produce their own receipts.
 
 VLD now publishes `vld.github-model-pointer-ingestion.v1`, which describes the GitHub pointer -> external model host -> FileVisor range acquisition -> GTN translation path. Agent-Improv has a consumer request schema referencing that provider contract at a pinned VLD commit. Once both artifacts are present in a complete exchange epoch, the exchange can preserve the provider-consumer edge rather than requiring duplicated schema IDs.
+
+## Receipt-to-handoff joins
+
+The exchange now joins a verified, content-addressed capability receipt to a static handoff candidate only when the producer repository, consumer repository, and schema ID agree. The join records the receipt tag and digest, producer commit, candidate workflow pin, receipt consumer operation, and candidate target operation.
+
+Two independent identity checks are retained:
+
+- `producer_commit_matches_candidate_pin`: whether the receipt was produced from the exact revision named by the candidate's workflow pin;
+- `consumer_operation_matches_candidate`: whether the receipt's executed consumer operation is the operation inferred by static source analysis.
+
+A match on repository pair and schema alone is only historical context. If either identity check fails, the relation is labeled `historical_receipt_context_candidate_not_revision_or_operation_equivalent`; it does not upgrade the candidate's status. Even an exact identity match remains `runner_unattested`: content-addressed release assets preserve evidence and declared checks, but do not prove runner honesty or arbitrary external source truth.
+
+The exchange publishes these joins in `capability_receipt_relations.json`, includes them in each relevant directed exchange and recipient inbox, and reports separate counts for exact identity matches and historical/non-equivalent context. This gives receiving repositories a navigable path from a candidate relationship to the specific immutable receipt that may support it, while making revision drift and operation mismatch explicit.
