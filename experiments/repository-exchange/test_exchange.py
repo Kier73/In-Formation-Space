@@ -17,7 +17,10 @@ from exchange import (
 
 class ExchangeTests(unittest.TestCase):
     def observation(self, name, terms, status="observed"):
-        core = {"repository": name, "status": status,
+        from exchange import REPOSITORY_ROLES
+        core = {"repository": name,
+                "repository_role": REPOSITORY_ROLES.get(name, "virtual_layer_project"),
+                "status": status,
                 "terms": [{"term": term, "count": 1} for term in terms]}
         if status == "observed":
             core["observation_digest"] = digest(core)
@@ -55,6 +58,8 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(forward["signal"], "shared_vocabulary_candidate")
         self.assertEqual(forward["source"], "owner/left")
         self.assertEqual(forward["recipient"], "owner/right")
+        self.assertEqual(forward["source_role"], "virtual_layer_project")
+        self.assertEqual(forward["recipient_role"], "virtual_layer_project")
         self.assertNotEqual(forward["exchange_digest"], reverse["exchange_digest"])
         self.assertEqual(forward["interpretation_status"], "lexical_candidate_only")
 
@@ -319,13 +324,30 @@ class TransferResult(TypedDict):
         right = self.observation("owner/right", [], status="unavailable")
         self.assertEqual(directed_exchange(left, right)["signal"], "insufficient_observation")
 
-    def test_repository_roster_includes_all_24_ecosystem_peers(self):
-        from exchange import REPOSITORIES
-        self.assertEqual(len(REPOSITORIES), 25)
+    def test_repository_roster_includes_ecosystem_and_external_research_peers(self):
+        from exchange import REPOSITORIES, REPOSITORY_ROLES
+        self.assertEqual(len(REPOSITORIES), 28)
         self.assertIn("Kier73/Intelligent-Emulation", REPOSITORIES)
         self.assertIn("Kier73/Agent-Improv", REPOSITORIES)
+        self.assertIn("Kier73/math", REPOSITORIES)
+        self.assertIn("Kier73/formal-math", REPOSITORIES)
         self.assertIn("Kier73/formal-papers", REPOSITORIES)
-        self.assertEqual(len(set(REPOSITORIES)), 25)
+        self.assertIn("Kier73/rea", REPOSITORIES)
+        self.assertEqual(len(set(REPOSITORIES)), 28)
+        self.assertEqual(REPOSITORY_ROLES["Kier73/math"], "mathematical_research_corpus")
+        self.assertEqual(REPOSITORY_ROLES["Kier73/formal-math"], "formalized_mathematics")
+        self.assertEqual(REPOSITORY_ROLES["Kier73/formal-papers"],
+                         "formalized_papers_and_shared_library")
+        self.assertEqual(REPOSITORY_ROLES["Kier73/rea"],
+                         "software_reverse_engineering_capability")
+
+    def test_external_peer_roles_flow_into_directed_messages(self):
+        from exchange import REPOSITORY_ROLES
+        source = self.observation("Kier73/math", ["theorem", "proof"])
+        target = self.observation("Kier73/rea", ["binary", "inspection"])
+        message = directed_exchange(source, target)
+        self.assertEqual(message["source_role"], REPOSITORY_ROLES["Kier73/math"])
+        self.assertEqual(message["recipient_role"], REPOSITORY_ROLES["Kier73/rea"])
 
     def test_source_path_priority_discovers_package_modules_and_prefers_contract_files(self):
         from exchange import _source_path_priority, _source_sort_key
