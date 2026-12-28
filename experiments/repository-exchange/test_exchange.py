@@ -272,6 +272,42 @@ class TransferResult(TypedDict):
                             and r["pinned_ref"] == "080eb1fd1a0ef4359a8e4c94d68c5b474bbdc2c9"
                             for r in pin_rels))
 
+    def test_json_schema_ids_are_extracted_and_match_between_repositories(self):
+        import json
+        from contracts import parse_source_artifact
+        schema = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "gtn.model-information.v1",
+            "title": "GTN model information envelope",
+            "type": "object",
+            "operationId": "emit_model_information",
+            "properties": {
+                "source_revision": {"type": "string"},
+                "selected_tensor_names": {"type": "array"},
+            },
+            "required": ["source_revision"],
+        }
+        source = parse_source_artifact(
+            "schemas/model_information.v1.json",
+            json.dumps(schema),
+        )
+        target = parse_source_artifact(
+            "schemas/model_information.v1.json",
+            json.dumps(schema),
+        )
+        self.assertEqual(source["schema_ids"], ["gtn.model-information.v1"])
+        self.assertEqual(source["interfaces"][0]["schema_id"], "gtn.model-information.v1")
+        left = self.observation("Kier73/VLD-Genomic-Algebra", [])
+        right = self.observation("Kier73/Agent-Improv", [])
+        left["source_artifacts"] = {"status": "observed", "files": [source]}
+        right["source_artifacts"] = {"status": "observed", "files": [target]}
+        relations = contract_relations(left, right)
+        self.assertTrue(any(
+            relation["relation"] == "schema_contract_match_candidate"
+            and relation["schema_id"] == "gtn.model-information.v1"
+            for relation in relations
+        ))
+
     def test_workflow_git_fetch_pins_preserve_full_repository_name(self):
         from contracts import parse_source_artifact
         wf = parse_source_artifact(

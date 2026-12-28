@@ -138,10 +138,19 @@ def _json_interfaces(path: str, source: str) -> list[dict[str, Any]]:
             properties = value.get("properties")
             parameters = value.get("parameters")
             operation_id = value.get("operationId")
-            if isinstance(properties, dict) or isinstance(parameters, list) or operation_id:
+            raw_schema_id = value.get("$id")
+            schema_id = (
+                raw_schema_id.strip()
+                if isinstance(raw_schema_id, str)
+                and 4 <= len(raw_schema_id.strip()) <= 128
+                and SCHEMA_URI_RE.match(raw_schema_id.strip())
+                else None
+            )
+            if isinstance(properties, dict) or isinstance(parameters, list) or operation_id or schema_id:
                 item = {
-                    "name": str(value.get("title") or operation_id or pointer)[:180],
+                    "name": str(value.get("title") or operation_id or schema_id or pointer)[:180],
                     "operation_id": str(operation_id)[:180] if operation_id else None,
+                    "schema_id": schema_id,
                     "property_names": sorted(str(k) for k in properties)[:64] if isinstance(properties, dict) else [],
                     "parameter_names": sorted(str(p.get("name")) for p in (parameters or [])
                                                if isinstance(p, dict) and p.get("name"))[:32],
@@ -230,6 +239,10 @@ def parse_source_artifact(path: str, source: str) -> dict[str, Any]:
         result["artifact_kind"] = "python_source"
     elif suffix == "json":
         result["interfaces"] = _json_interfaces(path, source)
+        result["schema_ids"] = sorted({
+            item["schema_id"] for item in result["interfaces"]
+            if isinstance(item.get("schema_id"), str)
+        })[:24]
         result["artifact_kind"] = "json_contract"
     elif suffix in {"yaml", "yml"}:
         result["interfaces"] = _yaml_interfaces(path, source)
