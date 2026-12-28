@@ -623,24 +623,50 @@ def capability_handoff_candidates(
     if not schemas or not callables or not pins:
         return []
 
-    def test_paths(observation: dict[str, Any]) -> list[str]:
+    def test_paths(observation: dict[str, Any], *signals: str | None) -> list[str]:
+        # Match test paths to the actual schema/interface/operation vocabulary,
+        # rather than a fixed list of repository-specific words. These are
+        # source-path references only; they do not imply that a test passed.
+        ignored = {
+            "test", "tests", "py", "source", "ground", "schema", "v1", "v2",
+            "operation", "interface", "src", "intelligent", "emulation",
+        }
+        signal_tokens: set[str] = set()
+        for signal in signals:
+            if isinstance(signal, str):
+                signal_tokens.update(
+                    token for token in re.findall(r"[a-z0-9]+", signal.lower())
+                    if token not in ignored and len(token) > 1
+                )
         files = observation.get("source_artifacts", {}).get("files", [])
-        return sorted({
-            item.get("path", "") for item in files
-            if item.get("path", "").startswith("tests/")
-            and any(token in item.get("path", "").lower()
-                    for token in ("tensor", "model_information", "genomic"))
-        })[:8]
+        ranked: list[tuple[int, str]] = []
+        for item in files:
+            path = item.get("path", "")
+            if not isinstance(path, str) or not path.startswith("tests/"):
+                continue
+            path_tokens = set(re.findall(r"[a-z0-9]+", path.lower()))
+            overlap = signal_tokens & path_tokens
+            if overlap:
+                ranked.append((-len(overlap), path))
+        return [path for _, path in sorted(set(ranked))[:8]]
 
     candidates = []
     for schema in schemas:
         for interface in callables:
             for pin in pins:
+                schema_id = schema["schema_id"]
+                source_test_paths = test_paths(
+                    source, schema_id, interface.get("interface_path"), source_name,
+                )
+                target_test_paths = test_paths(
+                    target, schema_id, interface.get("operation_name"),
+                    interface.get("operation_path"), source_name,
+                )
                 candidate = {
                     "relation": "capability_handoff_candidate",
                     "source": source_name,
                     "target": target_name,
-                    "schema_id": schema["schema_id"],
+                    "schema_id": schema_id,
                     "source_interface_path": interface.get("interface_path"),
                     "target_operation": interface.get("operation_name"),
                     "target_operation_path": interface.get("operation_path"),
@@ -649,16 +675,22 @@ def capability_handoff_candidates(
                     ),
                     "workflow_path": pin.get("workflow_path"),
                     "pinned_ref": pin.get("pinned_ref"),
-                    "source_test_paths": test_paths(source),
-                    "target_test_paths": test_paths(target),
+                    "source_test_paths": source_test_paths,
+                    "target_test_paths": target_test_paths,
+                    "test_path_evidence_status": (
+                        "matching_test_paths_observed_static_only"
+                        if source_test_paths or target_test_paths
+                        else "no_matching_test_paths_observed"
+                    ),
                     "interpretation_status": "composed_static_handoff_candidate_unverified",
                     "proposed_validation": [
-                        "Confirm the producer's selected tensor allowlist is passed unchanged to the target operation.",
+                        "Confirm the producer's selected payload or model is passed unchanged to the target operation.",
                         "Validate the emitted observation against the shared schema ID.",
-                        "Independently recompute the selected payload digest from the pinned source ranges.",
+                        "Independently recompute source and model fingerprints from pinned evidence.",
                         "Replay the receipt in a second consumer before admitting the capability.",
                     ],
                     "limitations": [
+                        "Test path matches are static source references, not evidence that the tests ran or passed.",
                         "This candidate composes static schema, signature, and workflow-pin evidence only.",
                         "It does not prove semantic compatibility, execute peer code, or grant trust.",
                     ],
