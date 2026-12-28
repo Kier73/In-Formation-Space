@@ -236,7 +236,7 @@ def test_transfer():
         )
         source["source_artifacts"] = {"status": "observed", "files": [consumer]}
         target["source_artifacts"] = {"status": "observed", "files": [provider]}
-        target["commits"] = [{"sha": commit}]
+        target["recent_commits"] = [{"sha": commit}]
         relations = contract_relations(source, target)
         matches = [item for item in relations if item["relation"] == "schema_reference_candidate"]
         self.assertEqual(len(matches), 1)

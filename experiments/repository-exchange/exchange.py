@@ -411,7 +411,8 @@ def contract_relations(source: dict[str, Any], target: dict[str, Any], limit: in
 
     # Resolve explicit immutable raw-GitHub schema references to observed peer artifacts.
     target_commits = {
-        item.get("sha") for item in target.get("commits", [])
+        item.get("sha")
+        for item in target.get("recent_commits", target.get("commits", []))
         if isinstance(item, dict) and isinstance(item.get("sha"), str)
     }
     target_paths = {
