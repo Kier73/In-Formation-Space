@@ -923,16 +923,40 @@ def verify_capability_release(
         raise ExchangeError("manifest capability identity mismatch")
     if producer.get("repository") != source.get("repository") or producer.get("commit") != source.get("commit"):
         raise ExchangeError("manifest producer provenance mismatch")
-    if producer.get("envelope_fingerprint") != source.get("envelope_fingerprint"):
+    if not isinstance(source.get("commit"), str) or re.fullmatch(r"[0-9a-f]{40}", source["commit"]) is None:
+        raise ExchangeError("producer commit is not a pinned Git revision")
+    if producer.get("evidence_schema") != source.get("schema") or producer.get(
+        "source_revision"
+    ) != source.get("source_revision"):
+        raise ExchangeError("manifest source schema or revision mismatch")
+    for field in ("address_fingerprint", "model_fingerprint", "envelope_fingerprint", "payload_sha256"):
+        value = source.get(field)
+        if not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None:
+            raise ExchangeError(f"source {field} is not a SHA-256 fingerprint")
+    if any(producer.get(field) != source.get(field) for field in (
+        "address_fingerprint", "model_fingerprint", "envelope_fingerprint"
+    )):
         raise ExchangeError("manifest source fingerprint mismatch")
     if manifest_consumer.get("repository") != consumer.get("repository"):
         raise ExchangeError("manifest consumer provenance mismatch")
     if manifest_consumer.get("operation") != consumer.get("operation"):
         raise ExchangeError("manifest consumer operation mismatch")
+    if manifest_consumer.get("dimension") != consumer.get("dimension") or manifest_consumer.get(
+        "domain_size"
+    ) != consumer.get("domain_size"):
+        raise ExchangeError("manifest consumer dimensions mismatch")
+    if type(consumer.get("dimension")) is not int or consumer["domain_size"] != 1 << consumer["dimension"]:
+        raise ExchangeError("consumer domain does not match its bit dimension")
     if manifest_verification.get("heldout_passed") is not True or manifest_verification.get(
         "independent_genome_execution"
     ) is not True:
         raise ExchangeError("manifest verification claims are incomplete")
+    if manifest_verification.get("heldout_count") != verification.get("heldout_count") or (
+        manifest_verification.get("verified_samples") != execution.get("verified_samples")
+    ):
+        raise ExchangeError("manifest verification counts mismatch")
+    if not isinstance(receipt.get("limitations"), list) or not receipt["limitations"]:
+        raise ExchangeError("capability receipt limitations are missing")
     trust_boundary = manifest.get("trust_boundary", "")
     if "not a cryptographic attestation" not in trust_boundary:
         raise ExchangeError("capability publication trust boundary is missing")
