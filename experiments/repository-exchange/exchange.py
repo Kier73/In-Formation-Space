@@ -160,7 +160,18 @@ REPOSITORIES = [
     "Kier73/Intelligent-Emulation",
     "Kier73/Agent-Improv",
     "Kier73/formal-papers",
+    "Kier73/math",
+    "Kier73/formal-math",
+    "Kier73/rea",
 ]
+
+# Roles describe resource types; they do not certify claims or capabilities.
+REPOSITORY_ROLES = {
+    "Kier73/math": "mathematical_research_corpus",
+    "Kier73/formal-math": "formalized_mathematics",
+    "Kier73/formal-papers": "formalized_papers_and_shared_library",
+    "Kier73/rea": "software_reverse_engineering_capability",
+}
 
 
 class ExchangeError(RuntimeError):
@@ -486,6 +497,7 @@ def observe_repository(full_name: str, token: str | None) -> dict[str, Any]:
     except ExchangeError as error:
         return {
             "repository": full_name,
+            "repository_role": REPOSITORY_ROLES.get(full_name, "virtual_layer_project"),
             "status": "unavailable",
             "error_class": str(error).split(" for ")[0],
             "observed_at": datetime.now(timezone.utc).isoformat(),
@@ -497,6 +509,7 @@ def observe_repository(full_name: str, token: str | None) -> dict[str, Any]:
     if visibility != "public":
         return {
             "repository": full_name,
+            "repository_role": REPOSITORY_ROLES.get(full_name, "virtual_layer_project"),
             "visibility": visibility,
             "status": "private_content_withheld" if visibility == "private" else "visibility_unknown_content_withheld",
             "observed_at": datetime.now(timezone.utc).isoformat(),
@@ -556,6 +569,12 @@ def observe_repository(full_name: str, token: str | None) -> dict[str, Any]:
     source_artifacts = fetch_source_artifacts(full_name, metadata.get("default_branch") or "main", token)
     core = {
         "repository": full_name,
+        "repository_role": REPOSITORY_ROLES.get(full_name, "virtual_layer_project"),
+        "upstream_repository": ((metadata.get("parent") or {}).get("full_name")
+                               or (metadata.get("source") or {}).get("full_name")
+                               or full_name),
+        "is_fork": bool(metadata.get("fork")),
+        "license_spdx_id": (metadata.get("license") or {}).get("spdx_id"),
         "visibility": "public",
         "status": "observed",
         "default_branch": metadata.get("default_branch"),
@@ -673,6 +692,8 @@ def directed_exchange(source: dict[str, Any], target: dict[str, Any]) -> dict[st
         "kind": "directed_peer_exchange",
         "source": source["repository"],
         "recipient": target["repository"],
+        "source_role": source.get("repository_role", "virtual_layer_project"),
+        "recipient_role": target.get("repository_role", "virtual_layer_project"),
         "source_observation_digest": source.get("observation_digest"),
         "recipient_observation_digest": target.get("observation_digest"),
         "signal": signal,
