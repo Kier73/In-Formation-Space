@@ -100,12 +100,23 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Kier73/temp
-          ref: 13552f9501067f721284791429397de2125a17c2
+          ref: e5edbb3b9771eb393a3d9e97d0cb1ba943094644
           path: TEMP
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Verify pinned trainer is aligned with the 28-peer exchange
+        working-directory: TEMP
+        run: |
+          python - <<'PY'
+          from scripts.train_exchange_byte_lm import EXPECTED_REPOSITORY_COUNT, SCHEMA, SPLITS
+          count = sum(len(repositories) for repositories in SPLITS.values())
+          assert SCHEMA == "tempsynth.exchange-byte-lm-training.v2"
+          assert EXPECTED_REPOSITORY_COUNT == 28
+          assert count == 28
+          print(f"trainer schema={SCHEMA}; declared peers={count}")
+          PY
       - name: Download this epoch's repository exchange
         uses: actions/download-artifact@v4
         with:
@@ -115,6 +126,8 @@ jobs:
         working-directory: TEMP
         run: python -m scripts.train_exchange_byte_lm --exchange-dir ../exchange-data --output-dir "$RUNNER_TEMP/exchange-byte-lm"
       - name: Summarize candidate selection and promotion
+        env:
+          MODEL_TRAINER_COMMIT: e5edbb3b9771eb393a3d9e97d0cb1ba943094644
         run: |
           python - <<'PY'
           import json
@@ -125,6 +138,9 @@ jobs:
           receipt = json.loads((root / "training-receipt.json").read_text(encoding="utf-8"))
           manifest = json.loads((root / "corpus-manifest.json").read_text(encoding="utf-8"))
           summary = {
+              "trainer_repository": "Kier73/temp",
+              "trainer_commit": os.environ["MODEL_TRAINER_COMMIT"],
+              "trainer_schema": "tempsynth.exchange-byte-lm-training.v2",
               "status": receipt["status"],
               "training_backend": receipt["training_backend"],
               "gpu_required": receipt["gpu_required"],
