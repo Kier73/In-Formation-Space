@@ -206,6 +206,7 @@ def test_transfer():
         self.assertEqual(result["interfaces"][0]["required"], ["source"])
 
     def test_external_github_schema_ref_links_consumer_to_observed_provider(self):
+        import json
         from contracts import parse_source_artifact
         commit = "a" * 40
         source = self.observation("Kier73/Agent-Improv", [])
