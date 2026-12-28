@@ -59,6 +59,7 @@ SOURCE_TREE_MAX_BYTES = 4_000_000
 SOURCE_FILES_PER_REPOSITORY = 18
 SOURCE_TOTAL_BYTES_PER_REPOSITORY = 320_000
 SOURCE_CATEGORY_LIMITS = {0: 8, 1: 3, 2: 4, 3: 3}
+SOURCE_TEST_PATHS_PER_REPOSITORY = 256
 SOURCE_ALLOWED_EXTENSIONS = {".py", ".json", ".yaml", ".yml"}
 CONTRACT_MODULE_HINTS = (
     "adapter", "bridge", "contract", "epistemic", "external", "genome",
@@ -298,7 +299,7 @@ def fetch_source_artifacts(full_name: str, default_branch: str, token: str | Non
     result: dict[str, Any] = {
         "schema": "kier73.source-evidence/0.1", "repository": full_name,
         "status": "not_available", "tree_sha": None, "tree_truncated": False,
-        "files": [], "parser": "static-source-contracts-v1",
+        "files": [], "test_paths": [], "parser": "static-source-contracts-v1",
     }
     try:
         tree = api_get(
@@ -313,6 +314,14 @@ def fetch_source_artifacts(full_name: str, default_branch: str, token: str | Non
             for item in blobs
             if item.get("path", "").lower().endswith("/__init__.py")
         }
+        # Preserve bounded test-path evidence from the Git tree independently
+        # of which test blobs fit the source-content sampling budget.
+        result["test_paths"] = sorted({
+            item.get("path", "")
+            for item in blobs
+            if _source_path_priority(item.get("path", ""), package_dirs=package_dirs) == 2
+            and isinstance(item.get("path"), str)
+        })[:SOURCE_TEST_PATHS_PER_REPOSITORY]
         entries = []
         for item in blobs:
             priority = _source_path_priority(item.get("path", ""), package_dirs=package_dirs)
@@ -349,6 +358,7 @@ def fetch_source_artifacts(full_name: str, default_branch: str, token: str | Non
         result["status"] = "unavailable"
         result["error_class"] = str(error).split(" for ")[0]
     result["file_count"] = len(result["files"])
+    result["test_path_count"] = len(result.get("test_paths", []))
     result["operation_count"] = sum(len(item.get("operations", [])) for item in result["files"])
     result["interface_count"] = sum(len(item.get("interfaces", [])) for item in result["files"])
     result["test_evidence_count"] = sum(len(item.get("test_evidence", [])) for item in result["files"])
@@ -644,11 +654,19 @@ def capability_handoff_candidates(
                     token for token in re.findall(r"[a-z0-9]+", signal.lower())
                     if token not in ignored and len(token) > 1
                 )
-        files = observation.get("source_artifacts", {}).get("files", [])
+        source_artifacts = observation.get("source_artifacts", {})
+        files = source_artifacts.get("files", [])
+        paths = set(source_artifacts.get("test_paths", []))
+        # Older epochs may not have the tree-level test_paths field. Preserve
+        # compatibility by also accepting test files that were actually parsed.
+        paths.update(
+            item.get("path", "") for item in files
+            if isinstance(item.get("path"), str)
+            and _source_path_priority(item.get("path", "")) == 2
+        )
         ranked: list[tuple[int, str]] = []
-        for item in files:
-            path = item.get("path", "")
-            if not isinstance(path, str) or not path.startswith("tests/"):
+        for path in paths:
+            if not isinstance(path, str):
                 continue
             path_tokens = set(re.findall(r"[a-z0-9]+", path.lower()))
             overlap = signal_tokens & path_tokens
@@ -1119,6 +1137,7 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
         "source_operation_count": sum(item.get("source_artifacts", {}).get("operation_count", 0) for item in observations),
         "source_interface_count": sum(item.get("source_artifacts", {}).get("interface_count", 0) for item in observations),
         "source_test_evidence_count": sum(item.get("source_artifacts", {}).get("test_evidence_count", 0) for item in observations),
+        "source_test_path_count": sum(item.get("source_artifacts", {}).get("test_path_count", 0) for item in observations),
         "source_invariant_count": sum(item.get("source_artifacts", {}).get("invariant_count", 0) for item in observations),
         "source_schema_contract_count": sum(item.get("source_artifacts", {}).get("schema_contract_count", 0) for item in observations),
         "source_workflow_pin_count": sum(item.get("source_artifacts", {}).get("workflow_pin_count", 0) for item in observations),

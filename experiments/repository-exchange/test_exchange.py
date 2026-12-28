@@ -121,15 +121,20 @@ class ExchangeTests(unittest.TestCase):
     def test_capability_handoff_finds_schema_related_temp_and_consumer_tests(self):
         source = self.observation("Kier73/temp", [])
         target = self.observation("Kier73/Intelligent-Emulation", [])
+        # Test paths come from the Git tree even when their blobs were not
+        # selected for the bounded source-content sample.
         source["source_artifacts"] = {
-            "files": [{"path": "tests/test_anf_synthesis.py"}]
+            "files": [{"path": "intelligent_emulation/boolean_model_adapter.py"}],
+            "test_paths": ["tests/test_anf_synthesis.py"],
         }
         target["source_artifacts"] = {
-            "files": [
-                {"path": "tests/test_boolean_model_adapter.py"},
-                {"path": "tests/test_temp_live_bridge.py"},
-                {"path": "tests/test_unrelated_cpu.py"},
-            ]
+            "files": [{"path": "intelligent_emulation/boolean_model_adapter.py"}],
+            "test_paths": [
+                "tests/test_boolean_model_adapter.py",
+                "tests/test_temp_live_bridge.py",
+                "tests/test_unrelated_cpu.py",
+                "General Bit Predict/test_structural_evidence_bridge.py",
+            ],
         }
         relations = [
             {
