@@ -31,6 +31,12 @@ USER_AGENT = "Kier73-Repository-Exchange/0.2"
 ARXIV_API = "https://export.arxiv.org/api/query"
 ARXIV_QUERY = "cat:cs.AI OR cat:cs.CL OR cat:cs.LG OR cat:cs.SE OR cat:cs.DC OR cat:math.CO OR cat:math.CT OR cat:math.LO"
 ARXIV_MAX_BYTES = 2_000_000
+CAPABILITY_RELEASE_REPOSITORY = "Kier73/Intelligent-Emulation"
+CAPABILITY_RELEASE_TAG_PREFIX = "temp-anf-capability-"
+CAPABILITY_RECEIPT_SCHEMA = "kier73.cross-repo-capability-receipt.v1"
+CAPABILITY_PUBLICATION_SCHEMA = "kier73.capability-publication.v1"
+CAPABILITY_RECEIPT_MAX_BYTES = 128_000
+CAPABILITY_ASSET_HOSTS = {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 STOPWORDS = set("""
 a about above after again against all also an and any are around as at
 because been before being below between both build builds by can code commit
@@ -811,6 +817,226 @@ def fetch_external_observations() -> dict[str, Any]:
                 "items": [], "error_class": type(error).__name__, "parser": "atom-stdlib-v1"}
 
 
+def _download_capability_release_asset(url: str, tag: str, filename: str) -> bytes:
+    """Download one narrowly allowlisted public GitHub release JSON asset."""
+    parsed = urlparse(url)
+    expected_path = f"/{CAPABILITY_RELEASE_REPOSITORY}/releases/download/{tag}/{filename}"
+    if parsed.scheme != "https" or parsed.hostname != "github.com" or parsed.path != expected_path:
+        raise ExchangeError("capability release asset URL is outside the allowlisted release path")
+    request = Request(url, headers={
+        "Accept": "application/octet-stream",
+        "User-Agent": USER_AGENT,
+    })
+    try:
+        with urlopen(request, timeout=20) as response:
+            final = urlparse(response.geturl())
+            if final.scheme != "https" or (final.hostname or "").lower() not in CAPABILITY_ASSET_HOSTS:
+                raise ExchangeError("capability release asset redirect left the allowlisted host set")
+            content_type = response.headers.get_content_type()
+            if content_type not in {"application/octet-stream", "application/json", "text/plain"}:
+                raise ExchangeError(f"capability release asset has unexpected content type {content_type}")
+            length = response.headers.get("Content-Length")
+            if length and length.isdigit() and int(length) > CAPABILITY_RECEIPT_MAX_BYTES:
+                raise ExchangeError("capability release asset exceeds the size limit")
+            payload = response.read(CAPABILITY_RECEIPT_MAX_BYTES + 1)
+            if len(payload) > CAPABILITY_RECEIPT_MAX_BYTES:
+                raise ExchangeError("capability release asset exceeds the size limit")
+            return payload
+    except (HTTPError, URLError, TimeoutError, OSError) as error:
+        raise ExchangeError(f"capability release asset download failed: {type(error).__name__}") from error
+
+
+def verify_capability_release(
+    release: dict[str, Any],
+    receipt_payload: bytes,
+    manifest_payload: bytes,
+) -> dict[str, Any]:
+    """Verify release asset digests, canonical receipt identity and declared checks."""
+    tag = release.get("tag_name")
+    if not isinstance(tag, str) or re.fullmatch(
+        re.escape(CAPABILITY_RELEASE_TAG_PREFIX) + r"[0-9a-f]{24}", tag
+    ) is None:
+        raise ExchangeError("capability release tag is not content-addressed")
+    if release.get("draft") or release.get("prerelease"):
+        raise ExchangeError("draft or prerelease capability releases are not admitted")
+
+    assets = {item.get("name"): item for item in release.get("assets", []) if isinstance(item, dict)}
+    receipt_asset = assets.get("capability-receipt.json")
+    manifest_asset = assets.get("capability-manifest.json")
+    if not isinstance(receipt_asset, dict) or not isinstance(manifest_asset, dict):
+        raise ExchangeError("capability release is missing its receipt or manifest asset")
+
+    def check_asset(asset: dict[str, Any], payload: bytes, label: str) -> str:
+        expected = asset.get("digest")
+        actual = hashlib.sha256(payload).hexdigest()
+        if expected != f"sha256:{actual}":
+            raise ExchangeError(f"{label} release asset digest mismatch")
+        return actual
+
+    receipt_asset_digest = check_asset(receipt_asset, receipt_payload, "receipt")
+    manifest_asset_digest = check_asset(manifest_asset, manifest_payload, "manifest")
+    try:
+        receipt = json.loads(receipt_payload.decode("utf-8"))
+        manifest = json.loads(manifest_payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ExchangeError("capability release contains malformed JSON") from error
+
+    if manifest.get("schema") != CAPABILITY_PUBLICATION_SCHEMA or manifest.get("tag") != tag:
+        raise ExchangeError("capability publication manifest identity mismatch")
+    if manifest.get("receipt_file") != "capability-receipt.json":
+        raise ExchangeError("capability publication manifest names an unexpected receipt asset")
+    receipt_digest = hashlib.sha256(canonical(receipt)).hexdigest()
+    if manifest.get("receipt_sha256") != receipt_digest:
+        raise ExchangeError("canonical capability receipt digest mismatch")
+    if not isinstance(release.get("html_url"), str) or not release["html_url"].startswith(
+        f"https://github.com/{CAPABILITY_RELEASE_REPOSITORY}/releases/tag/{tag}"
+    ):
+        raise ExchangeError("capability release URL does not match its repository and tag")
+
+    source = receipt.get("source")
+    consumer = receipt.get("consumer")
+    execution = receipt.get("execution")
+    verification = receipt.get("verification")
+    producer = manifest.get("producer")
+    manifest_consumer = manifest.get("consumer")
+    manifest_verification = manifest.get("verification")
+    if not all(isinstance(item, dict) for item in (
+        source, consumer, execution, verification, producer, manifest_consumer, manifest_verification
+    )):
+        raise ExchangeError("capability receipt or manifest sections are incomplete")
+
+    if receipt.get("schema") != CAPABILITY_RECEIPT_SCHEMA:
+        raise ExchangeError("unsupported capability receipt schema")
+    if receipt.get("capability_id") != "tempsynth.boolean_anf_to_intelligent_emulation_genome":
+        raise ExchangeError("unexpected capability identity")
+    if source.get("repository") != "Kier73/temp" or consumer.get("repository") != CAPABILITY_RELEASE_REPOSITORY:
+        raise ExchangeError("capability producer or consumer identity mismatch")
+    if consumer.get("operation") != "boolean_evidence_to_genome":
+        raise ExchangeError("unexpected capability consumer operation")
+    if source.get("revision_strength") != "strong" or execution.get("if_match_on_every_range") is not True:
+        raise ExchangeError("source revision precondition evidence is missing")
+    if execution.get("committed") is not True or verification.get("heldout_passed") is not True:
+        raise ExchangeError("capability execution or held-out verification did not pass")
+    if verification.get("independent_genome_execution") is not True:
+        raise ExchangeError("independent Genome execution is not recorded")
+    if manifest.get("capability_id") != receipt.get("capability_id"):
+        raise ExchangeError("manifest capability identity mismatch")
+    if producer.get("repository") != source.get("repository") or producer.get("commit") != source.get("commit"):
+        raise ExchangeError("manifest producer provenance mismatch")
+    if producer.get("envelope_fingerprint") != source.get("envelope_fingerprint"):
+        raise ExchangeError("manifest source fingerprint mismatch")
+    if manifest_consumer.get("repository") != consumer.get("repository"):
+        raise ExchangeError("manifest consumer provenance mismatch")
+    if manifest_consumer.get("operation") != consumer.get("operation"):
+        raise ExchangeError("manifest consumer operation mismatch")
+    if manifest_verification.get("heldout_passed") is not True or manifest_verification.get(
+        "independent_genome_execution"
+    ) is not True:
+        raise ExchangeError("manifest verification claims are incomplete")
+    trust_boundary = manifest.get("trust_boundary", "")
+    if "not a cryptographic attestation" not in trust_boundary:
+        raise ExchangeError("capability publication trust boundary is missing")
+
+    return {
+        "provider": "github-release",
+        "repository": CAPABILITY_RELEASE_REPOSITORY,
+        "tag": tag,
+        "release_url": release["html_url"],
+        "published_at": release.get("published_at"),
+        "capability_id": receipt["capability_id"],
+        "receipt_sha256": receipt_digest,
+        "receipt_asset_sha256": receipt_asset_digest,
+        "manifest_asset_sha256": manifest_asset_digest,
+        "producer": {
+            "repository": source["repository"],
+            "commit": source["commit"],
+            "schema": source.get("schema"),
+            "source_revision": source.get("source_revision"),
+            "address_fingerprint": source.get("address_fingerprint"),
+            "model_fingerprint": source.get("model_fingerprint"),
+            "envelope_fingerprint": source.get("envelope_fingerprint"),
+        },
+        "consumer": {
+            "repository": consumer["repository"],
+            "operation": consumer["operation"],
+            "dimension": consumer.get("dimension"),
+            "domain_size": consumer.get("domain_size"),
+            "genome_system_id": consumer.get("genome_system_id"),
+        },
+        "verification": {
+            "heldout_passed": verification["heldout_passed"],
+            "heldout_count": verification.get("heldout_count"),
+            "verified_samples": execution.get("verified_samples"),
+            "independent_genome_execution": verification["independent_genome_execution"],
+        },
+        "limitations": list(receipt.get("limitations", [])),
+        "interpretation_status": "content_addressed_receipt_verified_runner_unattested",
+    }
+
+
+def fetch_capability_receipts(limit: int = 8) -> dict[str, Any]:
+    """Discover and verify public TEMP→Intelligent-Emulation release receipts."""
+    fetched_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    try:
+        releases = api_get(
+            f"/repos/{CAPABILITY_RELEASE_REPOSITORY}/releases?per_page=30",
+            None,
+            max_bytes=1_000_000,
+        )
+    except ExchangeError as error:
+        return {
+            "provider": "github-release",
+            "repository": CAPABILITY_RELEASE_REPOSITORY,
+            "fetched_at": fetched_at,
+            "status": "unavailable",
+            "items": [],
+            "rejected_count": 0,
+            "error_class": str(error).split(" for ")[0],
+        }
+
+    items = []
+    rejected = []
+    candidates = [
+        release for release in releases
+        if isinstance(release, dict)
+        and isinstance(release.get("tag_name"), str)
+        and release["tag_name"].startswith(CAPABILITY_RELEASE_TAG_PREFIX)
+    ]
+    candidates.sort(key=lambda item: item.get("published_at") or "", reverse=True)
+    for release in candidates[:limit]:
+        tag = release["tag_name"]
+        assets = {item.get("name"): item for item in release.get("assets", []) if isinstance(item, dict)}
+        try:
+            receipt_asset = assets.get("capability-receipt.json")
+            manifest_asset = assets.get("capability-manifest.json")
+            if not isinstance(receipt_asset, dict) or not isinstance(manifest_asset, dict):
+                raise ExchangeError("release is missing capability receipt assets")
+            receipt_url = receipt_asset.get("browser_download_url")
+            manifest_url = manifest_asset.get("browser_download_url")
+            if not isinstance(receipt_url, str) or not isinstance(manifest_url, str):
+                raise ExchangeError("release asset download URLs are missing")
+            receipt_payload = _download_capability_release_asset(
+                receipt_url, tag, "capability-receipt.json"
+            )
+            manifest_payload = _download_capability_release_asset(
+                manifest_url, tag, "capability-manifest.json"
+            )
+            items.append(verify_capability_release(release, receipt_payload, manifest_payload))
+        except (ExchangeError, KeyError, TypeError, ValueError) as error:
+            rejected.append({"tag": tag, "error_class": type(error).__name__})
+    return {
+        "provider": "github-release",
+        "repository": CAPABILITY_RELEASE_REPOSITORY,
+        "fetched_at": fetched_at,
+        "status": "observed" if items else ("rejected" if rejected else "no_verified_receipts"),
+        "items": items,
+        "item_count": len(items),
+        "rejected_count": len(rejected),
+        "rejected": rejected[:8],
+        "interpretation_status": "content_addressed_receipts_only_runner_unattested",
+    }
+
+
 def rank_external_reading(repository: dict[str, Any], external: dict[str, Any],
                           limit: int = 8) -> list[dict[str, Any]]:
     """Return bounded research leads; overlap is retrieval, not validation."""
@@ -830,8 +1056,10 @@ def rank_external_reading(repository: dict[str, Any], external: dict[str, Any],
     return ranked[:limit]
 
 def build_exchange(observations: list[dict[str, Any]], generated_at: str,
-                   external_sources: dict[str, Any] | None = None) -> dict[str, Any]:
+                   external_sources: dict[str, Any] | None = None,
+                   capability_receipts: dict[str, Any] | None = None) -> dict[str, Any]:
     by_name = {item["repository"]: item for item in observations}
+    receipt_items = (capability_receipts or {}).get("items", [])
     exchanges = [
         directed_exchange(by_name[source], by_name[target])
         for source in sorted(by_name)
@@ -848,6 +1076,7 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
             "contract_relations": [relation for message in exchanges if message["recipient"] == target for relation in message.get("contract_relations", [])],
             "capability_handoffs": [relation for message in exchanges if message["recipient"] == target for relation in message.get("capability_handoffs", [])],
             "external_reading": rank_external_reading(by_name[target], external_sources or {}),
+            "capability_receipts": receipt_items,
         }
         for target in sorted(by_name)
     }
@@ -878,19 +1107,26 @@ def build_exchange(observations: list[dict[str, Any]], generated_at: str,
         "capability_handoff_candidate_count": sum(len(item.get("capability_handoffs", [])) for item in exchanges),
         "external_source_count": 1 if external_sources and external_sources.get("status") == "observed" else 0,
         "external_item_count": len((external_sources or {}).get("items", [])),
+        "capability_receipt_count": len(receipt_items),
+        "capability_receipt_rejected_count": int((capability_receipts or {}).get("rejected_count", 0)),
+        "capability_receipt_status": (capability_receipts or {}).get("status", "not_configured"),
         "external_reading_assignment_count": sum(len(box["external_reading"]) for box in inboxes.values()),
-        "claim_boundary": "Typed README claims are textual and unverified; source signatures, schemas, assertions, test names, and pinned schema references are static observations only; contract matches, schema-reference links, and composed capability handoffs are unverified candidates; structural relations are lexical candidates; external paper matches are retrieval leads only. None constitutes semantic discovery or independent verification.",
+        "claim_boundary": "Typed README claims are textual and unverified; source signatures, schemas, assertions, test names, and pinned schema references are static observations only; contract matches, schema-reference links, and composed capability handoffs are unverified candidates; structural relations are lexical candidates; external paper matches are retrieval leads only. Content-addressed capability receipts verify published artifact digests and declared checks but do not attest runner honesty or external source truth.",
     }
     summary["summary_digest"] = digest(summary)
     handoffs = [item for exchange in exchanges for item in exchange.get("capability_handoffs", [])]
     return {"summary": summary, "observations": observations, "exchanges": exchanges,
             "inboxes": inboxes, "capability_handoffs": handoffs,
-            "external_sources": external_sources or {"status": "not_configured", "items": [], "item_count": 0}}
+            "external_sources": external_sources or {"status": "not_configured", "items": [], "item_count": 0},
+            "capability_receipts": capability_receipts or {
+                "provider": "github-release", "status": "not_configured", "items": [],
+                "item_count": 0, "rejected_count": 0,
+            }}
 
 
 def write_bundle(bundle: dict[str, Any], output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
-    for name in ("summary", "observations", "exchanges", "capability_handoffs", "external_sources"):
+    for name in ("summary", "observations", "exchanges", "capability_handoffs", "external_sources", "capability_receipts"):
         (output / f"{name}.json").write_bytes(canonical(bundle[name]) + b"\n")
     inbox_dir = output / "inboxes"
     inbox_dir.mkdir(exist_ok=True)
@@ -908,7 +1144,8 @@ def main() -> int:
     generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     observations = [observe_repository(name, token) for name in REPOSITORIES]
     external_sources = fetch_external_observations()
-    bundle = build_exchange(observations, generated_at, external_sources)
+    capability_receipts = fetch_capability_receipts()
+    bundle = build_exchange(observations, generated_at, external_sources, capability_receipts)
     run_id = os.environ.get("GITHUB_RUN_ID")
     repository = os.environ.get("GITHUB_REPOSITORY")
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
