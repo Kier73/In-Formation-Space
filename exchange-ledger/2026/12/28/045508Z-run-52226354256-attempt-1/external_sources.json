@@ -1,0 +1,1 @@
+{"endpoint":"https://export.arxiv.org/api/query","error_class":"HTTPError","fetched_at":"2026-12-28T04:54:52+00:00","item_count":0,"items":[],"parser":"atom-stdlib-v1","provider":"arxiv","query":"cat:cs.AI OR cat:cs.CL OR cat:cs.LG OR cat:cs.SE OR cat:cs.DC OR cat:math.CO OR cat:math.CT OR cat:math.LO","status":"unavailable"}
