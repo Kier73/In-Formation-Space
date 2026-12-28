@@ -409,6 +409,45 @@ def contract_relations(source: dict[str, Any], target: dict[str, Any], limit: in
         candidate["candidate_digest"] = digest(candidate)
         candidates.append(candidate)
 
+    # Resolve explicit immutable raw-GitHub schema references to observed peer artifacts.
+    target_commits = {
+        item.get("sha") for item in target.get("commits", [])
+        if isinstance(item, dict) and isinstance(item.get("sha"), str)
+    }
+    target_paths = {
+        artifact.get("path"): artifact
+        for artifact in target_profile.get("files", [])
+        if isinstance(artifact.get("path"), str)
+    }
+    for artifact in source_profile.get("files", []):
+        for ref in artifact.get("schema_refs", []):
+            if not isinstance(ref, dict):
+                continue
+            if ref.get("target_repository", "").casefold() != target["repository"].casefold():
+                continue
+            target_path = ref.get("target_path")
+            target_artifact = target_paths.get(target_path)
+            if target_artifact is None:
+                continue
+            pinned_ref = ref.get("target_revision")
+            if target_commits and pinned_ref not in target_commits:
+                continue
+            candidate = {
+                "relation": "schema_reference_candidate",
+                "source": source["repository"],
+                "target": target["repository"],
+                "source_path": artifact.get("path"),
+                "target_path": target_path,
+                "target_schema_ids": target_artifact.get("schema_ids", [])[:8],
+                "target_revision": pinned_ref,
+                "target_revision_observed": pinned_ref in target_commits,
+                "reference_uri": ref.get("uri"),
+                "reference_fragment": ref.get("fragment", ""),
+                "interpretation_status": "static_schema_reference_candidate_unverified",
+            }
+            candidate["candidate_digest"] = digest(candidate)
+            candidates.append(candidate)
+
     target_repo_cf = target["repository"].casefold()
     seen_pins: set[tuple[str, str | None]] = set()
     for artifact in source_profile.get("files", []):
