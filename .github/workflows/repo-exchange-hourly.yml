@@ -18,6 +18,11 @@ permissions:
   contents: write
   actions: read
 
+# One source of truth for the trainer checkout, receipt, and published registry.
+env:
+  MODEL_TRAINER_REPO: Kier73/temp
+  MODEL_TRAINER_COMMIT: e5edbb3b9771eb393a3d9e97d0cb1ba943094644
+
 concurrency:
   group: repository-exchange-${{ github.ref }}
   cancel-in-progress: false
@@ -99,8 +104,8 @@ jobs:
       - name: Checkout pinned TEMP model trainer
         uses: actions/checkout@v4
         with:
-          repository: Kier73/temp
-          ref: e5edbb3b9771eb393a3d9e97d0cb1ba943094644
+          repository: ${{ env.MODEL_TRAINER_REPO }}
+          ref: ${{ env.MODEL_TRAINER_COMMIT }}
           path: TEMP
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -127,7 +132,6 @@ jobs:
         run: python -m scripts.train_exchange_byte_lm --exchange-dir ../exchange-data --output-dir "$RUNNER_TEMP/exchange-byte-lm"
       - name: Summarize candidate selection and promotion
         env:
-          MODEL_TRAINER_COMMIT: e5edbb3b9771eb393a3d9e97d0cb1ba943094644
         run: |
           python - <<'PY'
           import json
@@ -191,8 +195,6 @@ jobs:
       - name: Publish content-addressed model checkpoint release
         env:
           GH_TOKEN: ${{ github.token }}
-          MODEL_TRAINER_REPO: Kier73/temp
-          MODEL_TRAINER_COMMIT: 13552f9501067f721284791429397de2125a17c2
         run: |
           python - <<'PY'
           import hashlib
