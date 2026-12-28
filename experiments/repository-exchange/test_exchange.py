@@ -2,6 +2,7 @@ import unittest
 
 from exchange import (
     build_exchange,
+    ExchangeError,
     capability_handoff_candidates,
     canonical,
     contract_relations,
@@ -297,7 +298,7 @@ class ExchangeTests(unittest.TestCase):
         receipt["source"]["commit"] = "f" * 40
         tampered = json.dumps(receipt, sort_keys=True, indent=2).encode("utf-8") + b"\n"
         release["assets"][0]["digest"] = "sha256:" + hashlib.sha256(tampered).hexdigest()
-        with self.assertRaisesRegex(ValueError, "canonical capability receipt digest"):
+        with self.assertRaisesRegex(ExchangeError, "canonical capability receipt digest"):
             verify_capability_release(release, tampered, manifest_payload)
 
     def test_all_ordered_pairs_are_present_and_inboxes_receive_all_peers(self):
