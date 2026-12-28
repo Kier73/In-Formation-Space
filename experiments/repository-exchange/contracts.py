@@ -149,7 +149,7 @@ def _json_interfaces(path: str, source: str) -> list[dict[str, Any]]:
             raw_ref = value.get("$ref")
             ref_match = (
                 re.fullmatch(
-                    r"https://raw\.githubusercontent\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/([0-9a-f]{40})/([A-Za-z0-9_./-]+)(?:#([A-Za-z0-9_~./-]*))?",
+                    r"https://raw\.githubusercontent\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/([0-9a-f]{40})/([A-Za-z0-9_./-]+)(?:#([A-Za-z0-9_~./$-]*))?",
                     raw_ref.strip(),
                 )
                 if isinstance(raw_ref, str) and len(raw_ref.strip()) <= 512
