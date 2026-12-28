@@ -214,7 +214,7 @@ class ExchangeTests(unittest.TestCase):
             },
             "limitations": ["synthetic TBOOL2 fixture", "finite held-out checks"],
         }
-        receipt_payload = json.dumps(receipt, sort_keys=True, indent=2).encode("utf-8") + b"\\n"
+        receipt_payload = json.dumps(receipt, sort_keys=True, indent=2).encode("utf-8") + b"\n"
         manifest = {
             "schema": "kier73.capability-publication.v1",
             "tag": tag,
@@ -245,7 +245,7 @@ class ExchangeTests(unittest.TestCase):
             },
             "trust_boundary": "not a cryptographic attestation of the GitHub runner",
         }
-        manifest_payload = json.dumps(manifest, sort_keys=True, indent=2).encode("utf-8") + b"\\n"
+        manifest_payload = json.dumps(manifest, sort_keys=True, indent=2).encode("utf-8") + b"\n"
         release = {
             "tag_name": tag,
             "draft": False,
@@ -295,7 +295,7 @@ class ExchangeTests(unittest.TestCase):
         release, receipt_payload, manifest_payload = self._capability_release_fixture()
         receipt = json.loads(receipt_payload)
         receipt["source"]["commit"] = "f" * 40
-        tampered = json.dumps(receipt, sort_keys=True, indent=2).encode("utf-8") + b"\\n"
+        tampered = json.dumps(receipt, sort_keys=True, indent=2).encode("utf-8") + b"\n"
         release["assets"][0]["digest"] = "sha256:" + hashlib.sha256(tampered).hexdigest()
         with self.assertRaisesRegex(ValueError, "canonical capability receipt digest"):
             verify_capability_release(release, tampered, manifest_payload)
