@@ -116,6 +116,55 @@ class ExchangeTests(unittest.TestCase):
         without_pin = capability_handoff_candidates(source, target, relations[:2])
         self.assertEqual(without_pin, [])
 
+    def test_capability_handoff_finds_schema_related_temp_and_consumer_tests(self):
+        source = self.observation("Kier73/temp", [])
+        target = self.observation("Kier73/Intelligent-Emulation", [])
+        source["source_artifacts"] = {
+            "files": [{"path": "tests/test_anf_synthesis.py"}]
+        }
+        target["source_artifacts"] = {
+            "files": [
+                {"path": "tests/test_boolean_model_adapter.py"},
+                {"path": "tests/test_temp_live_bridge.py"},
+                {"path": "tests/test_unrelated_cpu.py"},
+            ]
+        }
+        relations = [
+            {
+                "relation": "schema_contract_match_candidate",
+                "schema_id": "tempsynth.boolean-anf-source-ground.v2",
+                "source": source["repository"],
+                "target": target["repository"],
+            },
+            {
+                "relation": "interface_to_callable_candidate",
+                "source": source["repository"],
+                "target": target["repository"],
+                "interface_path": "tests/test_anf_synthesis.py",
+                "operation_name": "_source_ref_fingerprints",
+                "operation_path": "intelligent_emulation/boolean_model_adapter.py",
+                "matching_parameter_names": ["locator", "media_type", "revision_strength"],
+            },
+            {
+                "relation": "workflow_dependency_pin_observed",
+                "source": source["repository"],
+                "target": target["repository"],
+                "workflow_path": ".github/workflows/intelligent-emulation-tests.yml",
+                "pinned_ref": "e" * 40,
+            },
+        ]
+        candidate = capability_handoff_candidates(source, target, relations)[0]
+        self.assertEqual(candidate["source_test_paths"], ["tests/test_anf_synthesis.py"])
+        self.assertEqual(
+            set(candidate["target_test_paths"]),
+            {"tests/test_boolean_model_adapter.py", "tests/test_temp_live_bridge.py"},
+        )
+        self.assertNotIn("tests/test_unrelated_cpu.py", candidate["target_test_paths"])
+        self.assertEqual(candidate["test_path_evidence_status"],
+                         "matching_test_paths_observed_static_only")
+        self.assertEqual(candidate["interpretation_status"],
+                         "composed_static_handoff_candidate_unverified")
+
     def test_all_ordered_pairs_are_present_and_inboxes_receive_all_peers(self):
         peers = [
             self.observation("owner/a", ["alpha", "invariant", "structure"]),
