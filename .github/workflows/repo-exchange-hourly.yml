@@ -176,7 +176,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MODEL_TRAINER_REPO: Kier73/temp
-          MODEL_TRAINER_COMMIT: 03fe1e78ee8fae56014969e7d053e3d510d4e6b5
+          MODEL_TRAINER_COMMIT: 13552f9501067f721284791429397de2125a17c2
         run: |
           python - <<'PY'
           import hashlib
