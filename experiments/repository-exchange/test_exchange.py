@@ -12,6 +12,7 @@ from exchange import (
     parse_arxiv_atom,
     rank_external_reading,
     structural_relations,
+    verify_capability_release,
 )
 
 
@@ -172,6 +173,132 @@ class ExchangeTests(unittest.TestCase):
             SOURCE_FILES_PER_REPOSITORY,
             sum(SOURCE_CATEGORY_LIMITS.values()),
         )
+
+    def _capability_release_fixture(self):
+        import hashlib
+        import json
+        from exchange import canonical
+
+        tag = "temp-anf-capability-" + "1" * 24
+        receipt = {
+            "schema": "kier73.cross-repo-capability-receipt.v1",
+            "capability_id": "tempsynth.boolean_anf_to_intelligent_emulation_genome",
+            "source": {
+                "repository": "Kier73/temp",
+                "commit": "d5f97cfd093be33d2b3985b32045e01559f3c4fb",
+                "schema": "tempsynth.boolean-anf-source-ground.v2",
+                "source_revision": '"fixture-revision"',
+                "revision_strength": "strong",
+                "address_fingerprint": "a" * 64,
+                "model_fingerprint": "b" * 64,
+                "envelope_fingerprint": "c" * 64,
+                "payload_sha256": "d" * 64,
+                "payload_bytes": 8204,
+            },
+            "consumer": {
+                "repository": "Kier73/Intelligent-Emulation",
+                "operation": "boolean_evidence_to_genome",
+                "dimension": 12,
+                "domain_size": 4096,
+                "genome_system_id": "temp-boolean:0123456789abcdef",
+            },
+            "execution": {
+                "verified_samples": 4,
+                "committed": True,
+                "if_match_on_every_range": True,
+            },
+            "verification": {
+                "heldout_passed": True,
+                "heldout_count": 16,
+                "independent_genome_execution": True,
+            },
+            "limitations": ["synthetic TBOOL2 fixture", "finite held-out checks"],
+        }
+        receipt_payload = json.dumps(receipt, sort_keys=True, indent=2).encode("utf-8") + b"\\n"
+        manifest = {
+            "schema": "kier73.capability-publication.v1",
+            "tag": tag,
+            "capability_id": receipt["capability_id"],
+            "receipt_sha256": hashlib.sha256(canonical(receipt)).hexdigest(),
+            "receipt_file": "capability-receipt.json",
+            "producer": {
+                "repository": receipt["source"]["repository"],
+                "commit": receipt["source"]["commit"],
+                "evidence_schema": receipt["source"]["schema"],
+                "source_revision": receipt["source"]["source_revision"],
+                "address_fingerprint": receipt["source"]["address_fingerprint"],
+                "model_fingerprint": receipt["source"]["model_fingerprint"],
+                "envelope_fingerprint": receipt["source"]["envelope_fingerprint"],
+            },
+            "consumer": {
+                "repository": receipt["consumer"]["repository"],
+                "operation": receipt["consumer"]["operation"],
+                "dimension": 12,
+                "domain_size": 4096,
+                "genome_system_id": receipt["consumer"]["genome_system_id"],
+            },
+            "verification": {
+                "heldout_passed": True,
+                "heldout_count": 16,
+                "independent_genome_execution": True,
+                "verified_samples": 4,
+            },
+            "trust_boundary": "not a cryptographic attestation of the GitHub runner",
+        }
+        manifest_payload = json.dumps(manifest, sort_keys=True, indent=2).encode("utf-8") + b"\\n"
+        release = {
+            "tag_name": tag,
+            "draft": False,
+            "prerelease": False,
+            "html_url": f"https://github.com/Kier73/Intelligent-Emulation/releases/tag/{tag}",
+            "published_at": "2026-12-28T19:06:52Z",
+            "assets": [
+                {
+                    "name": "capability-receipt.json",
+                    "digest": "sha256:" + hashlib.sha256(receipt_payload).hexdigest(),
+                },
+                {
+                    "name": "capability-manifest.json",
+                    "digest": "sha256:" + hashlib.sha256(manifest_payload).hexdigest(),
+                },
+            ],
+        }
+        return release, receipt_payload, manifest_payload
+
+    def test_content_addressed_capability_release_is_verified_and_indexed(self):
+        release, receipt_payload, manifest_payload = self._capability_release_fixture()
+        item = verify_capability_release(release, receipt_payload, manifest_payload)
+        self.assertEqual(
+            item["interpretation_status"],
+            "content_addressed_receipt_verified_runner_unattested",
+        )
+        self.assertEqual(item["producer"]["repository"], "Kier73/temp")
+        self.assertEqual(item["consumer"]["operation"], "boolean_evidence_to_genome")
+        self.assertEqual(item["verification"]["heldout_count"], 16)
+
+        repo = self.observation("owner/repo", ["invariant", "communication"])
+        bundle = build_exchange(
+            [repo],
+            "2026-12-28T00:00:00+00:00",
+            capability_receipts={"status": "observed", "items": [item], "rejected_count": 0},
+        )
+        self.assertEqual(bundle["summary"]["capability_receipt_count"], 1)
+        self.assertEqual(
+            bundle["inboxes"]["owner/repo"]["capability_receipts"][0]["tag"],
+            release["tag_name"],
+        )
+
+    def test_content_addressed_capability_release_rejects_tampered_receipt(self):
+        import hashlib
+        import json
+
+        release, receipt_payload, manifest_payload = self._capability_release_fixture()
+        receipt = json.loads(receipt_payload)
+        receipt["source"]["commit"] = "f" * 40
+        tampered = json.dumps(receipt, sort_keys=True, indent=2).encode("utf-8") + b"\\n"
+        release["assets"][0]["digest"] = "sha256:" + hashlib.sha256(tampered).hexdigest()
+        with self.assertRaisesRegex(ValueError, "canonical capability receipt digest"):
+            verify_capability_release(release, tampered, manifest_payload)
 
     def test_all_ordered_pairs_are_present_and_inboxes_receive_all_peers(self):
         peers = [
