@@ -50,9 +50,9 @@ readme source sources test tests text workflow workflows windows www
 """.split())
 STRUCTURAL_PARSER = "readme-typed-claims-v1"
 SOURCE_TREE_MAX_BYTES = 4_000_000
-SOURCE_FILES_PER_REPOSITORY = 16
+SOURCE_FILES_PER_REPOSITORY = 18
 SOURCE_TOTAL_BYTES_PER_REPOSITORY = 320_000
-SOURCE_CATEGORY_LIMITS = {0: 8, 1: 3, 2: 2, 3: 3}
+SOURCE_CATEGORY_LIMITS = {0: 8, 1: 3, 2: 4, 3: 3}
 SOURCE_ALLOWED_EXTENSIONS = {".py", ".json", ".yaml", ".yml"}
 CONTRACT_MODULE_HINTS = (
     "adapter", "bridge", "contract", "epistemic", "external", "genome",

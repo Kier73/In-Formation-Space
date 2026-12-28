@@ -165,6 +165,14 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(candidate["interpretation_status"],
                          "composed_static_handoff_candidate_unverified")
 
+    def test_source_sampling_budget_preserves_more_integration_test_evidence(self):
+        from exchange import SOURCE_CATEGORY_LIMITS, SOURCE_FILES_PER_REPOSITORY
+        self.assertGreaterEqual(SOURCE_CATEGORY_LIMITS[2], 4)
+        self.assertGreaterEqual(
+            SOURCE_FILES_PER_REPOSITORY,
+            sum(SOURCE_CATEGORY_LIMITS.values()),
+        )
+
     def test_all_ordered_pairs_are_present_and_inboxes_receive_all_peers(self):
         peers = [
             self.observation("owner/a", ["alpha", "invariant", "structure"]),
