@@ -18,6 +18,10 @@ permissions:
   contents: write
   actions: read
 
+env:
+  MODEL_TRAINER_REPO: Kier73/temp
+  MODEL_TRAINER_COMMIT: e5edbb3b9771eb393a3d9e97d0cb1ba943094644
+
 concurrency:
   group: repository-exchange-${{ github.ref }}
   cancel-in-progress: false
@@ -132,7 +136,6 @@ jobs:
         working-directory: TEMP
         run: python -m scripts.train_exchange_byte_lm --exchange-dir ../exchange-data --output-dir "$RUNNER_TEMP/exchange-byte-lm"
       - name: Summarize candidate selection and promotion
-        env:
         run: |
           python - <<'PY'
           import json
