@@ -99,8 +99,8 @@ jobs:
       - name: Checkout pinned TEMP model trainer
         uses: actions/checkout@v4
         with:
-          repository: Kier73/temp
-          ref: e5edbb3b9771eb393a3d9e97d0cb1ba943094644
+          repository: ${{ env.MODEL_TRAINER_REPO }}
+          ref: ${{ env.MODEL_TRAINER_COMMIT }}
           path: TEMP
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -110,12 +110,18 @@ jobs:
         working-directory: TEMP
         run: |
           python - <<'PY'
+          import os
+          import subprocess
           from scripts.train_exchange_byte_lm import EXPECTED_REPOSITORY_COUNT, SCHEMA, SPLITS
           count = sum(len(repositories) for repositories in SPLITS.values())
+          checked_out_commit = subprocess.check_output(
+              ["git", "rev-parse", "HEAD"], text=True
+          ).strip()
+          assert checked_out_commit == os.environ["MODEL_TRAINER_COMMIT"]
           assert SCHEMA == "tempsynth.exchange-byte-lm-training.v2"
           assert EXPECTED_REPOSITORY_COUNT == 28
           assert count == 28
-          print(f"trainer schema={SCHEMA}; declared peers={count}")
+          print(f"trainer repository={os.environ['MODEL_TRAINER_REPO']}; commit={checked_out_commit}; schema={SCHEMA}; declared peers={count}")
           PY
       - name: Download this epoch's repository exchange
         uses: actions/download-artifact@v4
@@ -127,7 +133,6 @@ jobs:
         run: python -m scripts.train_exchange_byte_lm --exchange-dir ../exchange-data --output-dir "$RUNNER_TEMP/exchange-byte-lm"
       - name: Summarize candidate selection and promotion
         env:
-          MODEL_TRAINER_COMMIT: e5edbb3b9771eb393a3d9e97d0cb1ba943094644
         run: |
           python - <<'PY'
           import json
@@ -138,7 +143,7 @@ jobs:
           receipt = json.loads((root / "training-receipt.json").read_text(encoding="utf-8"))
           manifest = json.loads((root / "corpus-manifest.json").read_text(encoding="utf-8"))
           summary = {
-              "trainer_repository": "Kier73/temp",
+              "trainer_repository": os.environ["MODEL_TRAINER_REPO"],
               "trainer_commit": os.environ["MODEL_TRAINER_COMMIT"],
               "trainer_schema": "tempsynth.exchange-byte-lm-training.v2",
               "status": receipt["status"],
@@ -191,8 +196,6 @@ jobs:
       - name: Publish content-addressed model checkpoint release
         env:
           GH_TOKEN: ${{ github.token }}
-          MODEL_TRAINER_REPO: Kier73/temp
-          MODEL_TRAINER_COMMIT: 13552f9501067f721284791429397de2125a17c2
         run: |
           python - <<'PY'
           import hashlib
