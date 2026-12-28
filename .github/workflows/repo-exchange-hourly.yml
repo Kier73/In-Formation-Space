@@ -131,7 +131,6 @@ jobs:
         working-directory: TEMP
         run: python -m scripts.train_exchange_byte_lm --exchange-dir ../exchange-data --output-dir "$RUNNER_TEMP/exchange-byte-lm"
       - name: Summarize candidate selection and promotion
-        env:
         run: |
           python - <<'PY'
           import json
