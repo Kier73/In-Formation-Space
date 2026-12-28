@@ -65,3 +65,18 @@ The schema match is a static identity result. The callable match is a static par
 The exchange now composes three observations—shared schema identity, interface-to-callable compatibility, and an immutable workflow dependency pin—into a `capability_handoff_candidate`.
 
 Each candidate includes source and target test paths when discoverable, matched parameters, the pinned target revision, and explicit validation obligations. It is a proposed task for a repository worker, not permission to execute or merge peer code. The exchange schema is advanced to `kier73.repository-exchange/0.3` to distinguish this new generated work product.
+
+
+## Immutable external schema references
+
+The exchange now also extracts explicit JSON Schema `$ref` values that point to a raw GitHub file at a full 40-character commit SHA. When the referenced repository is among the observed peers, the exchange emits a `schema_reference_candidate` only if:
+
+- the target schema path exists in that peer's observed source artifacts;
+- the pinned commit is present in the target peer's observed recent commit set;
+- the reference is credential-free and matches the bounded raw-GitHub URL shape.
+
+This is distinct from a shared `$id`: a consumer can reference the provider-owned contract without copying or republishing its schema. The relation records the source file, target file, target schema IDs, commit pin, and fragment.
+
+The exchange does not fetch or execute the referenced schema as part of relation generation. The result remains a static, unverified dependency candidate. Runtime validation and any model transformation must still produce their own receipts.
+
+VLD now publishes `vld.github-model-pointer-ingestion.v1`, which describes the GitHub pointer -> external model host -> FileVisor range acquisition -> GTN translation path. Agent-Improv has a consumer request schema referencing that provider contract at a pinned VLD commit. Once both artifacts are present in a complete exchange epoch, the exchange can preserve the provider-consumer edge rather than requiring duplicated schema IDs.
