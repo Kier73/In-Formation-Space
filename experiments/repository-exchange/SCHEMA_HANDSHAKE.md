@@ -93,3 +93,10 @@ Two independent identity checks are retained:
 A match on repository pair and schema alone is only historical context. If either identity check fails, the relation is labeled `historical_receipt_context_candidate_not_revision_or_operation_equivalent`; it does not upgrade the candidate's status. Even an exact identity match remains `runner_unattested`: content-addressed release assets preserve evidence and declared checks, but do not prove runner honesty or arbitrary external source truth.
 
 The exchange publishes these joins in `capability_receipt_relations.json`, includes them in each relevant directed exchange and recipient inbox, and reports separate counts for exact identity matches and historical/non-equivalent context. This gives receiving repositories a navigable path from a candidate relationship to the specific immutable receipt that may support it, while making revision drift and operation mismatch explicit.
+
+
+## Producer and consumer revision identity correction
+
+A workflow dependency pin in a producer repository names the pinned **consumer** revision. It must not be compared with the producer commit recorded in a capability receipt. Handoff candidates now retain separate `source_revision` and `target_revision` fields. Receipt joins compare `producer.commit` only with `source_revision`; the target workflow pin remains consumer-side context. The legacy `pinned_ref` field is retained as an alias for `target_revision` during migration.
+
+The handoff composer also excludes underscore-prefixed private helper functions from capability entry-point candidates. A private implementation detail with coincidentally matching parameter names is not a stable consumer operation. Public-operation matching remains static evidence and does not replace runtime receipt verification.
