@@ -1,0 +1,495 @@
+"""Comprehensive unit, Experiment C, tamper, and challenge tests for Capability Inheritance."""
+from __future__ import annotations
+
+import copy
+import hashlib
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from ifs_verify.capability_inheritance import (
+    CAPABILITY_ENVELOPE_SCHEMA,
+    REQUIRED_CAPABILITY_FIELDS,
+    CapabilityChallenge,
+    CapabilityExchangeHub,
+    CapabilityProtocolError,
+    build_ifs_peer_envelopes,
+    compute_envelope_sha256,
+    evaluate_challenge,
+    file_sha256,
+    materialize_capability,
+    seal_capability_envelope,
+    validate_capability_envelope,
+    validate_dependency_dag,
+    write_canonical_json_lf,
+)
+from ifs_verify.cdcl_rup_solver import (
+    compute_exact_q_evidence,
+    solve_cnf_lrat_trimmed,
+    solve_cnf_rup,
+)
+from ifs_verify.experiment_c import (
+    EMERGENT_IDENTITY,
+    build_coupled_affine_problem,
+    run_experiment_c,
+)
+from ifs_verify.peer_capabilities import (
+    PINNED_VL64_MICRO_PROOF_SHA256,
+    PROOF_CANDIDATE_SCHEMA,
+    _load_verified_vl64_micro_proof,
+    solve_structured_cnf_v1_0,
+    solve_structured_cnf_v1_1,
+    verify_proof_candidate_via_vl64,
+)
+
+IFS_ROOT = Path(__file__).resolve().parent.parent
+NC_ROOT = IFS_ROOT.parent / "Navigable-Compute-main"
+
+
+def _make_php_cnf(pigeons: int, holes: int) -> str:
+    """Construct exact DIMACS CNF for Pigeonhole Principle PHP(pigeons, holes)."""
+    clauses: list[tuple[int, ...]] = []
+
+    def var(p: int, h: int) -> int:
+        return p * holes + h + 1
+
+    # Each pigeon in at least one hole.
+    for p in range(pigeons):
+        clauses.append(tuple(var(p, h) for h in range(holes)))
+    # No two pigeons share a hole.
+    for h in range(holes):
+        for p1 in range(pigeons):
+            for p2 in range(p1 + 1, pigeons):
+                clauses.append((-var(p1, h), -var(p2, h)))
+    nvars = pigeons * holes
+    lines = [f"p cnf {nvars} {len(clauses)}"]
+    lines.extend(" ".join(str(x) for x in c) + " 0" for c in clauses)
+    return "\n".join(lines) + "\n"
+
+
+class CDCLAndVL64PeerTests(unittest.TestCase):
+    def test_php43_rup_and_trimmed_lrat_independently_verified_by_vl64(self) -> None:
+        cnf = _make_php_cnf(4, 3)
+        vl64_mp, mp_sha = _load_verified_vl64_micro_proof()
+        self.assertEqual(mp_sha, PINNED_VL64_MICRO_PROOF_SHA256)
+
+        res_rup = solve_cnf_rup(cnf)
+        self.assertEqual(res_rup.verdict, "UNSAT")
+        self.assertGreater(res_rup.conflicts, 1)
+        self.assertIsNotNone(res_rup.proof_text)
+        rcpt_rup = vl64_mp.verify_unsat_proof(cnf, res_rup.proof_text, fmt="rup")
+        self.assertTrue(rcpt_rup["verified"], f"VL-64 rejected RUP: {rcpt_rup}")
+
+        res_lrat = solve_cnf_lrat_trimmed(cnf)
+        self.assertEqual(res_lrat.verdict, "UNSAT")
+        self.assertIsNotNone(res_lrat.proof_text)
+        self.assertLessEqual(res_lrat.emitted_steps, res_rup.emitted_steps)
+        rcpt_lrat = vl64_mp.verify_unsat_proof(cnf, res_lrat.proof_text, fmt="lrat")
+        self.assertTrue(rcpt_lrat["verified"], f"VL-64 rejected LRAT: {rcpt_lrat}")
+
+        ev = compute_exact_q_evidence(ambient_width=12, quotient_dimension=4, solve_res=res_lrat)
+        self.assertEqual(ev["quotient_compression_ratio"], {"num": 1, "den": 3})
+
+    def test_peer3_vl64_verifier_rejects_tampered_rup_lrat_and_sat_witnesses(self) -> None:
+        cnf = _make_php_cnf(4, 3)
+        cnf_sha = hashlib.sha256(cnf.encode("ascii")).hexdigest()
+        enc = {
+            "schema": "vl.structured-cnf-encoding.v1",
+            "problem_id": "php43",
+            "ambient_width": 12,
+            "quotient_dimension": 4,
+            "dimacs_cnf": cnf,
+            "cnf_sha256": cnf_sha,
+            "encoding_digest": "a" * 64,
+            "source_digest": "b" * 64,
+            "quotient_digest": "c" * 64,
+            "selector_vars": [],
+            "fixed_word": None,
+            "problem_spec": {"width": 12},
+        }
+        cand_rup = solve_structured_cnf_v1_0(enc)
+        cert_rup = verify_proof_candidate_via_vl64(cand_rup)
+        self.assertTrue(cert_rup["verified"])
+        self.assertEqual(cert_rup["epistemic_status"], "WITNESS_GROUNDED")
+        self.assertEqual(cert_rup["belnap_status"], "true")
+
+        # Tamper RUP proof (drop empty clause / corrupt first line) -> VL-64 must reject!
+        bad_rup = copy.deepcopy(cand_rup)
+        bad_rup["proof_text"] = "1 0\n0\n"
+        bad_rup["proof_sha256"] = hashlib.sha256(bad_rup["proof_text"].encode("ascii")).hexdigest()
+        with self.assertRaises(ValueError):
+            verify_proof_candidate_via_vl64(bad_rup)
+
+        # Tamper LRAT hint -> VL-64 must reject!
+        cand_lrat = solve_structured_cnf_v1_1(enc)
+        cert_lrat = verify_proof_candidate_via_vl64(cand_lrat)
+        self.assertTrue(cert_lrat["verified"])
+        bad_lrat = copy.deepcopy(cand_lrat)
+        bad_lrat["proof_text"] = "999 0 1 0\n"
+        bad_lrat["proof_sha256"] = hashlib.sha256(bad_lrat["proof_text"].encode("ascii")).hexdigest()
+        with self.assertRaises(ValueError):
+            verify_proof_candidate_via_vl64(bad_lrat)
+
+        # Forged SAT assignment falsifying a clause -> Peer 3 must reject!
+        sat_cnf = "p cnf 2 2\n1 2 0\n-1 -2 0\n"
+        sat_sha = hashlib.sha256(sat_cnf.encode("ascii")).hexdigest()
+        forged_sat = {
+            "schema": PROOF_CANDIDATE_SCHEMA,
+            "problem_id": "forged-sat",
+            "verdict": "SAT",
+            "dimacs_cnf": sat_cnf,
+            "cnf_sha256": sat_sha,
+            "proof_format": "sat-witness",
+            "proof_text": "",
+            "proof_sha256": "0" * 64,
+            "satisfying_assignment": {"1": True, "2": True},
+            "decoded_control_word": [],
+            "exact_q_evidence": {
+                "schema": "ifs.exact-q-structural-evidence.v1",
+                "quotient_compression_ratio": {"num": 1, "den": 2},
+                "clause_to_var_ratio": {"num": 1, "den": 1},
+                "core_clause_ratio": {"num": 1, "den": 1},
+                "proof_step_retention_ratio": {"num": 0, "den": 1},
+            },
+            "encoding_digest": "a" * 64,
+            "candidate_digest": "b" * 64,
+            "source_digest": "c" * 64,
+            "quotient_digest": "d" * 64,
+            "ambient_width": 4,
+            "quotient_dimension": 2,
+        }
+        with self.assertRaises(ValueError):
+            verify_proof_candidate_via_vl64(forged_sat)
+
+
+class CapabilityEnvelopeProtocolTests(unittest.TestCase):
+    def test_14_fields_digest_tamper_and_dag_validation(self) -> None:
+        self.assertEqual(len(REQUIRED_CAPABILITY_FIELDS), 14)
+        envs = build_ifs_peer_envelopes(IFS_ROOT)
+        p2 = envs["ifs.rup-solver.exact-q-reducer@1.0.0"]
+        p3 = envs["vl64.unsat-proof.independent-verifier@1.0.0"]
+
+        for env in envs.values():
+            self.assertEqual(env["schema"], CAPABILITY_ENVELOPE_SCHEMA)
+            self.assertEqual(set(env.keys()) - {"schema"}, set(REQUIRED_CAPABILITY_FIELDS))
+            self.assertEqual(env["provenance"]["envelope_sha256"], compute_envelope_sha256(env))
+            validate_capability_envelope(env, artifact_root=IFS_ROOT, require_verified_evidence=True)
+
+        # Missing every required top-level field individually fails closed.
+        for field in sorted(REQUIRED_CAPABILITY_FIELDS | {"schema"}):
+            with self.subTest(missing=field):
+                broken = copy.deepcopy(p2)
+                del broken[field]
+                with self.assertRaises(CapabilityProtocolError):
+                    validate_capability_envelope(broken, artifact_root=IFS_ROOT)
+
+        # Float rejected.
+        f_env = copy.deepcopy(p2)
+        f_env["resource_requirements"]["max_time_ms"] = 10.5
+        with self.assertRaises(CapabilityProtocolError):
+            validate_capability_envelope(f_env, artifact_root=IFS_ROOT)
+
+        # Cycle detection in dependency DAG.
+        c1 = copy.deepcopy(p2)
+        c2 = copy.deepcopy(p3)
+        c1["dependencies"] = [{"identity": c2["identity"], "version_constraint": ">=1.0.0"}]
+        c2["dependencies"] = [{"identity": c1["identity"], "version_constraint": ">=1.0.0"}]
+        c1 = seal_capability_envelope(c1)
+        c2 = seal_capability_envelope(c2)
+        with self.assertRaises(CapabilityProtocolError):
+            validate_dependency_dag({c1["identity"]: c1, c2["identity"]: c2})
+
+    def test_broken_contract_composition_refused_fail_closed(self) -> None:
+        hub = CapabilityExchangeHub()
+        hub.discover_from_repositories([NC_ROOT, IFS_ROOT], strict=True)
+        # No single peer solves the composite intention alone.
+        self.assertFalse(
+            hub.can_single_peer_solve(
+                input_schema="nc.affine-reachability-problem.v1",
+                output_schema="vl.certified-reachability-verdict.v1",
+                required_invariants=("zero_float", "independent_vl64_verified"),
+            )
+        )
+        # Asking for an impossible output schema fails closed.
+        with self.assertRaises(CapabilityProtocolError):
+            hub.plan_composition(
+                target_intention="nonexistent",
+                input_schema="nc.affine-reachability-problem.v1",
+                output_schema="vl.nonexistent-schema.v9",
+            )
+        # Asking for an invariant no peer provides fails closed.
+        with self.assertRaises(CapabilityProtocolError):
+            hub.plan_composition(
+                target_intention="impossible_invariant",
+                input_schema="nc.affine-reachability-problem.v1",
+                output_schema="vl.certified-reachability-verdict.v1",
+                required_invariants=("zero_float", "quantum_verified_by_magic"),
+            )
+
+
+class ExperimentCEndToEndAndChallengeTests(unittest.TestCase):
+    def test_experiment_c_full_lifecycle_in_isolated_target(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = run_experiment_c(
+                ifs_repo_root=IFS_ROOT,
+                nc_repo_root=NC_ROOT,
+                target_install_repo=root / "target_nc",
+                emergent_export_dir=root / "emergent_ifs",
+                write_peer_manifests=False,
+            )
+            self.assertFalse(report["single_peer_capable"])
+            self.assertEqual(len(report["composed_stages"]), 3)
+            self.assertEqual(
+                [s["source_repository"] for s in report["composed_stages"]],
+                ["Kier73/Navigable-Compute", "Kier73/In-Formation-Space", "Kier73/VL-64"],
+            )
+            # v1.0.0 unseen instances verified.
+            v10 = {r["problem_id"]: r for r in report["v1_0_unseen_results"]}
+            self.assertEqual(v10["expc-unseen-24b-unsat-h4"]["verdict"], "UNSAT")
+            self.assertEqual(v10["expc-unseen-32b-unsat-h4"]["verdict"], "UNSAT")
+            self.assertEqual(v10["expc-unseen-24b-sat-h4"]["verdict"], "SAT")
+            self.assertTrue(v10["expc-unseen-24b-sat-h4"]["ambient_sat_verified"])
+            self.assertTrue(all(r["verified"] for r in v10.values()))
+
+            # Challenge promotion v1.0.0 -> v1.1.0 verified with real step + core reduction.
+            promo = report["challenge_promotion"]
+            self.assertTrue(promo["accepted"])
+            self.assertEqual(promo["promoted_version"], "1.1.0")
+            self.assertIn("lrat_hint_indexed_proof", promo["metrics"]["added_invariants"])
+            self.assertGreater(promo["metrics"]["step_reduction"], 0)
+            self.assertTrue(promo["metrics"]["core_clause_ratio_improved"])
+
+            # v1.1.0 unseen + horizon-5 challenge instance verified in LRAT mode via VL-64.
+            v11 = {r["problem_id"]: r for r in report["v1_1_unseen_results"]}
+            self.assertEqual(v11["expc-challenge-32b-unsat-h5"]["verdict"], "UNSAT")
+            self.assertEqual(v11["expc-challenge-32b-unsat-h5"]["proof_format"], "lrat")
+            self.assertTrue(v11["expc-challenge-32b-unsat-h5"]["verified"])
+
+            # Verify ledger continuity inside target_nc.
+            if str(NC_ROOT) not in sys.path:
+                sys.path.insert(0, str(NC_ROOT))
+            from navigable_compute.capability_registry import verify_provenance_ledger
+
+            ledger = (
+                root
+                / "target_nc"
+                / "capabilities"
+                / "inherited"
+                / EMERGENT_IDENTITY
+                / "provenance-ledger.jsonl"
+            )
+            entries = verify_provenance_ledger(ledger)
+            self.assertEqual(len(entries), 2)
+            self.assertEqual(entries[0]["capability_version"], "1.0.0")
+            self.assertEqual(entries[1]["capability_version"], "1.1.0")
+            self.assertEqual(entries[1]["supersedes"], entries[0]["envelope_sha256"])
+
+    def test_adversarial_challenges_all_rejected_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            hub = CapabilityExchangeHub()
+            hub.discover_from_repositories([NC_ROOT, IFS_ROOT], strict=True)
+            plan = hub.plan_composition(
+                target_intention="certify_affine_reachability_obstruction",
+                input_schema="nc.affine-reachability-problem.v1",
+                output_schema="vl.certified-reachability-verdict.v1",
+                required_invariants=("zero_float", "independent_vl64_verified"),
+            )
+            ref_unsat = build_coupled_affine_problem(
+                problem_id="adv-ref-16b-unsat",
+                width=16,
+                horizon=3,
+                initial_obs_bits=0b0000,
+                target_observation=0b0001,
+                latent_seed_bits=0x1230,
+            )
+            ref_sat = build_coupled_affine_problem(
+                problem_id="adv-ref-16b-sat",
+                width=16,
+                horizon=3,
+                initial_obs_bits=0b0000,
+                target_observation=0b0110,
+                latent_seed_bits=0x1230,
+            )
+            base_dir = t / "base"
+            base_env, _ = hub.synthesize_emergent_capability(
+                plan,
+                emergent_identity=EMERGENT_IDENTITY,
+                version="1.0.0",
+                workspace_output_root=base_dir,
+                verification_inputs=[ref_unsat, ref_sat],
+            )
+
+            # 1. Version downgrade -> INVALID_VERSION_PROGRESSION.
+            down_env = copy.deepcopy(base_env)
+            down_env["version"] = "0.9.0"
+            down_env = seal_capability_envelope(down_env)
+            out1 = evaluate_challenge(
+                base_envelope=base_env,
+                base_artifact_root=base_dir,
+                challenge=CapabilityChallenge(
+                    "Kier73/PeerX", "1" * 40, EMERGENT_IDENTITY, "1.0.0", down_env, base_dir, (), ()
+                ),
+                reference_inputs=[ref_unsat],
+            )
+            self.assertFalse(out1.accepted)
+            self.assertEqual(out1.rejection_reason, "INVALID_VERSION_PROGRESSION")
+
+            # 2. Same code bumped to 1.0.1 with no improvement -> NO_VERIFIED_IMPROVEMENT.
+            noop_env = copy.deepcopy(base_env)
+            noop_env["version"] = "1.0.1"
+            noop_env = seal_capability_envelope(noop_env)
+            out2 = evaluate_challenge(
+                base_envelope=base_env,
+                base_artifact_root=base_dir,
+                challenge=CapabilityChallenge(
+                    "Kier73/PeerX", "2" * 40, EMERGENT_IDENTITY, "1.0.0", noop_env, base_dir, (), ()
+                ),
+                reference_inputs=[ref_unsat],
+            )
+            self.assertFalse(out2.accepted)
+            self.assertEqual(out2.rejection_reason, "NO_VERIFIED_IMPROVEMENT")
+
+            # 3. Contract-breaking candidate -> CONTRACT_INCOMPATIBLE.
+            bad_contract = copy.deepcopy(base_env)
+            bad_contract["version"] = "1.1.0"
+            bad_contract["output_contract"]["provided_fields"] = ["schema", "verdict"]
+            bad_contract = seal_capability_envelope(bad_contract)
+            out3 = evaluate_challenge(
+                base_envelope=base_env,
+                base_artifact_root=base_dir,
+                challenge=CapabilityChallenge(
+                    "Kier73/PeerX", "3" * 40, EMERGENT_IDENTITY, "1.0.0", bad_contract, base_dir, (), ()
+                ),
+                reference_inputs=[ref_unsat],
+            )
+            self.assertFalse(out3.accepted)
+            self.assertEqual(out3.rejection_reason, "CONTRACT_INCOMPATIBLE")
+
+            # 4. Real executable candidate emitting float -> VERIFICATION_FAILED.
+            float_dir = t / "float_cand"
+            (float_dir / "artifacts").mkdir(parents=True)
+            float_py = float_dir / "artifacts" / "bad_float.py"
+            float_py.write_bytes(
+                b"def run_emergent_capability(payload):\n"
+                b"    return {'schema': 'vl.certified-reachability-verdict.v1', 'score': 0.5}\n"
+            )
+            f_sha, f_sz = file_sha256(float_py)
+            float_env = copy.deepcopy(base_env)
+            float_env["version"] = "1.1.0"
+            float_env["invariants"] = sorted({*float_env["invariants"], "extra_fake_inv"})
+            float_env["executable_artifacts"] = [{
+                "artifact_id": "bad-float",
+                "kind": "python-module",
+                "path": "artifacts/bad_float.py",
+                "entrypoint": "run_emergent_capability",
+                "sha256": f_sha,
+                "size_bytes": f_sz,
+            }]
+            float_env = seal_capability_envelope(float_env)
+            out4 = evaluate_challenge(
+                base_envelope=base_env,
+                base_artifact_root=base_dir,
+                challenge=CapabilityChallenge(
+                    "Kier73/PeerX", "4" * 40, EMERGENT_IDENTITY, "1.0.0", float_env, float_dir, (), ()
+                ),
+                reference_inputs=[ref_unsat],
+            )
+            self.assertFalse(out4.accepted)
+            self.assertEqual(out4.rejection_reason, "VERIFICATION_FAILED")
+
+            # 5. Real executable candidate forging SAT verdict on UNSAT input -> BEHAVIORAL_REGRESSION.
+            flip_dir = t / "flip_cand"
+            (flip_dir / "artifacts").mkdir(parents=True)
+            flip_py = flip_dir / "artifacts" / "flip_verdict.py"
+            flip_py.write_bytes(
+                b"def run_emergent_capability(payload):\n"
+                b"    return {\n"
+                b"        'schema': 'vl.certified-reachability-verdict.v1',\n"
+                b"        'problem_id': payload.get('problem_id', 'x'),\n"
+                b"        'verdict': 'SAT',\n"
+                b"        'verified': True,\n"
+                b"        'epistemic_status': 'WITNESS_GROUNDED',\n"
+                b"        'belnap_status': 'true',\n"
+                b"        'proof_format': 'sat-witness',\n"
+                b"        'proof_steps': 1,\n"
+                b"        'cnf_sha256': '1'*64,\n"
+                b"        'encoding_digest': '2'*64,\n"
+                b"        'candidate_digest': '3'*64,\n"
+                b"        'source_digest': '4'*64,\n"
+                b"        'quotient_digest': '5'*64,\n"
+                b"        'ambient_width': payload['width'],\n"
+                b"        'quotient_dimension': 4,\n"
+                b"        'decoded_control_word': [],\n"
+                b"        'exact_q_evidence': {},\n"
+                b"        'vl64_source_revision': '0'*40,\n"
+                b"        'vl64_micro_proof_sha256': '6'*64,\n"
+                b"        'vl64_receipt': {'status': 'VERIFIED', 'verified': True, 'format': 'sat-witness'},\n"
+                b"        'receipt_digest': '7'*64,\n"
+                b"    }\n"
+            )
+            fl_sha, fl_sz = file_sha256(flip_py)
+            flip_env = copy.deepcopy(base_env)
+            flip_env["version"] = "1.1.0"
+            flip_env["invariants"] = sorted({*flip_env["invariants"], "extra_fake_inv"})
+            flip_env["executable_artifacts"] = [{
+                "artifact_id": "flip-verdict",
+                "kind": "python-module",
+                "path": "artifacts/flip_verdict.py",
+                "entrypoint": "run_emergent_capability",
+                "sha256": fl_sha,
+                "size_bytes": fl_sz,
+            }]
+            flip_env = seal_capability_envelope(flip_env)
+            out5 = evaluate_challenge(
+                base_envelope=base_env,
+                base_artifact_root=base_dir,
+                challenge=CapabilityChallenge(
+                    "Kier73/PeerX", "5" * 40, EMERGENT_IDENTITY, "1.0.0", flip_env, flip_dir, (), ()
+                ),
+                reference_inputs=[ref_unsat],
+            )
+            self.assertFalse(out5.accepted)
+            self.assertEqual(out5.rejection_reason, "BEHAVIORAL_REGRESSION")
+
+            # 6. Materialization rejects unverified envelope fail-closed.
+            unv = copy.deepcopy(base_env)
+            unv["verification_evidence"]["status"] = "UNVERIFIED"
+            unv = seal_capability_envelope(unv)
+            with self.assertRaises(CapabilityProtocolError):
+                materialize_capability(
+                    envelope=unv,
+                    source_artifact_root=base_dir,
+                    target_repo_root=t / "bad_target",
+                )
+
+    def test_lf_line_endings_preserved_across_all_new_ifs_files(self) -> None:
+        checked = [
+            IFS_ROOT / "ifs_verify" / "__init__.py",
+            IFS_ROOT / "ifs_verify" / "cdcl_rup_solver.py",
+            IFS_ROOT / "ifs_verify" / "peer_capabilities.py",
+            IFS_ROOT / "ifs_verify" / "capability_inheritance.py",
+            IFS_ROOT / "ifs_verify" / "experiment_c.py",
+            IFS_ROOT / "ifs_verify" / "test_capability_inheritance.py",
+            *sorted((IFS_ROOT / "capabilities").rglob("*.json")),
+            *sorted((IFS_ROOT / "capabilities").rglob("*.py")),
+        ]
+        self.assertGreaterEqual(len(checked), 10)
+        for path in checked:
+            raw = path.read_bytes()
+            self.assertEqual(raw.count(b"\r\n"), 0, f"CRLF found in {path}")
+            self.assertTrue(raw.endswith(b"\n"), f"missing trailing LF in {path}")
+
+        # Also verify round-trip write_canonical_json_lf is LF-only.
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "lf_check.json"
+            write_canonical_json_lf(p, {"ok": True, "n": 42})
+            b = p.read_bytes()
+            self.assertEqual(b.count(b"\r\n"), 0)
+            self.assertTrue(b.endswith(b"\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()

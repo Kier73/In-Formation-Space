@@ -1,0 +1,166 @@
+{
+  "compatibility": {
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "protocol_version": "vl.capability-envelope.v1",
+    "python_min": "3.10",
+    "zero_float_wire": true
+  },
+  "dependencies": [],
+  "executable_artifacts": [
+    {
+      "artifact_id": "ifs-peer2-lrat-v1-1",
+      "entrypoint": "solve_structured_cnf_v1_1",
+      "id": "ifs-peer2-lrat-v1-1",
+      "kind": "python_module",
+      "path": "ifs_verify/peer_capabilities.py",
+      "sha256": "1b655731433bef3e16d98046cfebf5e91879e8f1e92332db972f5c69b1a41e1a",
+      "size_bytes": 16091
+    },
+    {
+      "artifact_id": "ifs-cdcl-lrat-solver-py",
+      "entrypoint": "solve_cnf_lrat_trimmed",
+      "id": "ifs-cdcl-lrat-solver-py",
+      "kind": "python_module",
+      "path": "ifs_verify/cdcl_rup_solver.py",
+      "sha256": "e9279c8017fbc990e0990410f64dd3bd792754e11625fb84c2bb79e1dff11d5e",
+      "size_bytes": 21187
+    }
+  ],
+  "identity": "ifs.rup-solver.exact-q-reducer",
+  "input_contract": {
+    "field_types": {
+      "ambient_width": "int",
+      "cnf_sha256": "str",
+      "dimacs_cnf": "str",
+      "encoding_digest": "str",
+      "problem_id": "str",
+      "problem_spec": "dict",
+      "quotient_digest": "str",
+      "quotient_dimension": "int",
+      "schema": "str",
+      "source_digest": "str"
+    },
+    "media_type": "application/json",
+    "required_fields": [
+      "ambient_width",
+      "cnf_sha256",
+      "dimacs_cnf",
+      "encoding_digest",
+      "problem_id",
+      "problem_spec",
+      "quotient_digest",
+      "quotient_dimension",
+      "schema",
+      "source_digest"
+    ],
+    "required_invariants": [
+      "content_addressed",
+      "zero_float"
+    ],
+    "schema": "vl.structured-cnf-encoding.v1"
+  },
+  "intention": "solve_structured_cnf_with_trimmed_lrat_proof_and_exact_q_evidence",
+  "invariants": [
+    "content_addressed",
+    "deterministic",
+    "exact_q_rational_evidence",
+    "fail_closed",
+    "lrat_hint_indexed_proof",
+    "zero_float"
+  ],
+  "output_contract": {
+    "field_types": {
+      "ambient_width": "int",
+      "candidate_digest": "str",
+      "cnf_sha256": "str",
+      "decoded_control_word": "list",
+      "dimacs_cnf": "str",
+      "encoding_digest": "str",
+      "epistemic_status": "str",
+      "exact_q_evidence": "dict",
+      "problem_id": "str",
+      "problem_spec": "dict",
+      "proof_format": "str",
+      "proof_sha256": "str",
+      "proof_steps": "int",
+      "proof_text": "str",
+      "prover_version": "str",
+      "quotient_digest": "str",
+      "quotient_dimension": "int",
+      "satisfying_assignment": "dict",
+      "schema": "str",
+      "source_digest": "str",
+      "verdict": "str"
+    },
+    "guaranteed_invariants": [
+      "content_addressed",
+      "deterministic",
+      "exact_q_rational_evidence",
+      "fail_closed",
+      "lrat_hint_indexed_proof",
+      "zero_float"
+    ],
+    "media_type": "application/json",
+    "provided_fields": [
+      "ambient_width",
+      "candidate_digest",
+      "cnf_sha256",
+      "decoded_control_word",
+      "dimacs_cnf",
+      "encoding_digest",
+      "epistemic_status",
+      "exact_q_evidence",
+      "problem_id",
+      "problem_spec",
+      "proof_format",
+      "proof_sha256",
+      "proof_steps",
+      "proof_text",
+      "prover_version",
+      "quotient_digest",
+      "quotient_dimension",
+      "satisfying_assignment",
+      "schema",
+      "source_digest",
+      "verdict"
+    ],
+    "schema": "ifs.proof-candidate.v1"
+  },
+  "provenance": {
+    "created_by": "ifs_verify.capability_inheritance",
+    "envelope_sha256": "1913f24be1ad7473d9530b1cb92fb98c0fd0df42b931491b0deff130d2313bac",
+    "lineage_kind": "refined_challenge_upgrade",
+    "parent_capabilities": [],
+    "producer": "Kier73/In-Formation-Space",
+    "supersedes": "2c941f1ee615ed3bd0534a989648d95530dc775e662e895655df046a9a8ce58e"
+  },
+  "resource_requirements": {
+    "external_packages": [],
+    "max_memory_mb": 64,
+    "max_time_ms": 3000,
+    "network_required": false
+  },
+  "schema": "vl.capability-envelope.v1",
+  "source_repository": "Kier73/In-Formation-Space",
+  "source_revision": "88c6310f4de4446794b54059686efa3245c6777f",
+  "verification_evidence": {
+    "checks_passed": 1,
+    "evidence_digest": "1e90176aef2456fdbe95bf12627cfee8e647e13aaccbc5f579d5ca447dd13457",
+    "status": "VERIFIED",
+    "test_vectors": [
+      {
+        "name": "selftest-unsat-4c-lrat",
+        "proof_format": "lrat",
+        "proof_steps": 2,
+        "verdict": "UNSAT",
+        "vl64_receipt_digest": "7f93b35b02cf08b8f424afe26d16edb819c4427e420a3e41fc0c70ff5b55cdbc"
+      }
+    ],
+    "verifier": "vld64.micro_proof.verify_unsat_proof"
+  },
+  "version": "1.1.0"
+}

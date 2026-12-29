@@ -1,0 +1,179 @@
+{
+  "compatibility": {
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "protocol_version": "vl.capability-envelope.v1",
+    "python_min": "3.10",
+    "zero_float_wire": true
+  },
+  "dependencies": [],
+  "executable_artifacts": [
+    {
+      "artifact_id": "vl64-independent-verifier-bridge",
+      "entrypoint": "verify_proof_candidate_via_vl64",
+      "id": "vl64-independent-verifier-bridge",
+      "kind": "python_module",
+      "path": "ifs_verify/peer_capabilities.py",
+      "sha256": "1b655731433bef3e16d98046cfebf5e91879e8f1e92332db972f5c69b1a41e1a",
+      "size_bytes": 16091
+    },
+    {
+      "artifact_id": "ifs-cdcl-support-module",
+      "entrypoint": "parse_dimacs_cnf",
+      "id": "ifs-cdcl-support-module",
+      "kind": "python_module",
+      "path": "ifs_verify/cdcl_rup_solver.py",
+      "sha256": "e9279c8017fbc990e0990410f64dd3bd792754e11625fb84c2bb79e1dff11d5e",
+      "size_bytes": 21187
+    }
+  ],
+  "identity": "vl64.unsat-proof.independent-verifier",
+  "input_contract": {
+    "field_types": {
+      "ambient_width": "int",
+      "candidate_digest": "str",
+      "cnf_sha256": "str",
+      "dimacs_cnf": "str",
+      "encoding_digest": "str",
+      "exact_q_evidence": "dict",
+      "problem_id": "str",
+      "proof_format": "str",
+      "proof_sha256": "str",
+      "proof_text": "str",
+      "quotient_digest": "str",
+      "quotient_dimension": "int",
+      "satisfying_assignment": "dict",
+      "schema": "str",
+      "source_digest": "str",
+      "verdict": "str"
+    },
+    "media_type": "application/json",
+    "required_fields": [
+      "ambient_width",
+      "candidate_digest",
+      "cnf_sha256",
+      "dimacs_cnf",
+      "encoding_digest",
+      "exact_q_evidence",
+      "problem_id",
+      "proof_format",
+      "proof_sha256",
+      "proof_text",
+      "quotient_digest",
+      "quotient_dimension",
+      "satisfying_assignment",
+      "schema",
+      "source_digest",
+      "verdict"
+    ],
+    "required_invariants": [
+      "content_addressed",
+      "exact_q_rational_evidence",
+      "zero_float"
+    ],
+    "schema": "ifs.proof-candidate.v1"
+  },
+  "intention": "independently_certify_unsat_or_sat_proof_via_vl64_micro_proof",
+  "invariants": [
+    "content_addressed",
+    "deterministic",
+    "fail_closed",
+    "independent_vl64_verified",
+    "zero_float"
+  ],
+  "output_contract": {
+    "field_types": {
+      "ambient_width": "int",
+      "belnap_status": "str",
+      "candidate_digest": "str",
+      "cnf_sha256": "str",
+      "decoded_control_word": "list",
+      "encoding_digest": "str",
+      "epistemic_status": "str",
+      "exact_q_evidence": "dict",
+      "problem_id": "str",
+      "proof_format": "str",
+      "proof_steps": "int",
+      "quotient_digest": "str",
+      "quotient_dimension": "int",
+      "receipt_digest": "str",
+      "schema": "str",
+      "source_digest": "str",
+      "verdict": "str",
+      "verified": "bool",
+      "vl64_micro_proof_sha256": "str",
+      "vl64_receipt": "dict",
+      "vl64_source_revision": "str"
+    },
+    "guaranteed_invariants": [
+      "content_addressed",
+      "deterministic",
+      "exact_q_rational_evidence",
+      "fail_closed",
+      "independent_vl64_verified",
+      "zero_float"
+    ],
+    "media_type": "application/json",
+    "provided_fields": [
+      "ambient_width",
+      "belnap_status",
+      "candidate_digest",
+      "cnf_sha256",
+      "decoded_control_word",
+      "encoding_digest",
+      "epistemic_status",
+      "exact_q_evidence",
+      "problem_id",
+      "proof_format",
+      "proof_steps",
+      "quotient_digest",
+      "quotient_dimension",
+      "receipt_digest",
+      "schema",
+      "source_digest",
+      "verdict",
+      "verified",
+      "vl64_micro_proof_sha256",
+      "vl64_receipt",
+      "vl64_source_revision"
+    ],
+    "schema": "vl.certified-reachability-verdict.v1"
+  },
+  "provenance": {
+    "created_by": "ifs_verify.capability_inheritance",
+    "envelope_sha256": "a34f4da0cda2b21de2834400dbd9f3156775ccaba9da94a881fbc94835f22af4",
+    "lineage_kind": "atomic_peer",
+    "parent_capabilities": [],
+    "producer": "Kier73/In-Formation-Space",
+    "supersedes": null
+  },
+  "resource_requirements": {
+    "external_packages": [],
+    "max_memory_mb": 32,
+    "max_time_ms": 1000,
+    "network_required": false
+  },
+  "schema": "vl.capability-envelope.v1",
+  "source_repository": "Kier73/VL-64",
+  "source_revision": "083fb608452c828aad0467874ec26c8413f02806",
+  "verification_evidence": {
+    "checks_passed": 2,
+    "evidence_digest": "68ef94beafa32622bf8f8c1484f6177229f5daedc9fb1269fed3871ae798a2ba",
+    "status": "VERIFIED",
+    "test_vectors": [
+      {
+        "name": "vl64-rup-selftest",
+        "receipt_digest": "e87bf5eb140e9ad204f2a6b2fa6f9d66c232053e6b45f503e0c49afa85449898"
+      },
+      {
+        "name": "vl64-lrat-selftest",
+        "receipt_digest": "7f93b35b02cf08b8f424afe26d16edb819c4427e420a3e41fc0c70ff5b55cdbc"
+      }
+    ],
+    "verifier": "vld64.micro_proof.verify_unsat_proof"
+  },
+  "version": "1.0.0"
+}

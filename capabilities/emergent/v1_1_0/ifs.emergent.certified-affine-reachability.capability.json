@@ -1,0 +1,240 @@
+{
+  "compatibility": {
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "protocol_version": "vl.capability-envelope.v1",
+    "python_min": "3.10",
+    "zero_float_wire": true
+  },
+  "dependencies": [
+    {
+      "envelope_sha256": "1913f24be1ad7473d9530b1cb92fb98c0fd0df42b931491b0deff130d2313bac",
+      "identity": "ifs.rup-solver.exact-q-reducer",
+      "source_repository": "Kier73/In-Formation-Space",
+      "version_constraint": ">=1.1.0,<2.0.0"
+    },
+    {
+      "envelope_sha256": "51711a07e932eeba34344fb1af32bd3dc31fbe78eaf9c12c2c887a062cf6d3a9",
+      "identity": "nc.quotient-obstruction.cnf-encoder",
+      "source_repository": "Kier73/Navigable-Compute",
+      "version_constraint": ">=1.0.0,<2.0.0"
+    },
+    {
+      "envelope_sha256": "a34f4da0cda2b21de2834400dbd9f3156775ccaba9da94a881fbc94835f22af4",
+      "identity": "vl64.unsat-proof.independent-verifier",
+      "source_repository": "Kier73/VL-64",
+      "version_constraint": ">=1.0.0,<2.0.0"
+    }
+  ],
+  "executable_artifacts": [
+    {
+      "artifact_id": "ifs.emergent.certified-affine-reachability-v1.1.0",
+      "entrypoint": "run_emergent_capability",
+      "id": "ifs.emergent.certified-affine-reachability-v1.1.0",
+      "kind": "python_module",
+      "path": "artifacts/ifs_emergent_certified_affine_reachability_v1_1_0.py",
+      "sha256": "84f6a7ff3dd6eece2996b00a2c5858bae29e51008d2ca87854bcd0a28d1c0025",
+      "size_bytes": 6987
+    },
+    {
+      "artifact_id": "stage-0-nc.quotient-obstruction.cnf-encoder",
+      "entrypoint": "navigable_compute.peer_capabilities:encode_affine_reachability_to_cnf",
+      "id": "stage-0-nc.quotient-obstruction.cnf-encoder",
+      "kind": "python_module",
+      "path": "artifacts/stages/stage_0_peer_capabilities.py",
+      "sha256": "319a675be7558c4649870036b6c7c5357d90845ed6a97f71083d856cc2d7088c",
+      "size_bytes": 28191
+    },
+    {
+      "artifact_id": "support-cdcl_rup_solver-e9279c80",
+      "entrypoint": "solve_cnf_lrat_trimmed",
+      "id": "support-cdcl_rup_solver-e9279c80",
+      "kind": "python_module",
+      "path": "artifacts/stages/cdcl_rup_solver.py",
+      "sha256": "e9279c8017fbc990e0990410f64dd3bd792754e11625fb84c2bb79e1dff11d5e",
+      "size_bytes": 21187
+    },
+    {
+      "artifact_id": "stage-1-ifs.rup-solver.exact-q-reducer",
+      "entrypoint": "solve_structured_cnf_v1_1",
+      "id": "stage-1-ifs.rup-solver.exact-q-reducer",
+      "kind": "python_module",
+      "path": "artifacts/stages/stage_1_peer_capabilities.py",
+      "sha256": "1b655731433bef3e16d98046cfebf5e91879e8f1e92332db972f5c69b1a41e1a",
+      "size_bytes": 16091
+    },
+    {
+      "artifact_id": "stage-2-vl64.unsat-proof.independent-verifier",
+      "entrypoint": "verify_proof_candidate_via_vl64",
+      "id": "stage-2-vl64.unsat-proof.independent-verifier",
+      "kind": "python_module",
+      "path": "artifacts/stages/stage_2_peer_capabilities.py",
+      "sha256": "1b655731433bef3e16d98046cfebf5e91879e8f1e92332db972f5c69b1a41e1a",
+      "size_bytes": 16091
+    }
+  ],
+  "identity": "ifs.emergent.certified-affine-reachability",
+  "input_contract": {
+    "field_types": {
+      "generators": "list",
+      "horizon": "int",
+      "initial_state": "int",
+      "observer_rows": "list",
+      "schema": "str",
+      "target_observation": "int",
+      "width": "int"
+    },
+    "media_type": "application/json",
+    "required_fields": [
+      "generators",
+      "horizon",
+      "initial_state",
+      "observer_rows",
+      "schema",
+      "target_observation",
+      "width"
+    ],
+    "required_invariants": [
+      "zero_float"
+    ],
+    "schema": "nc.affine-reachability-problem.v1"
+  },
+  "intention": "certify_affine_reachability_obstruction",
+  "invariants": [
+    "content_addressed",
+    "deterministic",
+    "exact_gf2_krylov_quotient",
+    "exact_q_rational_evidence",
+    "fail_closed",
+    "independent_vl64_verified",
+    "lrat_hint_indexed_proof",
+    "monotone_lineage",
+    "zero_float"
+  ],
+  "output_contract": {
+    "field_types": {
+      "ambient_width": "int",
+      "belnap_status": "str",
+      "candidate_digest": "str",
+      "cnf_sha256": "str",
+      "decoded_control_word": "list",
+      "encoding_digest": "str",
+      "epistemic_status": "str",
+      "exact_q_evidence": "dict",
+      "problem_id": "str",
+      "proof_format": "str",
+      "proof_steps": "int",
+      "quotient_digest": "str",
+      "quotient_dimension": "int",
+      "receipt_digest": "str",
+      "schema": "str",
+      "source_digest": "str",
+      "verdict": "str",
+      "verified": "bool",
+      "vl64_micro_proof_sha256": "str",
+      "vl64_receipt": "dict",
+      "vl64_source_revision": "str"
+    },
+    "guaranteed_invariants": [
+      "content_addressed",
+      "deterministic",
+      "exact_gf2_krylov_quotient",
+      "exact_q_rational_evidence",
+      "fail_closed",
+      "independent_vl64_verified",
+      "lrat_hint_indexed_proof",
+      "monotone_lineage",
+      "zero_float"
+    ],
+    "media_type": "application/json",
+    "provided_fields": [
+      "ambient_width",
+      "belnap_status",
+      "candidate_digest",
+      "cnf_sha256",
+      "decoded_control_word",
+      "encoding_digest",
+      "epistemic_status",
+      "exact_q_evidence",
+      "problem_id",
+      "proof_format",
+      "proof_steps",
+      "quotient_digest",
+      "quotient_dimension",
+      "receipt_digest",
+      "schema",
+      "source_digest",
+      "verdict",
+      "verified",
+      "vl64_micro_proof_sha256",
+      "vl64_receipt",
+      "vl64_source_revision"
+    ],
+    "schema": "vl.certified-reachability-verdict.v1"
+  },
+  "provenance": {
+    "created_by": "ifs_verify.capability_inheritance.CapabilityExchangeHub",
+    "envelope_sha256": "3c1bf6bfc6f97180a4dc1fd7fe2c52f4d5e11760334853ce41fb5ce0e5277158",
+    "lineage_kind": "refined_challenge_upgrade",
+    "parent_capabilities": [
+      {
+        "envelope_sha256": "51711a07e932eeba34344fb1af32bd3dc31fbe78eaf9c12c2c887a062cf6d3a9",
+        "identity": "nc.quotient-obstruction.cnf-encoder",
+        "source_repository": "Kier73/Navigable-Compute",
+        "source_revision": "62860d60dbf610c402db6e4e52c8492445cf6254",
+        "version": "1.0.0"
+      },
+      {
+        "envelope_sha256": "1913f24be1ad7473d9530b1cb92fb98c0fd0df42b931491b0deff130d2313bac",
+        "identity": "ifs.rup-solver.exact-q-reducer",
+        "source_repository": "Kier73/In-Formation-Space",
+        "source_revision": "88c6310f4de4446794b54059686efa3245c6777f",
+        "version": "1.1.0"
+      },
+      {
+        "envelope_sha256": "a34f4da0cda2b21de2834400dbd9f3156775ccaba9da94a881fbc94835f22af4",
+        "identity": "vl64.unsat-proof.independent-verifier",
+        "source_repository": "Kier73/VL-64",
+        "source_revision": "083fb608452c828aad0467874ec26c8413f02806",
+        "version": "1.0.0"
+      }
+    ],
+    "producer": "Kier73/In-Formation-Space",
+    "supersedes": "b65cdf9ffdbe4d9576e0a468df6eff3c448afbc537af346fd44f7a2b1cbe66d4"
+  },
+  "resource_requirements": {
+    "external_packages": [],
+    "max_memory_mb": 160,
+    "max_time_ms": 6000,
+    "network_required": false
+  },
+  "schema": "vl.capability-envelope.v1",
+  "source_repository": "Kier73/In-Formation-Space",
+  "source_revision": "88c6310f4de4446794b54059686efa3245c6777f",
+  "verification_evidence": {
+    "checks_passed": 2,
+    "evidence_digest": "25e2a3fb26c0536967703cc1642088cb744b232f2617be56d98ddd7e97956c50",
+    "status": "VERIFIED",
+    "test_vectors": [
+      {
+        "problem_id": "expc-cal-16b-unsat",
+        "proof_format": "lrat",
+        "proof_steps": 8,
+        "receipt_digest": "f5818e3d9dced7db71ba894dab4296b2a8db4f46e078613f28ea5ed08f3f6b9a",
+        "verdict": "UNSAT"
+      },
+      {
+        "problem_id": "expc-cal-16b-sat",
+        "proof_format": "sat-witness",
+        "proof_steps": 128,
+        "receipt_digest": "6ed2208d863a0004206c5d4dd5122ab9760256d35c023c052ec386bb4cbfbfca",
+        "verdict": "SAT"
+      }
+    ],
+    "verifier": "ifs_verify.capability_inheritance+vld64.micro_proof"
+  },
+  "version": "1.1.0"
+}
