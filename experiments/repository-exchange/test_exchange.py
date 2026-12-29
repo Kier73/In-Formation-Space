@@ -149,7 +149,7 @@ class ExchangeTests(unittest.TestCase):
                 "source": source["repository"],
                 "target": target["repository"],
                 "interface_path": "tests/test_anf_synthesis.py",
-                "operation_name": "_source_ref_fingerprints",
+                "operation_name": "source_ref_fingerprints",
                 "operation_path": "intelligent_emulation/boolean_model_adapter.py",
                 "matching_parameter_names": ["locator", "media_type", "revision_strength"],
             },
@@ -161,6 +161,11 @@ class ExchangeTests(unittest.TestCase):
                 "pinned_ref": "e" * 40,
             },
         ]
+        # Public operation names may become handoff candidates; private helpers may not.
+        private_relations = [dict(item, operation_name="_source_ref_fingerprints")
+                             if item.get("relation") == "interface_to_callable_candidate" else item
+                             for item in relations]
+        self.assertEqual(capability_handoff_candidates(source, target, private_relations), [])
         candidate = capability_handoff_candidates(source, target, relations)[0]
         self.assertEqual(candidate["source_test_paths"], ["tests/test_anf_synthesis.py"])
         self.assertEqual(
