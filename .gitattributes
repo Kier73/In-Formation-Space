@@ -1,3 +1,4 @@
+.gitattributes text eol=lf
 capabilities/** text eol=lf
 ifs_verify/__init__.py text eol=lf
 ifs_verify/capability_inheritance.py text eol=lf
