@@ -5,3 +5,4 @@ ifs_verify/cdcl_rup_solver.py text eol=lf
 ifs_verify/experiment_c.py text eol=lf
 ifs_verify/peer_capabilities.py text eol=lf
 ifs_verify/test_capability_inheritance.py text eol=lf
+ifs_verify/test_compounding_hub.py text eol=lf

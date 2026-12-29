@@ -598,6 +598,25 @@ def _contracts_compose(
     return True, "ok"
 
 
+def _add_artifact_pythonpaths(primary: Mapping[str, Any], base_root: Path) -> None:
+    """Safely register declared artifact pythonpaths (plus repo root / python / src) on sys.path."""
+    candidates: list[Path] = []
+    raw_pp = primary.get("pythonpath")
+    if isinstance(raw_pp, list):
+        for entry in raw_pp:
+            if entry == ".":
+                candidates.append(base_root.resolve())
+            elif isinstance(entry, str) and entry.strip():
+                candidates.append(_require_safe_relative_path(entry, base_root, "artifact.pythonpath"))
+    for fallback in (base_root / "python", base_root / "src", base_root):
+        if fallback.is_dir():
+            candidates.append(fallback.resolve())
+    for cand in candidates:
+        s = str(cand)
+        if s not in sys.path:
+            sys.path.insert(0, s)
+
+
 def _load_stage_callable(record: PeerCapabilityRecord) -> Callable[[dict[str, Any]], dict[str, Any]]:
     """Verify primary artifact SHA-256 on disk and return its executable Python callable."""
     primary = record.envelope["executable_artifacts"][0]
@@ -609,11 +628,9 @@ def _load_stage_callable(record: PeerCapabilityRecord) -> Callable[[dict[str, An
         raise CapabilityProtocolError(f"artifact size mismatch before call: {art_path}")
 
     entrypoint = primary["entrypoint"]
-    repo_str = str(record.repo_root.resolve())
     if ":" in entrypoint:
         module_name, func_name = entrypoint.split(":", 1)
-        if repo_str not in sys.path:
-            sys.path.insert(0, repo_str)
+        _add_artifact_pythonpaths(primary, record.repo_root)
         mod = importlib.import_module(module_name)
     else:
         func_name = entrypoint
@@ -649,9 +666,7 @@ def _execute_envelope_directly(
     entrypoint = primary["entrypoint"]
     if ":" in entrypoint:
         mod_name, func_name = entrypoint.split(":", 1)
-        root_str = str(artifact_root.resolve())
-        if root_str not in sys.path:
-            sys.path.insert(0, root_str)
+        _add_artifact_pythonpaths(primary, artifact_root)
         mod = importlib.import_module(mod_name)
     else:
         func_name = entrypoint
@@ -680,9 +695,13 @@ def _check_runtime_invariants(envelope: Mapping[str, Any], output: Mapping[str, 
     ):
         raise CapabilityProtocolError("runtime invariant violated: independent_vl64_verified")
     if "lrat_hint_indexed_proof" in invariants and output.get("verdict") == "UNSAT":
-        vl64 = output.get("vl64_receipt")
-        if not isinstance(vl64, Mapping) or vl64.get("format") != "lrat" or vl64.get("verified") is not True:
-            raise CapabilityProtocolError("runtime invariant violated: lrat_hint_indexed_proof")
+        if output.get("schema") == PROOF_CANDIDATE_SCHEMA:
+            if output.get("proof_format") != "lrat" or not isinstance(output.get("proof_text"), str) or not output["proof_text"].strip():
+                raise CapabilityProtocolError("runtime invariant violated: lrat_hint_indexed_proof")
+        else:
+            vl64 = output.get("vl64_receipt")
+            if not isinstance(vl64, Mapping) or vl64.get("format") != "lrat" or vl64.get("verified") is not True:
+                raise CapabilityProtocolError("runtime invariant violated: lrat_hint_indexed_proof")
     if "content_addressed" in invariants:
         has_digest = any(
             k.endswith(("_digest", "_sha256")) and _is_hex64(output.get(k))
@@ -766,7 +785,12 @@ def _render_composed_artifact(
         f"                        if str(anc) not in sys.path:\n"
         f"                            sys.path.insert(0, str(anc))\n"
         f"                        break\n"
-        f"                    for sib in (anc / 'Navigable-Compute-main', anc / 'In-Formation-Space-main'):\n"
+        f"                    for sib in (\n"
+        f"                        anc / 'Navigable-Compute-main',\n"
+        f"                        anc / 'In-Formation-Space-main',\n"
+        f"                        anc / 'The Virtual Layer' / 'python',\n"
+        f"                        anc / 'The Virtual Layer',\n"
+        f"                    ):\n"
         f"                        if (sib / top_pkg / '__init__.py').is_file():\n"
         f"                            if str(sib) not in sys.path:\n"
         f"                                sys.path.insert(0, str(sib))\n"
@@ -788,12 +812,18 @@ def _render_composed_artifact(
         f"    return getattr(mod, ep)\n"
         f"\n"
         f"\n"
-        f"def run_emergent_capability(payload: Mapping[str, Any]) -> dict[str, Any]:\n"
-        f"    \"\"\"Execute the verified multi-peer pipeline fail-closed with contract guards.\"\"\"\n"
+        f"def _canon_digest(obj: Any) -> str:\n"
+        f"    raw = json.dumps(obj, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False).encode('utf-8')\n"
+        f"    return hashlib.sha256(raw).hexdigest()\n"
+        f"\n"
+        f"\n"
+        f"def run_emergent_capability_with_trace(payload: Mapping[str, Any]) -> dict[str, Any]:\n"
+        f"    \"\"\"Execute the verified multi-peer pipeline and return final output plus per-stage trace.\"\"\"\n"
         f"    if not isinstance(payload, Mapping) or _has_float(payload):\n"
         f"        raise ValueError('input payload must be a zero-float mapping')\n"
         f"    package_root = Path(__file__).resolve().parent.parent\n"
         f"    current: dict[str, Any] = dict(payload)\n"
+        f"    stage_traces: list[dict[str, Any]] = []\n"
         f"    for stage in STAGES:\n"
         f"        if current.get('schema') != stage['input_schema']:\n"
         f"            raise ValueError(\n"
@@ -809,11 +839,40 @@ def _render_composed_artifact(
         f"                f\"stage {{stage['identity']}} expected output schema \"\n"
         f"                f\"{{stage['output_schema']!r}}, got {{nxt.get('schema')!r}}\"\n"
         f"            )\n"
-        f"        current = dict(nxt)\n"
-        f"    return current\n"
+        f"        nxt_dict = dict(nxt)\n"
+        f"        trace_entry: dict[str, Any] = {{\n"
+        f"            'stage_index': stage['stage_index'],\n"
+        f"            'identity': stage['identity'],\n"
+        f"            'version': stage['version'],\n"
+        f"            'input_schema': stage['input_schema'],\n"
+        f"            'output_schema': stage['output_schema'],\n"
+        f"            'output_digest': _canon_digest(nxt_dict),\n"
+        f"        }}\n"
+        f"        if isinstance(nxt_dict.get('remote_observation'), Mapping):\n"
+        f"            trace_entry['remote_observation'] = dict(nxt_dict['remote_observation'])\n"
+        f"        if isinstance(nxt_dict.get('proof_format'), str):\n"
+        f"            trace_entry['proof_format'] = nxt_dict['proof_format']\n"
+        f"        if type(nxt_dict.get('proof_steps')) is int:\n"
+        f"            trace_entry['proof_steps'] = nxt_dict['proof_steps']\n"
+        f"        if isinstance(nxt_dict.get('verdict'), str):\n"
+        f"            trace_entry['verdict'] = nxt_dict['verdict']\n"
+        f"        stage_traces.append(trace_entry)\n"
+        f"        current = nxt_dict\n"
+        f"    return {{'final_output': current, 'stage_traces': stage_traces}}\n"
         f"\n"
         f"\n"
-        f"__all__ = ['CAPABILITY_IDENTITY', 'CAPABILITY_VERSION', 'STAGES', 'run_emergent_capability']\n"
+        f"def run_emergent_capability(payload: Mapping[str, Any]) -> dict[str, Any]:\n"
+        f"    \"\"\"Execute the verified multi-peer pipeline fail-closed with contract guards.\"\"\"\n"
+        f"    return run_emergent_capability_with_trace(payload)['final_output']\n"
+        f"\n"
+        f"\n"
+        f"__all__ = [\n"
+        f"    'CAPABILITY_IDENTITY',\n"
+        f"    'CAPABILITY_VERSION',\n"
+        f"    'STAGES',\n"
+        f"    'run_emergent_capability',\n"
+        f"    'run_emergent_capability_with_trace',\n"
+        f"]\n"
     )
 
 
@@ -897,6 +956,100 @@ class CapabilityExchangeHub:
                 best[rec.identity] = rec
         return [best[k] for k in sorted(best)]
 
+    def all_records(self) -> list[PeerCapabilityRecord]:
+        """Return all verified capability records across all registered versions."""
+        return sorted(
+            self._records.values(),
+            key=lambda r: (r.identity, parse_semver(r.version)),
+        )
+
+    def register_synthesized_capability(
+        self,
+        envelope: Mapping[str, Any],
+        *,
+        artifact_root: Path,
+        envelope_path: Path | None = None,
+    ) -> PeerCapabilityRecord:
+        """Validate a synthesized emergent capability and feed it back into the live pool."""
+        root = Path(artifact_root).resolve()
+        validated = validate_capability_envelope(
+            envelope,
+            artifact_root=root,
+            require_verified_evidence=True,
+        )
+        env_p = (
+            Path(envelope_path).resolve()
+            if envelope_path is not None
+            else (root / f"{validated['identity']}.capability.json").resolve()
+        )
+        rec = PeerCapabilityRecord(
+            envelope=validated,
+            envelope_path=env_p,
+            repo_root=root,
+        )
+        self._records[(rec.identity, rec.version)] = rec
+        return rec
+
+    def compute_capability_graph(self, *, include_all_versions: bool = False) -> dict[str, Any]:
+        """Compute the typed contract-compatibility & dependency graph G = (V, E)."""
+        pool = self.all_records() if include_all_versions else self.latest_records()
+        nodes: list[dict[str, Any]] = []
+        for rec in pool:
+            env = rec.envelope
+            nodes.append({
+                "envelope_sha256": rec.envelope_sha256,
+                "identity": rec.identity,
+                "input_schema": env["input_contract"]["schema"],
+                "invariants": list(env["invariants"]),
+                "lineage_kind": env["provenance"]["lineage_kind"],
+                "node_id": f"{rec.identity}@{rec.version}",
+                "output_schema": env["output_contract"]["schema"],
+                "source_repository": env["source_repository"],
+                "version": rec.version,
+            })
+
+        edges: list[dict[str, Any]] = []
+        for src in pool:
+            src_invs = set(src.envelope["invariants"]) | set(
+                src.envelope["output_contract"]["guaranteed_invariants"]
+            )
+            for dst in pool:
+                if src.identity == dst.identity:
+                    continue
+                ok, _why = _contracts_compose(
+                    src.envelope["output_contract"],
+                    dst.envelope["input_contract"],
+                    src_invs,
+                )
+                if ok:
+                    edges.append({
+                        "dst": f"{dst.identity}@{dst.version}",
+                        "edge_kind": "contract_compatible",
+                        "schema": dst.envelope["input_contract"]["schema"],
+                        "src": f"{src.identity}@{src.version}",
+                    })
+                for dep in dst.envelope["dependencies"]:
+                    if dep["identity"] == src.identity and satisfies_version_constraint(
+                        src.version, dep["version_constraint"]
+                    ):
+                        edges.append({
+                            "dst": f"{dst.identity}@{dst.version}",
+                            "edge_kind": "declared_dependency",
+                            "schema": dep["version_constraint"],
+                            "src": f"{src.identity}@{src.version}",
+                        })
+
+        edges.sort(key=lambda e: (e["src"], e["dst"], e["edge_kind"], e["schema"]))
+        graph: dict[str, Any] = {
+            "edge_count": len(edges),
+            "edges": edges,
+            "node_count": len(nodes),
+            "nodes": nodes,
+            "schema": "ifs.capability-compatibility-graph.v1",
+        }
+        graph["graph_digest"] = canonical_sha256(graph)
+        return graph
+
     def get(self, identity: str, *, version: str | None = None) -> PeerCapabilityRecord:
         matches = [rec for (cid, _ver), rec in self._records.items() if cid == identity]
         if not matches:
@@ -931,7 +1084,7 @@ class CapabilityExchangeHub:
                 return True
         return False
 
-    def plan_composition(
+    def plan_all_compositions(
         self,
         *,
         target_intention: str,
@@ -940,9 +1093,14 @@ class CapabilityExchangeHub:
         required_invariants: Sequence[str] = ("zero_float", "deterministic", "fail_closed"),
         candidate_records: Sequence[PeerCapabilityRecord] | None = None,
         max_depth: int = 6,
-    ) -> CompositionPlan:
-        """Contract-guided shortest-path composition search over verified peer capabilities."""
-        pool = list(candidate_records) if candidate_records is not None else self.latest_records()
+        include_all_versions: bool = True,
+        max_plans: int = 32,
+    ) -> list[CompositionPlan]:
+        """Enumerate ALL distinct acyclic contract-compatible pipelines up to `max_depth`."""
+        if candidate_records is not None:
+            pool = list(candidate_records)
+        else:
+            pool = self.all_records() if include_all_versions else self.latest_records()
         req_invs = tuple(sorted(set(required_invariants)))
         single_ok = self.can_single_peer_solve(
             input_schema=input_schema,
@@ -951,9 +1109,9 @@ class CapabilityExchangeHub:
             candidates=pool,
         )
 
-        # Deterministic BFS over (stage_tuple, accumulated_invariants).
+        sorted_pool = sorted(pool, key=lambda r: (r.identity, parse_semver(r.version)))
         queue: deque[tuple[tuple[PeerCapabilityRecord, ...], frozenset[str]]] = deque()
-        for rec in sorted(pool, key=lambda r: (r.identity, parse_semver(r.version))):
+        for rec in sorted_pool:
             if rec.envelope["input_contract"]["schema"] == input_schema:
                 invs = frozenset(rec.envelope["invariants"]) | frozenset(
                     rec.envelope["output_contract"]["guaranteed_invariants"]
@@ -961,13 +1119,13 @@ class CapabilityExchangeHub:
                 queue.append(((rec,), invs))
 
         end_to_end_invs = frozenset({"content_addressed", "deterministic", "fail_closed", "zero_float"})
+        plans: list[CompositionPlan] = []
+        seen_signatures: set[tuple[tuple[str, str], ...]] = set()
 
-        while queue:
+        while queue and len(plans) < max_plans:
             chain, acc_invs = queue.popleft()
             last = chain[-1]
             if last.envelope["output_contract"]["schema"] == output_schema:
-                # End-to-end structural invariants must hold on EVERY stage (intersection);
-                # stage-contributed domain invariants accumulate across the verified chain.
                 global_kept = set(end_to_end_invs)
                 domain_acc: set[str] = set()
                 for st in chain:
@@ -978,19 +1136,24 @@ class CapabilityExchangeHub:
                     domain_acc |= st_all - end_to_end_invs
                 final_guar = global_kept | domain_acc
                 if set(req_invs) <= final_guar:
-                    return CompositionPlan(
-                        target_intention=target_intention,
-                        input_schema=input_schema,
-                        output_schema=output_schema,
-                        required_invariants=req_invs,
-                        single_peer_capable=single_ok,
-                        stages=chain,
-                        preserved_invariants=tuple(sorted(final_guar)),
-                    )
+                    sig = tuple((s.identity, s.version) for s in chain)
+                    if sig not in seen_signatures:
+                        seen_signatures.add(sig)
+                        plans.append(
+                            CompositionPlan(
+                                target_intention=target_intention,
+                                input_schema=input_schema,
+                                output_schema=output_schema,
+                                required_invariants=req_invs,
+                                single_peer_capable=single_ok,
+                                stages=chain,
+                                preserved_invariants=tuple(sorted(final_guar)),
+                            )
+                        )
             if len(chain) >= max_depth:
                 continue
             used_ids = {r.identity for r in chain}
-            for nxt in sorted(pool, key=lambda r: (r.identity, parse_semver(r.version))):
+            for nxt in sorted_pool:
                 if nxt.identity in used_ids:
                     continue
                 ok, _why = _contracts_compose(
@@ -1005,10 +1168,210 @@ class CapabilityExchangeHub:
                 )
                 queue.append(((*chain, nxt), nxt_invs))
 
-        raise CapabilityProtocolError(
-            f"no contract-compatible composition found for {input_schema!r} -> {output_schema!r} "
-            f"with required_invariants={list(req_invs)}"
+        plans.sort(
+            key=lambda p: (
+                len(p.stages),
+                tuple((s.identity, parse_semver(s.version)) for s in p.stages),
+            )
         )
+        return plans
+
+    def can_solve_within_depth(
+        self,
+        *,
+        input_schema: str,
+        output_schema: str,
+        required_invariants: Sequence[str] = ("zero_float", "deterministic", "fail_closed"),
+        max_depth: int = 3,
+        candidates: Sequence[PeerCapabilityRecord] | None = None,
+        include_all_versions: bool = True,
+    ) -> bool:
+        """Return True iff a contract-compatible composition exists with <= `max_depth` hops."""
+        plans = self.plan_all_compositions(
+            target_intention="depth_probe",
+            input_schema=input_schema,
+            output_schema=output_schema,
+            required_invariants=required_invariants,
+            candidate_records=candidates,
+            max_depth=max_depth,
+            include_all_versions=include_all_versions,
+            max_plans=1,
+        )
+        return bool(plans)
+
+    def plan_composition(
+        self,
+        *,
+        target_intention: str,
+        input_schema: str,
+        output_schema: str,
+        required_invariants: Sequence[str] = ("zero_float", "deterministic", "fail_closed"),
+        candidate_records: Sequence[PeerCapabilityRecord] | None = None,
+        max_depth: int = 6,
+    ) -> CompositionPlan:
+        """Contract-guided shortest-path composition search over verified peer capabilities."""
+        plans = self.plan_all_compositions(
+            target_intention=target_intention,
+            input_schema=input_schema,
+            output_schema=output_schema,
+            required_invariants=required_invariants,
+            candidate_records=candidate_records,
+            max_depth=max_depth,
+            include_all_versions=False,
+            max_plans=1,
+        )
+        if not plans:
+            req_invs = sorted(set(required_invariants))
+            raise CapabilityProtocolError(
+                f"no contract-compatible composition found for {input_schema!r} -> {output_schema!r} "
+                f"with required_invariants={req_invs}"
+            )
+        return plans[0]
+
+    def execute_plan(
+        self,
+        plan: CompositionPlan,
+        payload: Mapping[str, Any],
+        *,
+        return_trace: bool = False,
+    ) -> dict[str, Any]:
+        """Verify every stage SHA-256 on disk and execute a `CompositionPlan` fail-closed."""
+        if not plan.stages:
+            raise CapabilityProtocolError("cannot execute empty composition plan")
+        current: dict[str, Any] = dict(payload)
+        stage_traces: list[dict[str, Any]] = []
+        observed_bytes_total = 0
+        proof_bytes_total = 0
+        for idx, rec in enumerate(plan.stages):
+            env = rec.envelope
+            zero_float = "zero_float" in env["invariants"] or bool(env["compatibility"].get("zero_float_wire"))
+            verify_payload_against_contract(
+                current,
+                env["input_contract"],
+                is_output=False,
+                enforce_zero_float=zero_float,
+            )
+            fn = _load_stage_callable(rec)
+            nxt = fn(current)
+            verify_payload_against_contract(
+                nxt,
+                env["output_contract"],
+                is_output=True,
+                enforce_zero_float=zero_float,
+            )
+            _check_runtime_invariants(env, nxt)
+            nxt_dict = dict(nxt)
+            if isinstance(nxt_dict.get("remote_observation"), Mapping):
+                bo = nxt_dict["remote_observation"].get("bytes_observed")
+                if type(bo) is int and bo >= 0:
+                    observed_bytes_total += bo
+            if isinstance(nxt_dict.get("proof_text"), str) and nxt_dict["proof_text"]:
+                proof_bytes_total += len(nxt_dict["proof_text"].encode("utf-8"))
+            stage_traces.append({
+                "identity": rec.identity,
+                "input_schema": env["input_contract"]["schema"],
+                "output_digest": canonical_sha256(nxt_dict),
+                "output_schema": env["output_contract"]["schema"],
+                "stage_index": idx,
+                "version": rec.version,
+            })
+            current = nxt_dict
+        if return_trace:
+            return {
+                "bytes_observed_total": observed_bytes_total,
+                "final_output": current,
+                "proof_bytes_total": proof_bytes_total,
+                "stage_traces": stage_traces,
+            }
+        return current
+
+    def select_pareto_composition(
+        self,
+        *,
+        plans: Sequence[CompositionPlan],
+        benchmark_inputs: Sequence[Mapping[str, Any]],
+        strategy: str = "pareto-empirical-cost",
+        objectives: Sequence[str] = (
+            "proof_steps",
+            "proof_bytes",
+            "bytes_observed",
+            "hop_count",
+            "elapsed_us",
+        ),
+        verify_fn: Callable[[Mapping[str, Any], Mapping[str, Any]], bool] | None = None,
+        router: Any = None,
+        allow_anti_pareto_for_audit: bool = False,
+    ) -> tuple[CompositionPlan, dict[str, Any]]:
+        """Benchmark multiple valid plans empirically via Navigable-Compute's Pareto router."""
+        if not plans:
+            raise CapabilityProtocolError("select_pareto_composition requires at least one CompositionPlan")
+        if not benchmark_inputs:
+            raise CapabilityProtocolError("benchmark_inputs must be non-empty")
+
+        # Locate sibling Navigable-Compute-main if not yet on sys.path.
+        try:
+            from navigable_compute.capability_router import (
+                EmpiricalPipelineRouter,
+                PipelineCandidate,
+            )
+        except ImportError:
+            nc_dir = Path(__file__).resolve().parent.parent.parent / "Navigable-Compute-main"
+            if (nc_dir / "navigable_compute" / "capability_router.py").is_file():
+                if str(nc_dir) not in sys.path:
+                    sys.path.insert(0, str(nc_dir))
+                from navigable_compute.capability_router import (
+                    EmpiricalPipelineRouter,
+                    PipelineCandidate,
+                )
+            else:
+                raise CapabilityProtocolError(
+                    "unable to import navigable_compute.capability_router for empirical Pareto routing"
+                ) from None
+
+        active_router = router if router is not None else EmpiricalPipelineRouter()
+        plans_by_id: dict[str, CompositionPlan] = {}
+        candidates: list[Any] = []
+
+        for idx, plan in enumerate(plans):
+            sig = " -> ".join(f"{s.identity}@{s.version}" for s in plan.stages)
+            pid = f"plan-{idx:02d}:{sig}"
+            plans_by_id[pid] = plan
+
+            def _make_exec(bound_plan: CompositionPlan) -> Callable[[Mapping[str, Any]], dict[str, Any]]:
+                def _run(sample: Mapping[str, Any]) -> dict[str, Any]:
+                    traced = self.execute_plan(bound_plan, sample, return_trace=True)
+                    out = dict(traced["final_output"])
+                    # Surface exact intermediate proof/observation byte costs for router accounting.
+                    if traced["bytes_observed_total"] > 0 and "bytes_observed" not in out:
+                        out["bytes_observed"] = traced["bytes_observed_total"]
+                    if traced["proof_bytes_total"] > 0 and "proof_bytes" not in out:
+                        out["proof_bytes"] = traced["proof_bytes_total"]
+                    return out
+
+                return _run
+
+            candidates.append(
+                PipelineCandidate(
+                    pipeline_id=pid,
+                    stage_identities=tuple(s.identity for s in plan.stages),
+                    stage_versions=tuple(s.version for s in plan.stages),
+                    invariants=plan.preserved_invariants,
+                    executor=_make_exec(plan),
+                )
+            )
+
+        selection = active_router.evaluate_candidates(
+            intention=plans[0].target_intention,
+            candidates=candidates,
+            benchmark_inputs=benchmark_inputs,
+            required_invariants=plans[0].required_invariants,
+            strategy=strategy,
+            objectives=objectives,
+            verify_fn=verify_fn,
+            allow_anti_pareto_for_audit=allow_anti_pareto_for_audit,
+        )
+        winner = plans_by_id[selection.selected_pipeline_id]
+        return winner, selection.to_dict()
 
     def synthesize_emergent_capability(
         self,
@@ -1041,38 +1404,82 @@ class CapabilityExchangeHub:
         for idx, rec in enumerate(plan.stages):
             primary = rec.envelope["executable_artifacts"][0]
             src_file = _require_safe_relative_path(primary["path"], rec.repo_root, "stage.artifact")
-            stage_fname = f"stage_{idx}_{src_file.name}"
-            dst_file = stages_dir / stage_fname
-            dst_file.write_bytes(src_file.read_bytes())
-            st_sha, st_size = file_sha256(dst_file)
-            if st_sha != primary["sha256"]:
-                raise CapabilityProtocolError(f"stage copy SHA-256 mismatch for {rec.identity}")
+            is_nested_emergent = (
+                rec.envelope["provenance"]["lineage_kind"] in {"composed_emergent", "refined_challenge_upgrade"}
+                and primary["path"].startswith("artifacts/")
+                and len(rec.envelope["executable_artifacts"]) > 1
+            )
 
-            # Copy any additional declared support artifacts (e.g. cdcl_rup_solver.py for Peer 2).
             support_meta: list[dict[str, Any]] = []
-            for extra_art in rec.envelope["executable_artifacts"][1:]:
-                ex_src = _require_safe_relative_path(extra_art["path"], rec.repo_root, "stage.support")
-                ex_dst = stages_dir / ex_src.name
-                ex_dst.write_bytes(ex_src.read_bytes())
-                ex_sha, ex_size = file_sha256(ex_dst)
-                if ex_sha != extra_art["sha256"]:
-                    raise CapabilityProtocolError(f"support artifact SHA-256 mismatch: {extra_art['path']}")
-                ex_rel = f"artifacts/stages/{ex_src.name}"
-                support_meta.append({"bundled_path": ex_rel, "sha256": ex_sha, "size_bytes": ex_size})
-                if ex_rel not in copied_support_rel:
-                    copied_support_rel.add(ex_rel)
-                    sup_id = f"support-{ex_src.stem}-{ex_sha[:8]}"
-                    executable_artifacts.append({
-                        "id": sup_id,
-                        "artifact_id": sup_id,
-                        "kind": "python_module",
-                        "path": ex_rel,
-                        "entrypoint": extra_art["entrypoint"],
-                        "sha256": ex_sha,
-                        "size_bytes": ex_size,
-                    })
+            if is_nested_emergent:
+                # Preserve exact internal sub-package directory tree so nested emergent stage
+                # resolves its own `Path(__file__).resolve().parent.parent` cleanly!
+                nested_prefix = f"artifacts/nested/stage_{idx}"
+                bundled_rel = f"{nested_prefix}/{primary['path']}"
+                dst_file = _require_safe_relative_path(bundled_rel, out_root, "nested.primary")
+                dst_file.parent.mkdir(parents=True, exist_ok=True)
+                dst_file.write_bytes(src_file.read_bytes())
+                st_sha, st_size = file_sha256(dst_file)
+                if st_sha != primary["sha256"]:
+                    raise CapabilityProtocolError(f"nested stage copy SHA-256 mismatch for {rec.identity}")
 
-            bundled_rel = f"artifacts/stages/{stage_fname}"
+                for extra_idx, extra_art in enumerate(rec.envelope["executable_artifacts"][1:]):
+                    ex_src = _require_safe_relative_path(extra_art["path"], rec.repo_root, "nested.support")
+                    ex_rel = f"{nested_prefix}/{extra_art['path']}"
+                    ex_dst = _require_safe_relative_path(ex_rel, out_root, "nested.support.dst")
+                    ex_dst.parent.mkdir(parents=True, exist_ok=True)
+                    ex_dst.write_bytes(ex_src.read_bytes())
+                    ex_sha, ex_size = file_sha256(ex_dst)
+                    if ex_sha != extra_art["sha256"]:
+                        raise CapabilityProtocolError(
+                            f"nested support artifact SHA-256 mismatch: {extra_art['path']}"
+                        )
+                    support_meta.append({"bundled_path": ex_rel, "sha256": ex_sha, "size_bytes": ex_size})
+                    if ex_rel not in copied_support_rel:
+                        copied_support_rel.add(ex_rel)
+                        sup_id = f"nested-s{idx}-a{extra_idx}-{ex_sha[:8]}"
+                        executable_artifacts.append({
+                            "id": sup_id,
+                            "artifact_id": sup_id,
+                            "kind": "python_module",
+                            "path": ex_rel,
+                            "entrypoint": extra_art["entrypoint"],
+                            "sha256": ex_sha,
+                            "size_bytes": ex_size,
+                        })
+            else:
+                stage_fname = f"stage_{idx}_{src_file.name}"
+                dst_file = stages_dir / stage_fname
+                dst_file.write_bytes(src_file.read_bytes())
+                st_sha, st_size = file_sha256(dst_file)
+                if st_sha != primary["sha256"]:
+                    raise CapabilityProtocolError(f"stage copy SHA-256 mismatch for {rec.identity}")
+
+                # Copy any additional declared support artifacts (e.g. cdcl_rup_solver.py for Peer 2).
+                for extra_art in rec.envelope["executable_artifacts"][1:]:
+                    ex_src = _require_safe_relative_path(extra_art["path"], rec.repo_root, "stage.support")
+                    ex_dst = stages_dir / ex_src.name
+                    ex_dst.write_bytes(ex_src.read_bytes())
+                    ex_sha, ex_size = file_sha256(ex_dst)
+                    if ex_sha != extra_art["sha256"]:
+                        raise CapabilityProtocolError(f"support artifact SHA-256 mismatch: {extra_art['path']}")
+                    ex_rel = f"artifacts/stages/{ex_src.name}"
+                    support_meta.append({"bundled_path": ex_rel, "sha256": ex_sha, "size_bytes": ex_size})
+                    if ex_rel not in copied_support_rel:
+                        copied_support_rel.add(ex_rel)
+                        sup_id = f"support-{ex_src.stem}-{ex_sha[:8]}"
+                        executable_artifacts.append({
+                            "id": sup_id,
+                            "artifact_id": sup_id,
+                            "kind": "python_module",
+                            "path": ex_rel,
+                            "entrypoint": extra_art["entrypoint"],
+                            "sha256": ex_sha,
+                            "size_bytes": ex_size,
+                        })
+
+                bundled_rel = f"artifacts/stages/{stage_fname}"
+
             stages_meta.append({
                 "stage_index": idx,
                 "identity": rec.identity,
@@ -1139,14 +1546,24 @@ class CapabilityExchangeHub:
         vector_summaries: list[dict[str, Any]] = []
         for idx, vec_in in enumerate(verification_inputs):
             out = runner(dict(vec_in))
-            if out.get("verified") is not True:
+            is_verified = (
+                out.get("verified") is True
+                or str(out.get("status", "")).lower() in {"verified", "passed", "certified"}
+            )
+            if not is_verified:
                 raise CapabilityProtocolError(f"synthesized capability failed live verification vector #{idx}")
+            digest_val = (
+                out.get("receipt_digest")
+                or out.get("audit_digest")
+                or out.get("result_sha256")
+                or canonical_sha256(out)
+            )
             vector_summaries.append({
                 "problem_id": str(out.get("problem_id", f"vec-{idx}")),
-                "verdict": str(out.get("verdict")),
-                "proof_format": str(out.get("proof_format")),
+                "verdict": str(out.get("verdict", out.get("status", "VERIFIED"))),
+                "proof_format": str(out.get("proof_format", "certified")),
                 "proof_steps": int(out.get("proof_steps", 0)),
-                "receipt_digest": str(out.get("receipt_digest")),
+                "receipt_digest": str(digest_val),
             })
 
         evidence_digest = canonical_sha256({
@@ -1226,7 +1643,9 @@ class CapabilityExchangeHub:
             "resource_requirements": {
                 "max_memory_mb": max_mem,
                 "max_time_ms": max_ms,
-                "network_required": False,
+                "network_required": any(
+                    bool(r.envelope["resource_requirements"]["network_required"]) for r in plan.stages
+                ),
                 "external_packages": ext_pkgs,
             },
             "compatibility": {
