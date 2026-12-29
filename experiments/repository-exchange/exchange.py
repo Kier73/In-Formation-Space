@@ -527,7 +527,15 @@ def capability_receipt_relations(
                 or producer.get("schema") != handoff.get("schema_id")
             ):
                 continue
-            commit_matches = producer.get("commit") == handoff.get("pinned_ref")
+            # Compare producer evidence only with the producer's observed
+            # revision. pinned_ref is a workflow dependency pin to the
+            # consumer repository and must never be compared to producer.commit.
+            candidate_source_revision = handoff.get("source_revision")
+            candidate_target_revision = handoff.get("target_revision", handoff.get("pinned_ref"))
+            commit_matches = (
+                isinstance(candidate_source_revision, str)
+                and producer.get("commit") == candidate_source_revision
+            )
             operation_matches = consumer.get("operation") == handoff.get("target_operation")
             relation = {
                 "relation": "capability_receipt_context_candidate",
@@ -540,8 +548,9 @@ def capability_receipt_relations(
                 "receipt_sha256": receipt.get("receipt_sha256"),
                 "receipt_interpretation_status": receipt.get("interpretation_status"),
                 "producer_commit": producer.get("commit"),
-                "candidate_pinned_ref": handoff.get("pinned_ref"),
-                "producer_commit_matches_candidate_pin": commit_matches,
+                "candidate_source_revision": candidate_source_revision,
+                "candidate_target_revision": candidate_target_revision,
+                "producer_commit_matches_candidate_source_revision": commit_matches,
                 "receipt_consumer_operation": consumer.get("operation"),
                 "candidate_target_operation": handoff.get("target_operation"),
                 "consumer_operation_matches_candidate": operation_matches,
@@ -556,6 +565,7 @@ def capability_receipt_relations(
                 ),
                 "limitations": [
                     "Repository-pair and schema agreement establish context, not exact code equivalence.",
+                    "The producer commit is compared only with the producer source revision; the workflow pin belongs to the consumer repository.",
                     "A historical producer receipt does not verify a different producer commit.",
                     "A different consumer operation is not covered by the receipt's execution evidence.",
                     "The published receipt does not attest GitHub runner honesty or arbitrary external source truth.",
@@ -692,6 +702,10 @@ def capability_handoff_candidates(
         and item.get("source") == source_name
         and item.get("target") == target_name
         and len(item.get("matching_parameter_names", [])) >= 3
+        # Private helpers are not stable capability entry points. A matching
+        # parameter list is insufficient to promote them into handoff tasks.
+        and isinstance(item.get("operation_name"), str)
+        and not item["operation_name"].startswith("_")
     ]
     pins = [
         item for item in relations
@@ -762,7 +776,14 @@ def capability_handoff_candidates(
                         set(interface.get("matching_parameter_names", []))
                     ),
                     "workflow_path": pin.get("workflow_path"),
-                    "pinned_ref": pin.get("pinned_ref"),
+                    # The workflow pin names the target/consumer revision, not
+                    # the producer revision. Keep both identities separate.
+                    "source_revision": next((
+                        item.get("sha") for item in source.get("recent_commits", [])
+                        if isinstance(item, dict) and isinstance(item.get("sha"), str)
+                    ), None),
+                    "target_revision": pin.get("pinned_ref"),
+                    "pinned_ref": pin.get("pinned_ref"),  # legacy alias: target_revision
                     "source_test_paths": source_test_paths,
                     "target_test_paths": target_test_paths,
                     "test_path_evidence_status": (

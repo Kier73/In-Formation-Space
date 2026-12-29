@@ -149,7 +149,7 @@ class ExchangeTests(unittest.TestCase):
                 "source": source["repository"],
                 "target": target["repository"],
                 "interface_path": "tests/test_anf_synthesis.py",
-                "operation_name": "_source_ref_fingerprints",
+                "operation_name": "source_ref_fingerprints",
                 "operation_path": "intelligent_emulation/boolean_model_adapter.py",
                 "matching_parameter_names": ["locator", "media_type", "revision_strength"],
             },
@@ -161,6 +161,11 @@ class ExchangeTests(unittest.TestCase):
                 "pinned_ref": "e" * 40,
             },
         ]
+        # Public operation names may become handoff candidates; private helpers may not.
+        private_relations = [dict(item, operation_name="_source_ref_fingerprints")
+                             if item.get("relation") == "interface_to_callable_candidate" else item
+                             for item in relations]
+        self.assertEqual(capability_handoff_candidates(source, target, private_relations), [])
         candidate = capability_handoff_candidates(source, target, relations)[0]
         self.assertEqual(candidate["source_test_paths"], ["tests/test_anf_synthesis.py"])
         self.assertEqual(
@@ -303,7 +308,8 @@ class ExchangeTests(unittest.TestCase):
             "source": "Kier73/temp",
             "target": "Kier73/Intelligent-Emulation",
             "schema_id": "tempsynth.boolean-anf-source-ground.v2",
-            "pinned_ref": "e55abd40691d3af93e9e69548377ede390a82d3f",
+            "source_revision": "e55abd40691d3af93e9e69548377ede390a82d3f",
+            "target_revision": "d5f97cfd093be33d2b3985b32045e01559f3c4fb",
             "target_operation": "_source_ref_fingerprints",
             "candidate_digest": "f" * 64,
         }
@@ -311,7 +317,7 @@ class ExchangeTests(unittest.TestCase):
         joined = capability_receipt_relations([handoff], [receipt])
         self.assertEqual(len(joined), 1)
         relation = joined[0]
-        self.assertFalse(relation["producer_commit_matches_candidate_pin"])
+        self.assertFalse(relation["producer_commit_matches_candidate_source_revision"])
         self.assertFalse(relation["consumer_operation_matches_candidate"])
         self.assertEqual(
             relation["interpretation_status"],
@@ -329,7 +335,8 @@ class ExchangeTests(unittest.TestCase):
             "source": "Kier73/temp",
             "target": "Kier73/Intelligent-Emulation",
             "schema_id": "tempsynth.boolean-anf-source-ground.v2",
-            "pinned_ref": "d5f97cfd093be33d2b3985b32045e01559f3c4fb",
+            "source_revision": "d5f97cfd093be33d2b3985b32045e01559f3c4fb",
+            "target_revision": "e55abd40691d3af93e9e69548377ede390a82d3f",
             "target_operation": "boolean_evidence_to_genome",
             "candidate_digest": "e" * 64,
         }
@@ -337,7 +344,7 @@ class ExchangeTests(unittest.TestCase):
         joined = capability_receipt_relations([handoff], [receipt])
         self.assertEqual(len(joined), 1)
         relation = joined[0]
-        self.assertTrue(relation["producer_commit_matches_candidate_pin"])
+        self.assertTrue(relation["producer_commit_matches_candidate_source_revision"])
         self.assertTrue(relation["consumer_operation_matches_candidate"])
         self.assertEqual(
             relation["interpretation_status"],
