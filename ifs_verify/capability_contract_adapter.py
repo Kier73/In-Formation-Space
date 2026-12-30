@@ -6,9 +6,11 @@ numeric contracts and unrecognized types are refused rather than guessed.
 """
 from __future__ import annotations
 
+import argparse
 import copy
 import hashlib
 import json
+from pathlib import Path
 from typing import Any, Mapping
 
 SCHEMA = "vl.capability-envelope-adapted-view.v1"
@@ -273,3 +275,79 @@ def build_contract_compatibility_graph(envelopes: list[Mapping[str, Any]]) -> di
     result["graph_sha256"] = _sha(result)
     return result
 
+
+def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, Any]:
+    """Scan peer capability manifests and attach exact manifest paths to graph evidence."""
+    envelopes: list[Mapping[str, Any]] = []
+    metadata: list[dict[str, Any]] = []
+    scan_failures: list[dict[str, str]] = []
+    for repository, root in roots:
+        if not root.is_dir():
+            scan_failures.append({"repository": repository, "reason": f"repository root missing: {root}"})
+            continue
+        for path in sorted(root.rglob("*.capability.json")):
+            try:
+                path.resolve().relative_to(root.resolve())
+                if not path.is_file() or path.stat().st_size > 2_000_000:
+                    raise ValueError("manifest missing or exceeds 2 MB scan limit")
+                envelope = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(envelope, Mapping):
+                    raise ValueError("manifest root must be a JSON object")
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
+                scan_failures.append({"repository": repository, "reason": f"{path}: {error}"})
+                continue
+            envelopes.append(envelope)
+            metadata.append({
+                "repository": repository,
+                "path": path.resolve().relative_to(root.resolve()).as_posix(),
+                "identity": envelope.get("identity"),
+            })
+    graph = build_contract_compatibility_graph(envelopes)
+    for refusal in graph["refused"]:
+        index = refusal.get("index")
+        if type(index) is int and 0 <= index < len(metadata):
+            refusal["manifest"] = metadata[index]
+    by_digest = {}
+    for envelope, meta in zip(envelopes, metadata):
+        try:
+            by_digest[_sha(envelope)] = meta
+        except (TypeError, ValueError):
+            continue
+    for edge in graph["edges"]:
+        edge["provider_manifest"] = by_digest.get(edge["provider_envelope_sha256"])
+        edge["consumer_manifest"] = by_digest.get(edge["consumer_envelope_sha256"])
+    graph["scan_failures"] = scan_failures
+    graph["manifest_count"] = len(envelopes)
+    graph["scan_root_count"] = len(roots)
+    graph["graph_sha256"] = _sha({key: value for key, value in graph.items() if key != "graph_sha256"})
+    return graph
+
+def _parse_root(value: str) -> tuple[str, Path]:
+    if "=" not in value:
+        raise argparse.ArgumentTypeError("repository root must be OWNER/REPO=PATH")
+    repository, raw_path = value.split("=", 1)
+    if not repository or not raw_path:
+        raise argparse.ArgumentTypeError("repository root must be OWNER/REPO=PATH")
+    return repository, Path(raw_path)
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo-root", action="append", type=_parse_root, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    result = scan_capability_manifest_roots(args.repo_root)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(json.dumps({
+        "schema": result["schema"],
+        "manifest_count": result["manifest_count"],
+        "adapted_count": result["adapted_count"],
+        "refused_count": result["refused_count"],
+        "candidate_edge_count": result["candidate_edge_count"],
+        "scan_failures": len(result["scan_failures"]),
+        "graph_sha256": result["graph_sha256"],
+    }, sort_keys=True))
+    return 0 if not result["scan_failures"] else 2
+
+if __name__ == "__main__":
+    raise SystemExit(main())
