@@ -67,12 +67,72 @@ jobs:
       - name: Read promotion gate
         id: gate
         if: always()
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
         run: |
           python - <<'PY'
-          import json, os
+          import json
+          import os
+          from datetime import datetime, timezone
           from pathlib import Path
+
           path = Path("ECOSYSTEM_CAPABILITY_GRAPH.json")
+          log = Path("COMPOUNDING_FRONTIER_LOG.md")
           if not path.is_file():
+              now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+              fallback = {
+                  "schema": "kier73.ecosystem-capability-graph.v1",
+                  "generated_at": now,
+                  "trigger": {"event": os.environ.get("GITHUB_EVENT_NAME", "unknown")},
+                  "strict_discovery": {
+                      "requested": True,
+                      "passed": False,
+                      "error": "graph_builder_failed_before_snapshot",
+                      "dependency_error": None
+                  },
+                  "quarantined": None,
+                  "missing_repositories": None,
+                  "graph": {
+                      "schema": "ifs.capability-compatibility-graph.v1",
+                      "node_count": None,
+                      "edge_count": None,
+                      "nodes": [],
+                      "edges": [],
+                      "graph_digest": ""
+                  },
+                  "metrics": {
+                      "capability_count": None,
+                      "edge_count": None,
+                      "largest_wcc_count": None,
+                      "largest_wcc_ratio_ppm": None,
+                      "weakly_connected_component_count": None,
+                      "quarantined_count": None,
+                      "missing_repository_count": None,
+                      "new_edge_count": None,
+                      "new_multi_hop_pipeline_count": None,
+                      "exit_gate_passed": False,
+                      "monotone_improvement": False
+                  },
+                  "weakly_connected_components": [],
+                  "multi_hop_pipelines": [],
+                  "new_edges": [],
+                  "new_multi_hop_pipelines": [],
+                  "candidate_regression_refused": True,
+                  "regression_reasons": ["GRAPH_BUILDER_FAILED_BEFORE_SNAPSHOT"],
+                  "commit_eligible": False,
+                  "snapshot_digest": ""
+              }
+              path.write_text(json.dumps(fallback, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+              if not log.exists():
+                  log.write_text("# Compounding Frontier Log\n\nAppend-only capability graph and build evidence.\n", encoding="utf-8")
+              with log.open("a", encoding="utf-8", newline="\n") as stream:
+                  stream.write(
+                      f"\n## {now} — Synaptic graph builder failed before snapshot\n"
+                      f"- Build step outcome: {os.environ.get('BUILD_OUTCOME', 'unknown')}\n"
+                      "- No capability count, edge count, WCC ratio, or quarantine measurement was produced. "
+                      "These values are unknown, not zero.\n"
+                      "- Promotion refused: CANDIDATE_REGRESSION_REFUSED.\n"
+                  )
               values = {"commit_eligible": False, "candidate_regression_refused": True}
           else:
               data = json.loads(path.read_text(encoding="utf-8"))
