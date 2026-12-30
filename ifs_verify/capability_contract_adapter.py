@@ -398,7 +398,19 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any]) 
                 except UnicodeDecodeError:
                     status = "SOURCE_UNREADABLE"
                 else:
-                    if entrypoint in _python_callable_names(source):
+                    callable_names = _python_callable_names(source)
+                    if ":" in entrypoint:
+                        module, function = entrypoint.split(":", 1)
+                        module_suffix = module.replace(".", "/") + ".py"
+                        if not resolved.as_posix().endswith(module_suffix):
+                            status = "MODULE_PATH_MISMATCH"
+                            details.append(f"entrypoint module does not match artifact path suffix {module_suffix}")
+                        elif function in callable_names:
+                            status = "BOUND_MODULE_CALLABLE"
+                        else:
+                            status = "CALLABLE_NOT_FOUND"
+                            details.append(f"declared module callable {function!r} not found in source")
+                    elif entrypoint in callable_names:
                         status = "BOUND_MODULE_CALLABLE"
                     else:
                         module_suffix = entrypoint.replace(".", "/") + ".py"
