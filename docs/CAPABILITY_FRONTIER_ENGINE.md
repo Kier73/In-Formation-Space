@@ -92,6 +92,9 @@ Structured invariant records are retained by stable ID, and data/support-module 
 The adapter also exposes build_contract_compatibility_graph. It forms directed hypotheses only when normalized output/input schema IDs and media types match, all consumer-required fields are provided with compatible types, and required invariants are preserved. Every edge is labelled CONTRACT_COMPATIBLE_ONLY with execution_verified=false. Required invariants are matched only against invariants explicitly declared by the provider's output contract; envelope-wide invariants are not silently promoted to output guarantees. Refused envelopes remain in an explicit refusal register. This is a candidate-composition map, not a replacement for the strict ecosystem graph or an execution attestation.
 
 
+
+The manifest scanner additionally audits each declared artifact against the checked-out peer source: safe relative path, raw file SHA-256, module/path correspondence, and Python callable presence where a python_callable is declared. Results are classified as BOUND, BOUND_SUPPORT_ARTIFACT, DIGEST_MISMATCH, CALLABLE_NOT_FOUND, MODULE_PATH_MISMATCH, or an explicit missing/invalid state. These are static bindings only; they do not prove runtime behavior or verification evidence.
+
 The cross-repository discovery workflow now runs both source-text discovery and capability-manifest scanning. The latter emits CAPABILITY_CONTRACT_GRAPH.json, a directed graph of conservative contract-compatible hypotheses with exact provider/consumer manifest paths, plus an explicit refusal and scan-failure register. The workflow retains both outputs as artifacts. These candidate edges are not admitted into the strict execution graph until artifact binding, authority, dependency closure, and independent execution checks succeed.
 
 ## Next integration
