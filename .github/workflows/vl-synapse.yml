@@ -42,6 +42,8 @@ jobs:
         run: python -m py_compile ifs_verify/ecosystem_capability_graph.py ifs_verify/capability_inheritance.py ifs_verify/capability_frontier.py
       - name: Test capability frontier discovery and evidence
         run: python -m unittest ifs_verify.test_capability_frontier -v
+      - name: Test strict capability-envelope compatibility
+        run: python -m unittest ifs_verify.test_capability_inheritance.CapabilityEnvelopeProtocolTests -v
       - name: Test WCC, pipeline enumeration, and promotion gate
         run: python -m unittest discover -s experiments/repository-exchange -p 'test_*.py' -v
 
