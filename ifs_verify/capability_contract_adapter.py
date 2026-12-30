@@ -191,6 +191,8 @@ def adapt_envelope(envelope: Mapping[str, Any]) -> dict[str, Any]:
             cli_artifacts.append(copy.deepcopy(dict(artifact)))
         elif kind == "data_artifact":
             support_artifacts.append(copy.deepcopy(dict(artifact)))
+        elif kind in {"wasm_module", "lean_module"}:
+            support_artifacts.append(copy.deepcopy(dict(artifact)))
         elif kind in {"python_callable", "python_module"}:
             if not isinstance(entrypoint, str) or not entrypoint:
                 raise ContractAdaptationRefused(f"callable/module artifact {index} requires a string entrypoint")
@@ -395,7 +397,7 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any]) 
                 if not resolved.as_posix().endswith(module_suffix):
                     status = "MODULE_PATH_MISMATCH"
                     details.append(f"entrypoint module does not match artifact path suffix {module_suffix}")
-        elif kind in {"cli_command", "data_artifact"}:
+        elif kind in {"cli_command", "data_artifact", "wasm_module", "lean_module"}:
             status = "BOUND_SUPPORT_ARTIFACT"
         else:
             status = "UNSUPPORTED_ARTIFACT_KIND"
