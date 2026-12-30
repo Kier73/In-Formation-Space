@@ -302,7 +302,7 @@ def _python_callable_names(source: str) -> set[str]:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
     }
 
-def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any]) -> list[dict[str, Any]]:
+def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any], manifest_path: Path | None = None) -> list[dict[str, Any]]:
     """Check declared artifact paths, file digests, module paths, and Python callables."""
     results = []
     artifacts = envelope.get("executable_artifacts", [])
@@ -327,8 +327,19 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any]) 
         if not isinstance(raw_path, str) or not raw_path:
             results.append({**base, "status": "PATH_NOT_DECLARED"})
             continue
-        path = root / raw_path
-        if not path.exists():
+        path = None
+        path_resolution_base = None
+        if manifest_path is not None:
+            candidate = manifest_path.parent / raw_path
+            if candidate.exists():
+                path = candidate
+                path_resolution_base = "manifest_relative"
+        if path is None:
+            candidate = root / raw_path
+            if candidate.exists():
+                path = candidate
+                path_resolution_base = "repository_root"
+        if path is None:
             nested_matches = []
             try:
                 for child in root.iterdir():
@@ -340,9 +351,13 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any]) 
                 nested_matches = []
             if len(nested_matches) == 1:
                 path = nested_matches[0]
+                path_resolution_base = "nested_project_root"
             elif len(nested_matches) > 1:
                 results.append({**base, "status": "AMBIGUOUS_NESTED_PATH", "details": [str(item.relative_to(root)) for item in nested_matches]})
                 continue
+        if path is None:
+            results.append({**base, "status": "PATH_NOT_FOUND_OR_ESCAPE"})
+            continue
         try:
             resolved = path.resolve(strict=True)
             resolved.relative_to(root)
@@ -425,7 +440,7 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any]) 
             status = "UNSUPPORTED_ARTIFACT_KIND"
         results.append({
             **base, "observed_sha256": observed, "status": status,
-            "details": details,
+            "path_resolution_base": path_resolution_base, "details": details,
         })
     return results
 
@@ -461,7 +476,7 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
                     scan_failures.append({"repository": repository, "reason": f"{path}: {error}"})
                     continue
                 envelopes.append(envelope)
-                bindings = audit_artifact_bindings(root, envelope)
+                bindings = audit_artifact_bindings(root, envelope, manifest_path=path)
                 rel = path.resolve().relative_to(root.resolve()).as_posix()
                 all_bindings.extend([{**item, "manifest_path": rel} for item in bindings])
                 metadata.append({
