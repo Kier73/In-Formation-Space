@@ -179,13 +179,13 @@ jobs:
               source_sha: source.source_sha || "",
               graph_digest: graph.graph?.graph_digest || "",
               snapshot_digest: graph.snapshot_digest || "",
-              capability_count: metrics.capability_count ?? 0,
-              edge_count: metrics.edge_count ?? 0,
-              largest_wcc_ratio_ppm: metrics.largest_wcc_ratio_ppm ?? 0,
-              quarantined_count: metrics.quarantined_count ?? 0,
+              capability_count: metrics.capability_count ?? null,
+              edge_count: metrics.edge_count ?? null,
+              largest_wcc_ratio_ppm: metrics.largest_wcc_ratio_ppm ?? null,
+              quarantined_count: metrics.quarantined_count ?? null,
               exit_gate_passed: metrics.exit_gate_passed === true,
               candidate_regression_refused: graph.candidate_regression_refused !== false,
-              new_multi_hop_pipeline_count: metrics.new_multi_hop_pipeline_count ?? 0
+              new_multi_hop_pipeline_count: metrics.new_multi_hop_pipeline_count ?? null
             };
             await github.rest.repos.createDispatchEvent({
               owner: "Kier73",
