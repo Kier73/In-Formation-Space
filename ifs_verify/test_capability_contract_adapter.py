@@ -8,7 +8,7 @@ def digest(value):
     return hashlib.sha256(raw).hexdigest()
 
 from ifs_verify.capability_contract_adapter import (
-    SCHEMA, ContractAdaptationRefused, adapt_contract, adapt_envelope,
+    SCHEMA, ContractAdaptationRefused, adapt_contract, adapt_envelope, build_contract_compatibility_graph,
 )
 
 def envelope():
@@ -115,6 +115,39 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         source["intention"]["description"] = "tampered after sealing"
         with self.assertRaisesRegex(ContractAdaptationRefused, "provenance digest mismatch"):
             adapt_envelope(source)
+
+
+    def test_contract_graph_emits_hypotheses_not_verified_edges(self):
+        provider = envelope()
+        provider["identity"] = "demo.provider"
+        provider["provenance"].pop("envelope_sha256")
+        provider["provenance"]["envelope_sha256"] = digest(provider)
+        consumer = envelope()
+        consumer["identity"] = "demo.consumer"
+        consumer["source_revision"] = "d" * 40
+        consumer["input_contract"] = {
+            "type": "object",
+            "properties": {"result": {"type": "integer"}},
+            "required": ["result"],
+        }
+        consumer["provenance"].pop("envelope_sha256")
+        consumer["provenance"]["envelope_sha256"] = digest(consumer)
+        graph = build_contract_compatibility_graph([provider, consumer])
+        self.assertEqual(graph["adapted_count"], 2)
+        self.assertEqual(graph["candidate_edge_count"], 1)
+        edge = graph["edges"][0]
+        self.assertEqual(edge["provider_identity"], "demo.capability")
+        self.assertEqual(edge["consumer_identity"], "demo.consumer")
+        self.assertEqual(edge["status"], "CONTRACT_COMPATIBLE_ONLY")
+        self.assertFalse(edge["execution_verified"])
+
+    def test_contract_graph_preserves_refusals_instead_of_dropping_them(self):
+        provider = envelope()
+        provider["input_contract"]["properties"]["ratio"] = {"type": "number"}
+        graph = build_contract_compatibility_graph([provider])
+        self.assertEqual(graph["adapted_count"], 0)
+        self.assertEqual(graph["refused_count"], 1)
+        self.assertIn("floating-point", graph["refused"][0]["reason"])
 
     def test_top_level_key_drift_is_refused(self):
         source = envelope()
