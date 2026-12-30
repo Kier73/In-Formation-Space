@@ -74,8 +74,8 @@ class CapabilityFrontierTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "module.py").write_text(
-                "def implemented():\\n    return True\\n\\n"
-                "def pending_adapter():\\n    # TODO: remote execution is not yet implemented.\\n    pass\\n",
+                "def implemented():\n    return True\n\n"
+                "def pending_adapter():\n    # TODO: remote execution is not yet implemented.\n    pass\n",
                 encoding="utf-8",
             )
             items = scan_repository("Kier73/example", root)
