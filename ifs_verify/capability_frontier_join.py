@@ -1,0 +1,188 @@
+"""Join source-anchored frontier findings to exact capability artifact evidence.
+
+The join is conservative: lexical proximity never creates a binding. A source
+finding is bound only when repository, checked-out revision, resolved path,
+source digest, and (for callable artifacts) enclosing callable identity agree.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from typing import Any, Mapping
+
+FRONTIER_SCHEMA = "vl.capability-frontier-snapshot.v1"
+CONTRACT_SCHEMA = "vl.capability-contract-compatibility-graph.v1"
+SCHEMA = "vl.capability-frontier-binding-audit.v1"
+BOUND_STATUSES = {"BOUND", "BOUND_MODULE_CALLABLE", "BOUND_SUPPORT_ARTIFACT"}
+
+
+def _canonical(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
+def _digest(value: Any) -> str:
+    return hashlib.sha256(_canonical(value)).hexdigest()
+
+
+def _callable_name(binding: Mapping[str, Any]) -> str | None:
+    entrypoint = binding.get("entrypoint")
+    if not isinstance(entrypoint, str) or not entrypoint:
+        return None
+    return entrypoint.rsplit(":", 1)[-1] if ":" in entrypoint else entrypoint.rsplit(".", 1)[-1]
+
+
+def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str, Any]) -> dict[str, Any]:
+    if frontier.get("schema") != FRONTIER_SCHEMA:
+        raise ValueError("unsupported capability frontier snapshot schema")
+    if contracts.get("schema") != CONTRACT_SCHEMA:
+        raise ValueError("unsupported capability contract graph schema")
+    findings = frontier.get("items")
+    bindings = contracts.get("artifact_bindings")
+    edges = contracts.get("edges")
+    if not isinstance(findings, list) or not isinstance(bindings, list) or not isinstance(edges, list):
+        raise ValueError("frontier items, artifact bindings, and contract edges must be lists")
+
+    indexed: dict[tuple[str, str, str], list[Mapping[str, Any]]] = {}
+    for binding in bindings:
+        if not isinstance(binding, Mapping):
+            continue
+        key = (str(binding.get("repository") or ""), str(binding.get("resolved_path") or ""),
+               str(binding.get("observed_sha256") or ""))
+        indexed.setdefault(key, []).append(binding)
+
+    joined = []
+    unmatched = []
+    for finding in findings:
+        if not isinstance(finding, Mapping):
+            continue
+        key = (str(finding.get("repository") or ""), str(finding.get("path") or ""),
+               str(finding.get("source_sha256") or ""))
+        candidates = indexed.get(key, [])
+        result: dict[str, Any] = {
+            "item_id": finding.get("item_id"),
+            "repository": finding.get("repository"),
+            "repository_revision": finding.get("repository_revision"),
+            "path": finding.get("path"),
+            "line": finding.get("line"),
+            "enclosing_callables": finding.get("enclosing_callables", []),
+            "source_sha256": finding.get("source_sha256"),
+        }
+        exact = []
+        for binding in candidates:
+            checkout = binding.get("checkout_revision")
+            if finding.get("repository_revision") is not None and checkout != finding.get("repository_revision"):
+                continue
+            callable_name = _callable_name(binding)
+            scopes = finding.get("enclosing_callables", [])
+            if callable_name is not None and callable_name not in scopes:
+                continue
+            exact.append(binding)
+        if exact:
+            result.update({
+                "binding_status": "SOURCE_AND_CALLABLE_BOUND" if any(_callable_name(x) for x in exact) else "SOURCE_ARTIFACT_BOUND",
+                "artifact_bindings": [{
+                    "identity": item.get("identity"),
+                    "manifest_path": item.get("manifest_path"),
+                    "entrypoint": item.get("entrypoint"),
+                    "status": item.get("status"),
+                    "source_revision": item.get("source_revision"),
+                    "checkout_revision": item.get("checkout_revision"),
+                    "revision_matches_checkout": item.get("revision_matches_checkout"),
+                } for item in exact],
+            })
+        elif candidates:
+            result["binding_status"] = "REVISION_OR_CALLABLE_MISMATCH"
+            result["candidate_manifest_paths"] = sorted({str(x.get("manifest_path") or "") for x in candidates})
+            unmatched.append(result)
+        else:
+            result["binding_status"] = "NO_EXACT_ARTIFACT_BINDING"
+            unmatched.append(result)
+        joined.append(result)
+
+    # Contract edges are handoff hypotheses, never execution receipts.
+    handoffs = []
+    for edge in edges:
+        provider = edge.get("provider_manifest") or {}
+        consumer = edge.get("consumer_manifest") or {}
+        provider_statuses = [x.get("status") for x in provider.get("artifact_bindings", [])]
+        consumer_statuses = [x.get("status") for x in consumer.get("artifact_bindings", [])]
+        all_bound = bool(provider_statuses and consumer_statuses) and all(
+            status in BOUND_STATUSES for status in provider_statuses + consumer_statuses
+        )
+        handoffs.append({
+            "provider_identity": edge.get("provider_identity"),
+            "provider_repository": edge.get("provider_repository"),
+            "consumer_identity": edge.get("consumer_identity"),
+            "consumer_repository": edge.get("consumer_repository"),
+            "schema": edge.get("schema"),
+            "status": "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED" if all_bound else "CONTRACT_HYPOTHESIS_WITH_UNBOUND_ARTIFACTS",
+            "execution_verified": False,
+            "provider_artifact_statuses": provider_statuses,
+            "consumer_artifact_statuses": consumer_statuses,
+        })
+
+    manifests = contracts.get("manifest_count", 0)
+    manifest_nodes: dict[tuple[str, str], dict[str, Any]] = {}
+    for edge in edges:
+        for side in ("provider", "consumer"):
+            identity = edge.get(f"{side}_identity")
+            repository = edge.get(f"{side}_repository")
+            if not isinstance(identity, str) or not isinstance(repository, str):
+                continue
+            node = manifest_nodes.setdefault((repository, identity), {
+                "repository": repository, "identity": identity, "incoming_handoffs": 0, "outgoing_handoffs": 0,
+            })
+            node["outgoing_handoffs" if side == "provider" else "incoming_handoffs"] += 1
+
+    result = {
+        "schema": SCHEMA,
+        "frontier_snapshot_sha256": frontier.get("snapshot_sha256"),
+        "contract_graph_sha256": contracts.get("graph_sha256"),
+        "finding_count": len(joined),
+        "source_and_callable_bound_count": sum(x["binding_status"] == "SOURCE_AND_CALLABLE_BOUND" for x in joined),
+        "source_artifact_bound_count": sum(x["binding_status"] == "SOURCE_ARTIFACT_BOUND" for x in joined),
+        "unmatched_finding_count": len(unmatched),
+        "manifest_count": manifests,
+        "artifact_binding_count": len(bindings),
+        "unbound_artifact_binding_count": sum(x.get("status") not in BOUND_STATUSES for x in bindings if isinstance(x, Mapping)),
+        "candidate_handoff_count": len(handoffs),
+        "isolated_manifest_identities": [
+            {"repository": repository, "identity": identity}
+            for (repository, identity), node in sorted(manifest_nodes.items())
+            if node["incoming_handoffs"] == 0 and node["outgoing_handoffs"] == 0
+        ],
+        "findings": joined,
+        "unmatched_findings": unmatched,
+        "candidate_handoffs": handoffs,
+        "promotion_boundary": "Static source and artifact binding is not runtime execution or independent verification.",
+    }
+    result["audit_sha256"] = _digest(result)
+    return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--frontier", type=Path, required=True)
+    parser.add_argument("--contracts", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    frontier = json.loads(args.frontier.read_text(encoding="utf-8"))
+    contracts = json.loads(args.contracts.read_text(encoding="utf-8"))
+    result = audit_frontier_bindings(frontier, contracts)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False) + "\\n", encoding="utf-8")
+    print(json.dumps({
+        "schema": result["schema"],
+        "finding_count": result["finding_count"],
+        "source_and_callable_bound_count": result["source_and_callable_bound_count"],
+        "unmatched_finding_count": result["unmatched_finding_count"],
+        "candidate_handoff_count": result["candidate_handoff_count"],
+        "audit_sha256": result["audit_sha256"],
+    }, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
