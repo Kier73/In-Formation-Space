@@ -185,6 +185,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             self.assertEqual(len(graph["scan_failures"]), 1)
             edge = graph["edges"][0]
             self.assertEqual(edge["provider_manifest"]["path"], "capabilities/provider.capability.json")
+            self.assertEqual(len(edge["provider_manifest"]["manifest_sha256"]), 64)
             self.assertEqual(edge["consumer_manifest"]["path"], "capabilities/consumer.capability.json")
 
     def test_top_level_key_drift_is_refused(self):
