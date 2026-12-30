@@ -93,7 +93,7 @@ The adapter also exposes build_contract_compatibility_graph. It forms directed h
 
 
 
-The manifest scanner additionally audits each declared artifact against the checked-out peer source: safe relative path, raw file SHA-256, module/path correspondence, and Python callable presence where a python_callable is declared. Results are classified as BOUND, BOUND_SUPPORT_ARTIFACT, DIGEST_MISMATCH, CALLABLE_NOT_FOUND, MODULE_PATH_MISMATCH, or an explicit missing/invalid state. These are static bindings only; they do not prove runtime behavior or verification evidence.
+The manifest scanner additionally audits each declared artifact against the checked-out peer source: safe relative path, raw file SHA-256, module/path correspondence, and Python callable presence where a python_callable is declared. Results are classified as BOUND, BOUND_SUPPORT_ARTIFACT, DIGEST_MISMATCH, CALLABLE_NOT_FOUND, MODULE_PATH_MISMATCH, or an explicit missing/invalid state. Files above the 100 MB static-hash budget are marked ARTIFACT_TOO_LARGE_TO_HASH rather than loaded into memory. These are static bindings only; they do not prove runtime behavior or verification evidence.
 
 The cross-repository discovery workflow now runs both source-text discovery and capability-manifest scanning. The latter emits CAPABILITY_CONTRACT_GRAPH.json, a directed graph of conservative contract-compatible hypotheses with exact provider/consumer manifest paths, plus an explicit refusal and scan-failure register. The workflow retains both outputs as artifacts. These candidate edges are not admitted into the strict execution graph until artifact binding, authority, dependency closure, and independent execution checks succeed.
 
