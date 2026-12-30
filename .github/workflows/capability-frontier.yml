@@ -52,14 +52,15 @@ jobs:
             dest="$RUNNER_TEMP/vl-frontier-peers/$repo"
             if git clone --depth=1 --filter=blob:none --sparse \
               "https://github.com/Kier73/$repo.git" "$dest"; then
-              if git -C "$dest" sparse-checkout set --no-cone "${patterns[@]}"; then
-                printf 'Kier73/%s=%s\n' "$repo" "$dest" >> "$RUNNER_TEMP/vl-frontier-roots.txt"
-              else
+              if ! git -C "$dest" sparse-checkout set --no-cone "${patterns[@]}"; then
                 echo "Sparse checkout failed: $repo" >&2
+                rm -rf "$dest"
               fi
             else
               echo "Clone failed: $repo" >&2
+              rm -rf "$dest"
             fi
+            printf 'Kier73/%s=%s\n' "$repo" "$dest" >> "$RUNNER_TEMP/vl-frontier-roots.txt"
           done
       - name: Build source-anchored capability frontier
         id: scan
