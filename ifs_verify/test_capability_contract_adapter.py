@@ -2,13 +2,15 @@ import copy
 import hashlib
 import json
 import unittest
+from pathlib import Path
+import tempfile
 
 def digest(value):
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
 
 from ifs_verify.capability_contract_adapter import (
-    SCHEMA, ContractAdaptationRefused, adapt_contract, adapt_envelope, build_contract_compatibility_graph,
+    SCHEMA, ContractAdaptationRefused, adapt_contract, adapt_envelope, build_contract_compatibility_graph, scan_capability_manifest_roots,
 )
 
 def envelope():
@@ -59,6 +61,11 @@ def envelope():
     }
     data["provenance"]["envelope_sha256"] = digest(data)
     return data
+
+def reseal(source):
+    source["provenance"].pop("envelope_sha256", None)
+    source["provenance"]["envelope_sha256"] = digest(source)
+    return source
 
 class CapabilityContractAdapterTests(unittest.TestCase):
     def test_adapts_json_schema_contracts_without_mutating_source_envelope(self):
@@ -148,6 +155,36 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         self.assertEqual(graph["adapted_count"], 0)
         self.assertEqual(graph["refused_count"], 1)
         self.assertIn("floating-point", graph["refused"][0]["reason"])
+
+
+    def test_manifest_scan_binds_compatible_edges_to_exact_source_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cap_dir = root / "capabilities"
+            cap_dir.mkdir()
+            provider = envelope()
+            provider["identity"] = "demo.provider"
+            reseal(provider)
+            consumer = envelope()
+            consumer["identity"] = "demo.consumer"
+            consumer["source_revision"] = "d" * 40
+            consumer["input_contract"] = {
+                "type": "object",
+                "properties": {"result": {"type": "integer"}},
+                "required": ["result"],
+            }
+            reseal(consumer)
+            (cap_dir / "provider.capability.json").write_text(json.dumps(provider), encoding="utf-8")
+            (cap_dir / "consumer.capability.json").write_text(json.dumps(consumer), encoding="utf-8")
+            (cap_dir / "broken.capability.json").write_text("{bad json", encoding="utf-8")
+            graph = scan_capability_manifest_roots([("Kier73/demo", root)])
+            self.assertEqual(graph["manifest_count"], 2)
+            self.assertEqual(graph["adapted_count"], 2)
+            self.assertEqual(graph["candidate_edge_count"], 1)
+            self.assertEqual(len(graph["scan_failures"]), 1)
+            edge = graph["edges"][0]
+            self.assertEqual(edge["provider_manifest"]["path"], "capabilities/provider.capability.json")
+            self.assertEqual(edge["consumer_manifest"]["path"], "capabilities/consumer.capability.json")
 
     def test_top_level_key_drift_is_refused(self):
         source = envelope()
