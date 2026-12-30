@@ -158,7 +158,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source_path = root / "module.py"
-            source = "def execute():\\n    return 7\\n"
+            source = "def execute():" + chr(10) + "    return 7" + chr(10)
             source_path.write_text(source, encoding="utf-8")
             source_sha = hashlib.sha256(source.encode("utf-8")).hexdigest()
             sample = envelope()
@@ -171,14 +171,14 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             reseal(sample)
             result = audit_artifact_bindings(root, sample)
             self.assertEqual(result[0]["status"], "BOUND")
-            source_path.write_text("def other():\\n    return 8\\n", encoding="utf-8")
+            source_path.write_text("def other():" + chr(10) + "    return 8" + chr(10), encoding="utf-8")
             mismatch = audit_artifact_bindings(root, sample)
             self.assertEqual(mismatch[0]["status"], "DIGEST_MISMATCH")
 
     def test_artifact_binding_detects_missing_callable_with_matching_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            source = "def other():\\n    return 8\\n"
+            source = "def other():" + chr(10) + "    return 8" + chr(10)
             (root / "module.py").write_text(source, encoding="utf-8")
             sample = envelope()
             sample["executable_artifacts"] = [{
