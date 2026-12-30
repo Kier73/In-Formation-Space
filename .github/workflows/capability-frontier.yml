@@ -44,7 +44,7 @@ jobs:
             Agent-Improv formal-papers math formal-math rea
           )
           patterns=(
-            '/*' '/docs/**' '/capabilities/**' '/src/**' '/python/**' '/tests/**'
+            '/*' '!/*/' '/docs/**' '/capabilities/**' '/src/**' '/python/**' '/tests/**'
             '/ifs_verify/**' '/mailcpu/**' '/vgi/**' '/algosolve/**'
             '/experiments/**' '/theory_development/**' '/spec/**'
             '/istar-subos/**' '/The Virtual Layer/**' '/The Virtual Layer/capabilities/**' '/lean/**'
