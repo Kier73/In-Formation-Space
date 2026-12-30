@@ -48,11 +48,11 @@ jobs:
             '/rtl/**' '/README*' '/pyproject.toml' '/setup.py'
             '/Cargo.toml' '/lakefile.lean' '/lean-toolchain'
           )
-          for repo in "\${repos[@]}"; do
+          for repo in "${repos[@]}"; do
             dest="$RUNNER_TEMP/vl-frontier-peers/$repo"
             if git clone --depth=1 --filter=blob:none --sparse \
               "https://github.com/Kier73/$repo.git" "$dest"; then
-              if git -C "$dest" sparse-checkout set --no-cone "\${patterns[@]}"; then
+              if git -C "$dest" sparse-checkout set --no-cone "${patterns[@]}"; then
                 printf 'Kier73/%s=%s\n' "$repo" "$dest" >> "$RUNNER_TEMP/vl-frontier-roots.txt"
               else
                 echo "Sparse checkout failed: $repo" >&2
@@ -72,7 +72,7 @@ jobs:
           done < "$RUNNER_TEMP/vl-frontier-roots.txt"
           args+=(--repo-root "Kier73/In-Formation-Space=.")
           python -m ifs_verify.capability_frontier \
-            "\${args[@]}" \
+            "${args[@]}" \
             --source-revision "$GITHUB_SHA" \
             --json-output CAPABILITY_FRONTIER.json \
             --markdown-output CAPABILITY_FRONTIER.md
@@ -80,7 +80,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: capability-frontier-\${{ github.run_id }}
+          name: capability-frontier-${{ github.run_id }}
           path: |
             CAPABILITY_FRONTIER.json
             CAPABILITY_FRONTIER.md
