@@ -38,6 +38,7 @@ class CapabilityFrontierTests(unittest.TestCase):
             item = items[0]
             self.assertEqual(item["schema"], RECORD_SCHEMA)
             self.assertEqual(item["path"], "module.py")
+            self.assertIsNone(item["repository_revision"])
             self.assertEqual(item["line"], 4)
             self.assertEqual(item["stage"], "N0")
             self.assertIn("available_operation", item["nearby_callables"])
