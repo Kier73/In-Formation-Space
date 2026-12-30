@@ -57,6 +57,7 @@ jobs:
             '/rcpu/**' '/libsavce_core/**' '/structural_vision/**' '/vl_observer/**'
             '/VLMath/**' '/tools/**' '/artifacts/**' '/nc/**' '/pnp/**'
             '/intelligent_emulation/**' '/vld_genomic_algebra/**' '/vli/**' '/vlk/**' '/vl64/**'
+            '/navigable_compute/**' '/adapters/**'
             '/rtl/**' '/README*' '/pyproject.toml' '/setup.py'
             '/Cargo.toml' '/lakefile.lean' '/lean-toolchain'
           )
