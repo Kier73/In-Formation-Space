@@ -30,8 +30,7 @@ jobs:
         shell: bash
         run: |
           set -u
-          mkdir -p "$RUNNER_TEMP/vl-frontier-peers"
-          : > "$RUNNER_TEMP/vl-frontier-roots.txt"
+          mkdir -p "$RUNNER_TEMP/vl-frontier-peers" "$RUNNER_TEMP/vl-frontier-roots"
           repos=(
             The-Virtual-Layer E-CPU R-CPU VL-K VL-I VL-64
             Virtual-Ground-Interpreter vDNA-Lang VLD-Genomic-Algebra
@@ -48,7 +47,8 @@ jobs:
             '/rtl/**' '/README*' '/pyproject.toml' '/setup.py'
             '/Cargo.toml' '/lakefile.lean' '/lean-toolchain'
           )
-          for repo in "${repos[@]}"; do
+          clone_repo() {
+            repo="$1"
             dest="$RUNNER_TEMP/vl-frontier-peers/$repo"
             if git clone --depth=1 --filter=blob:none --sparse \
               "https://github.com/Kier73/$repo.git" "$dest"; then
@@ -60,8 +60,16 @@ jobs:
               echo "Clone failed: $repo" >&2
               rm -rf "$dest"
             fi
-            printf 'Kier73/%s=%s\n' "$repo" "$dest" >> "$RUNNER_TEMP/vl-frontier-roots.txt"
+            printf 'Kier73/%s=%s\n' "$repo" "$dest" > "$RUNNER_TEMP/vl-frontier-roots/$repo.txt"
+          }
+          for repo in "${repos[@]}"; do
+            clone_repo "$repo" &
+            while [ "$(jobs -rp | wc -l)" -ge 6 ]; do
+              wait -n || true
+            done
           done
+          wait || true
+          cat "$RUNNER_TEMP/vl-frontier-roots"/*.txt > "$RUNNER_TEMP/vl-frontier-roots.txt"
       - name: Build source-anchored capability frontier
         id: scan
         shell: bash
