@@ -146,6 +146,14 @@ def adapt_envelope(envelope: Mapping[str, Any]) -> dict[str, Any]:
         )
     if envelope.get("schema") != ENVELOPE_SCHEMA:
         raise ContractAdaptationRefused("unsupported capability envelope schema")
+    provenance = envelope.get("provenance")
+    if not isinstance(provenance, Mapping):
+        raise ContractAdaptationRefused("provenance must be an object")
+    claimed_envelope_digest = provenance.get("envelope_sha256")
+    unsigned = copy.deepcopy(dict(envelope))
+    unsigned["provenance"].pop("envelope_sha256", None)
+    if not isinstance(claimed_envelope_digest, str) or _sha(unsigned) != claimed_envelope_digest:
+        raise ContractAdaptationRefused("source envelope provenance digest mismatch")
     invariants = envelope.get("invariants")
     if not isinstance(invariants, list) or any(not isinstance(x, str) or not x for x in invariants):
         raise ContractAdaptationRefused("envelope invariants must be a list of strings")
