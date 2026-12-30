@@ -327,16 +327,20 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any]) 
         try:
             resolved = path.resolve(strict=True)
             resolved.relative_to(root)
-        except (OSError, ValueError):
+        except (OSError, ValueError, RuntimeError):
             results.append({**base, "status": "PATH_NOT_FOUND_OR_ESCAPE"})
             continue
         if not resolved.is_file():
             results.append({**base, "status": "PATH_NOT_FILE"})
             continue
-        if resolved.stat().st_size > MAX_ARTIFACT_BYTES:
-            results.append({**base, "observed_sha256": None, "status": "ARTIFACT_TOO_LARGE_TO_HASH"})
+        try:
+            if resolved.stat().st_size > MAX_ARTIFACT_BYTES:
+                results.append({**base, "observed_sha256": None, "status": "ARTIFACT_TOO_LARGE_TO_HASH"})
+                continue
+            raw = resolved.read_bytes()
+        except OSError as error:
+            results.append({**base, "status": "ARTIFACT_READ_ERROR", "details": [str(error)]})
             continue
-        raw = resolved.read_bytes()
         observed = hashlib.sha256(raw).hexdigest()
         expected = artifact.get("sha256")
         if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
