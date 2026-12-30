@@ -230,7 +230,7 @@ jobs:
           retention-days: 90
       - name: Propose graph and append-only frontier log
         id: pr
-        if: always()
+        if: always() && steps.graph-auth.outputs.available == 'true'
         uses: peter-evans/create-pull-request@v7
         with:
           token: ${{ secrets.VL_SYNAPSE_TOKEN }}
