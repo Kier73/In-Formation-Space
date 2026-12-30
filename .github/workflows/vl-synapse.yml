@@ -11,6 +11,10 @@ on:
       - "capabilities/**"
       - "ifs_verify/ecosystem_capability_graph.py"
       - "ifs_verify/capability_inheritance.py"
+      - "ifs_verify/capability_frontier.py"
+      - "ifs_verify/capability_contract_adapter.py"
+      - "ifs_verify/test_capability_frontier.py"
+      - "ifs_verify/test_capability_contract_adapter.py"
       - "experiments/repository-exchange/test_capability_graph.py"
       - ".github/workflows/vl-synapse.yml"
   push:
