@@ -70,6 +70,19 @@ class CapabilityFrontierTests(unittest.TestCase):
             self.assertEqual(len(item["source_sha256"]), 64)
             self.assertEqual(len(item["item_id"]), 64)
 
+    def test_findings_bind_to_enclosing_callable_not_only_file_symbols(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "module.py").write_text(
+                "def implemented():\\n    return True\\n\\n"
+                "def pending_adapter():\\n    # TODO: remote execution is not yet implemented.\\n    pass\\n",
+                encoding="utf-8",
+            )
+            items = scan_repository("Kier73/example", root)
+            self.assertEqual(len(items), 1)
+            self.assertEqual(items[0]["enclosing_callables"], ["pending_adapter"])
+            self.assertIn("implemented", items[0]["file_callables"])
+
     def test_snapshot_is_deterministic_and_has_stage_counts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
