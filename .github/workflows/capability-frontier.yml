@@ -9,6 +9,8 @@ on:
     paths:
       - "ifs_verify/capability_frontier.py"
       - "ifs_verify/capability_contract_adapter.py"
+      - "ifs_verify/capability_frontier_join.py"
+      - "ifs_verify/test_capability_frontier_join.py"
       - "ifs_verify/test_capability_frontier.py"
       - "docs/CAPABILITY_FRONTIER_ENGINE.md"
       - ".github/workflows/capability-frontier.yml"
@@ -116,6 +118,16 @@ jobs:
           python -m ifs_verify.capability_contract_adapter \
             "${args[@]}" \
             --output CAPABILITY_CONTRACT_GRAPH.json
+      - name: Join source findings to implementation-bound artifacts
+        id: binding_audit
+        if: always() && steps.scan.outcome == 'success' && steps.contract_graph.outcome == 'success'
+        run: |
+          python -m py_compile ifs_verify/capability_frontier_join.py
+          python -m unittest ifs_verify.test_capability_frontier_join -v
+          python -m ifs_verify.capability_frontier_join \
+            --frontier CAPABILITY_FRONTIER.json \
+            --contracts CAPABILITY_CONTRACT_GRAPH.json \
+            --output CAPABILITY_FRONTIER_BINDING_AUDIT.json
       - name: Retain discovery snapshot and failures
         if: always()
         uses: actions/upload-artifact@v4
@@ -125,5 +137,6 @@ jobs:
             CAPABILITY_FRONTIER.json
             CAPABILITY_FRONTIER.md
             CAPABILITY_CONTRACT_GRAPH.json
+            CAPABILITY_FRONTIER_BINDING_AUDIT.json
           if-no-files-found: warn
           retention-days: 90
