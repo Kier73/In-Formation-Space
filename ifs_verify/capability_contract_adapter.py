@@ -518,6 +518,7 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
         edge["provider_manifest"] = by_digest.get(edge["provider_envelope_sha256"])
         edge["consumer_manifest"] = by_digest.get(edge["consumer_envelope_sha256"])
     graph["scan_failures"] = scan_failures
+    graph["manifests"] = metadata
     graph["artifact_bindings"] = all_bindings
     graph["artifact_binding_counts"] = {status: sum(1 for item in all_bindings if item["status"] == status) for status in sorted({item["status"] for item in all_bindings})}
     graph["manifest_count"] = len(envelopes)
