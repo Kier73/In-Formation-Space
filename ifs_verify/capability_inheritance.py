@@ -238,6 +238,36 @@ def write_canonical_json_lf(path: Path, doc: Mapping[str, Any]) -> None:
     path.write_bytes(text.encode("utf-8"))
 
 
+def _validate_intention(value: Any) -> None:
+    """Accept legacy text intentions and the structured intention object used by peer envelopes."""
+    if isinstance(value, str):
+        _require_nonempty_str(value, "intention")
+        return
+    if not isinstance(value, Mapping):
+        raise CapabilityProtocolError("intention must be a non-empty string or structured object")
+    _require_nonempty_str(value.get("domain"), "intention.domain")
+    _require_nonempty_str(value.get("goal"), "intention.goal")
+    for key in ("operations", "tags"):
+        items = value.get(key)
+        if not isinstance(items, list) or any(not isinstance(item, str) or not item for item in items):
+            raise CapabilityProtocolError(f"intention.{key} must be a list of non-empty strings")
+
+
+def _validate_artifact_entrypoint(artifact: Mapping[str, Any], index: int) -> None:
+    """Validate string entrypoints and explicit argv-style CLI entrypoints."""
+    entrypoint = artifact.get("entrypoint")
+    kind = artifact.get("kind")
+    if kind == "cli_command":
+        if not isinstance(entrypoint, list) or not entrypoint or any(
+            not isinstance(token, str) or not token for token in entrypoint
+        ):
+            raise CapabilityProtocolError(
+                f"executable_artifacts[{index}].entrypoint must be a non-empty argv string list for cli_command"
+            )
+        return
+    _require_nonempty_str(entrypoint, f"executable_artifacts[{index}].entrypoint")
+
+
 def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
     if not isinstance(contract, Mapping):
         raise CapabilityProtocolError(f"{label} must be an object")
@@ -287,7 +317,7 @@ def validate_capability_envelope(
     parse_semver(envelope["version"])
     _require_nonempty_str(envelope["source_repository"], "source_repository")
     _require_nonempty_str(envelope["source_revision"], "source_revision")
-    _require_nonempty_str(envelope["intention"], "intention")
+    _validate_intention(envelope["intention"])
 
     _validate_contract(envelope["input_contract"], field_key="required_fields", label="input_contract")
     _validate_contract(envelope["output_contract"], field_key="provided_fields", label="output_contract")
@@ -327,7 +357,7 @@ def validate_capability_envelope(
                 raise CapabilityProtocolError(f"duplicate artifact_id: {aid!r}")
             seen_ids.add(aid)
         _require_nonempty_str(art.get("kind"), f"executable_artifacts[{idx}].kind")
-        _require_nonempty_str(art.get("entrypoint"), f"executable_artifacts[{idx}].entrypoint")
+        _validate_artifact_entrypoint(art, idx)
         expected_sha = art.get("sha256")
         if not _is_hex64(expected_sha):
             raise CapabilityProtocolError(f"executable_artifacts[{idx}].sha256 must be 64-char hex")
