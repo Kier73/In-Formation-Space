@@ -60,6 +60,28 @@ TEMP verifies the snapshot digest and creates deterministic proposal records. St
 5. A scan failure is evidence of incomplete discovery, not evidence that a repository has no frontier items.
 6. Candidate implementation must preserve original scope and explicit unsupported boundaries.
 
+
+## Measured compatibility frontier — 2026-12-30
+
+The first post-integration synaptic graph run executed successfully, but its promotion gate correctly refused the snapshot:
+
+- 20 capabilities admitted;
+- 26 manifests quarantined;
+- 13 directed compatibility edges;
+- largest weakly connected component: 8/20 (400,000 ppm);
+- 0 repositories unavailable;
+- dependency closure failed because the VGI Belnap-4 proof-ground capability requires the quarantined E-CPU Byzantine DAG fabric capability.
+
+The quarantine evidence reveals several distinct schema seams rather than one generic failure:
+
+1. Some manifests use JSON-Schema-style contracts with properties/required/type but omit the canonical media_type, field_types, required_fields/provided_fields, or required/guaranteed invariant fields.
+2. Some manifests omit an explicit contract schema identifier.
+3. Some intention objects have a description but no goal field.
+4. Some CLI/data artifacts use argv arrays or omit callable entrypoints, which must not be treated as executable callables.
+5. Several manifests contain JSON floating-point values, which remain rejected by the zero-float envelope rule.
+
+These are not reasons to weaken validation. The next build is a versioned, lossless contract-dialect adapter: preserve the original envelope and digest, derive a canonical execution view only when every field can be mapped without ambiguity, and refuse ambiguous or floating-point contracts. The adapter must distinguish callable artifacts from CLI commands and data artifacts. Dependency closure is retried only after the provider capability is admitted.
+
 ## Next integration
 
 Join source-anchored frontier records to verified capability envelopes and graph edges using exact repository, revision, artifact path, callable identity, and receipt references. A candidate composition may be proposed only when typed contracts and invariant sets compose. Ambiguous joins remain unresolved.
