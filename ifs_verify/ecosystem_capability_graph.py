@@ -75,11 +75,13 @@ def _run(command: list[str], *, cwd: Path | None = None) -> subprocess.Completed
 
 
 def _manifest_artifact_paths(repo_root: Path) -> list[str]:
+    """Return repository-relative artifact paths for root and nested capability roots."""
     paths: set[str] = set()
-    cap_dir = repo_root / "capabilities"
-    if not cap_dir.is_dir():
-        return []
-    for manifest_path in sorted(cap_dir.glob("*.capability.json")):
+    for manifest_path in sorted(repo_root.rglob("*.capability.json")):
+        if manifest_path.parent.name != "capabilities":
+            continue
+        capability_root = manifest_path.parent.parent
+        prefix = capability_root.relative_to(repo_root).as_posix()
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -91,8 +93,17 @@ def _manifest_artifact_paths(repo_root: Path) -> list[str]:
             normalized = artifact_path.replace("\\", "/")
             if normalized.startswith("/") or ".." in normalized.split("/"):
                 continue
-            paths.add(normalized)
+            paths.add(f"{prefix}/{normalized}" if prefix != "." else normalized)
     return sorted(paths)
+
+
+def _capability_roots(repo_root: Path) -> list[Path]:
+    roots = {
+        manifest_path.parent.parent.resolve()
+        for manifest_path in repo_root.rglob("*.capability.json")
+        if manifest_path.parent.name == "capabilities"
+    }
+    return sorted(roots)
 
 
 def clone_peer_repositories(peer_root: Path) -> tuple[list[Path], list[dict[str, str]]]:
@@ -112,7 +123,7 @@ def clone_peer_repositories(peer_root: Path) -> tuple[list[Path], list[dict[str,
         if clone.returncode != 0:
             failures.append({"repository": repository, "reason": (clone.stderr or clone.stdout)[-1200:]})
             continue
-        sparse = _run(["git", "sparse-checkout", "set", "--no-cone", "capabilities/**"], cwd=destination)
+        sparse = _run(["git", "sparse-checkout", "set", "--no-cone", "capabilities/**", "**/capabilities/**"], cwd=destination)
         if sparse.returncode != 0:
             failures.append({"repository": repository, "reason": f"sparse capabilities checkout failed: {sparse.stderr[-800:]}"})
             continue
@@ -122,7 +133,7 @@ def clone_peer_repositories(peer_root: Path) -> tuple[list[Path], list[dict[str,
             if add.returncode != 0:
                 failures.append({"repository": repository, "reason": f"sparse artifact checkout failed: {add.stderr[-800:]}"})
                 continue
-        roots.append(destination.resolve())
+        roots.extend(_capability_roots(destination))
     return roots, failures
 
 
