@@ -23,6 +23,7 @@ TOP_LEVEL_KEYS = {
     "dependencies", "executable_artifacts", "verification_evidence",
     "resource_requirements", "compatibility", "provenance",
 }
+MAX_ARTIFACT_BYTES = 100_000_000
 TYPE_MAP = {
     "integer": "int", "string": "str", "boolean": "bool",
     "array": "list", "object": "dict",
@@ -331,6 +332,9 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any]) 
             continue
         if not resolved.is_file():
             results.append({**base, "status": "PATH_NOT_FILE"})
+            continue
+        if resolved.stat().st_size > MAX_ARTIFACT_BYTES:
+            results.append({**base, "observed_sha256": None, "status": "ARTIFACT_TOO_LARGE_TO_HASH"})
             continue
         raw = resolved.read_bytes()
         observed = hashlib.sha256(raw).hexdigest()
