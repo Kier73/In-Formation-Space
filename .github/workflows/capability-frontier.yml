@@ -48,6 +48,12 @@ jobs:
             '/ifs_verify/**' '/mailcpu/**' '/vgi/**' '/algosolve/**'
             '/experiments/**' '/theory_development/**' '/spec/**'
             '/istar-subos/**' '/The Virtual Layer/**' '/The Virtual Layer/capabilities/**' '/lean/**'
+            '/teacher_free_gtn/**' '/sharded_gtn_v2/**' '/gtn_activation_repair/**'
+            '/tensor_cubing_lrat/**' '/hypergraph_tensor_cnc/**' '/ctds_cegar_lrat/**'
+            '/certified_ramsey_r36/**' '/core_space_delta_merging/**' '/frontier_benchmarks/**'
+            '/inverse_eval/**' '/approaches/**' '/checkpoints/**' '/verifiers/**'
+            '/tempsynth/**' '/runtime/**' '/vdna_stage4/**' '/kernel/**' '/boot/**'
+            '/filevisor/**' '/Filevisor/**' '/modules/**'
             '/rtl/**' '/README*' '/pyproject.toml' '/setup.py'
             '/Cargo.toml' '/lakefile.lean' '/lean-toolchain'
           )
