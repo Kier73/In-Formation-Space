@@ -1,0 +1,62 @@
+name: Dispatch capability update to the synaptic bus
+
+on:
+  workflow_call:
+    inputs:
+      source_repository:
+        required: true
+        type: string
+      source_sha:
+        required: true
+        type: string
+      source_branch:
+        required: false
+        type: string
+        default: main
+      changed_paths:
+        required: false
+        type: string
+        default: ""
+    secrets:
+      vl_synapse_token:
+        required: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    env:
+      VL_SYNAPSE_TOKEN: ${{ secrets.vl_synapse_token }}
+    steps:
+      - name: Dispatch to In-Formation-Space and The Virtual Layer
+        if: env.VL_SYNAPSE_TOKEN != ''
+        uses: actions/github-script@v7
+        env:
+          SOURCE_REPOSITORY: ${{ inputs.source_repository }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          CHANGED_PATHS: ${{ inputs.changed_paths }}
+        with:
+          github-token: ${{ secrets.vl_synapse_token }}
+          script: |
+            const payload = {
+              source_repository: process.env.SOURCE_REPOSITORY,
+              source_sha: process.env.SOURCE_SHA,
+              source_branch: process.env.SOURCE_BRANCH,
+              changed_paths: (process.env.CHANGED_PATHS || "").split("\n").filter(Boolean),
+              event: "vl-capability-updated",
+              dispatched_at: new Date().toISOString()
+            };
+            for (const repo of ["In-Formation-Space", "The-Virtual-Layer"]) {
+              await github.rest.repos.createDispatchEvent({
+                owner: "Kier73",
+                repo,
+                event_type: "vl-capability-updated",
+                client_payload: payload
+              });
+            }
+            core.info("Capability update dispatched to both ecosystem hubs.");
+      - name: Record scheduled-poll fallback when dispatch credentials are absent
+        if: env.VL_SYNAPSE_TOKEN == ''
+        run: |
+          echo "VL_SYNAPSE_TOKEN is not configured. No cross-repository dispatch was sent."
+          echo "The six-hour In-Formation-Space poll remains the fallback."
