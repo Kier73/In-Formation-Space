@@ -1,0 +1,88 @@
+name: Capability Frontier Discovery
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "20 4 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "ifs_verify/capability_frontier.py"
+      - ".github/workflows/capability-frontier.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: capability-frontier-discovery
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Clone active peer repositories with bounded sparse source selection
+        shell: bash
+        run: |
+          set -u
+          mkdir -p "$RUNNER_TEMP/vl-frontier-peers"
+          : > "$RUNNER_TEMP/vl-frontier-roots.txt"
+          repos=(
+            The-Virtual-Layer E-CPU R-CPU VL-K VL-I VL-64
+            Virtual-Ground-Interpreter vDNA-Lang VLD-Genomic-Algebra
+            Virtual-Layer-Observer V.I.P FileVisor Structural-Vision
+            Algosolve I_Star S.A.V.C.E Navigable-Compute
+            Virtual-Layer-Dynamics P-NP VL-Math temp Intelligent-Emulation
+            Agent-Improv formal-papers math formal-math rea
+          )
+          patterns=(
+            '/*' '/docs/**' '/src/**' '/python/**' '/tests/**'
+            '/ifs_verify/**' '/mailcpu/**' '/vgi/**' '/algosolve/**'
+            '/experiments/**' '/theory_development/**' '/spec/**'
+            '/istar-subos/**' '/The Virtual Layer/**' '/lean/**'
+            '/rtl/**' '/README*' '/pyproject.toml' '/setup.py'
+            '/Cargo.toml' '/lakefile.lean' '/lean-toolchain'
+          )
+          for repo in "${repos[@]}"; do
+            dest="$RUNNER_TEMP/vl-frontier-peers/$repo"
+            if git clone --depth=1 --filter=blob:none --sparse \
+              "https://github.com/Kier73/$repo.git" "$dest"; then
+              if git -C "$dest" sparse-checkout set --no-cone "${patterns[@]}"; then
+                printf 'Kier73/%s=%s\n' "$repo" "$dest" >> "$RUNNER_TEMP/vl-frontier-roots.txt"
+              else
+                echo "Sparse checkout failed: $repo" >&2
+              fi
+            else
+              echo "Clone failed: $repo" >&2
+            fi
+          done
+      - name: Build source-anchored capability frontier
+        id: scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS= read -r root; do
+            [ -n "$root" ] && args+=(--repo-root "$root")
+          done < "$RUNNER_TEMP/vl-frontier-roots.txt"
+          args+=(--repo-root "Kier73/In-Formation-Space=.")
+          python -m ifs_verify.capability_frontier \
+            "${args[@]}" \
+            --source-revision "$GITHUB_SHA" \
+            --json-output CAPABILITY_FRONTIER.json \
+            --markdown-output CAPABILITY_FRONTIER.md
+      - name: Retain discovery snapshot and failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capability-frontier-${{ github.run_id }}
+          path: |
+            CAPABILITY_FRONTIER.json
+            CAPABILITY_FRONTIER.md
+          if-no-files-found: warn
+          retention-days: 90

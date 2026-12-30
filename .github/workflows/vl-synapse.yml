@@ -35,11 +35,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Checkout the exact pinned VL-64 proof verifier
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/VL-64
+          ref: 083fb608452c828aad0467874ec26c8413f02806
+          path: VL-64-main
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Compile capability graph and protocol modules
-        run: python -m py_compile ifs_verify/ecosystem_capability_graph.py ifs_verify/capability_inheritance.py
+      - name: Compile capability graph, protocol, and frontier modules
+        run: python -m py_compile ifs_verify/ecosystem_capability_graph.py ifs_verify/capability_inheritance.py ifs_verify/capability_frontier.py
+      - name: Test capability frontier discovery and evidence
+        run: python -m unittest ifs_verify.test_capability_frontier -v
+      - name: Test strict capability-envelope compatibility
+        env:
+          VL64_SRC_DIR: ${{ github.workspace }}/VL-64-main/src
+        run: python -m unittest ifs_verify.test_capability_inheritance.CapabilityEnvelopeProtocolTests -v
       - name: Test WCC, pipeline enumeration, and promotion gate
         run: python -m unittest discover -s experiments/repository-exchange -p 'test_*.py' -v
 
@@ -56,6 +68,8 @@ jobs:
           python-version: "3.12"
       - name: Test graph metrics and fail-closed promotion gate
         run: python -m unittest discover -s experiments/repository-exchange -p 'test_*.py' -v
+      - name: Test capability frontier discovery and evidence
+        run: python -m unittest ifs_verify.test_capability_frontier -v
       - name: Build strict ecosystem capability graph
         id: build
         run: |

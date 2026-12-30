@@ -1,0 +1,175 @@
+"""Deterministic discovery of unrealized capability statements in repository trees."""
+from __future__ import annotations
+import argparse, ast, hashlib, json, re
+from pathlib import Path
+from typing import Any
+
+SCHEMA = "vl.capability-frontier-snapshot.v1"
+RECORD_SCHEMA = "vl.capability-frontier-item.v1"
+MAX_FILE_BYTES = 2_000_000
+MAX_FILES_PER_REPOSITORY = 20_000
+SKIP_PARTS = {".git", ".venv", "venv", "__pycache__", "node_modules", "dist", "build", ".pytest_cache"}
+TEXT_SUFFIXES = {".md", ".mdx", ".rst", ".txt", ".py", ".pyi", ".lean", ".toml", ".yml", ".yaml"}
+MARKERS = (
+    ("not_yet", re.compile(r"\bnot\s+yet\b|\bdoes\s+not\s+yet\b|\bdo\s+not\s+yet\b", re.I)),
+    ("not_implemented", re.compile(r"\bnot\s+implemented\b|\bnot\s+yet\s+implemented\b|\bimplementation\s+(?:is\s+)?(?:missing|absent|pending)\b", re.I)),
+    ("future_work", re.compile(r"\bfuture\s+work\b|\bplanned\s+(?:capability|support|work|adapter|phase)\b|\broadmap\b", re.I)),
+    ("unsupported", re.compile(r"\bunsupported\b|\bnot\s+supported\b|\boutside\s+(?:the\s+)?(?:current|implemented)\s+scope\b|\bonly\s+supports\b|\blimited\s+to\b|\brestricted\s+to\b|\bcurrently\s+supports\b", re.I)),
+    ("not_verified", re.compile(r"\bnot\s+independently\s+verified\b|\bnot\s+yet\s+verified\b|\bunverified\b", re.I)),
+    ("dependency", re.compile(r"\brequires\b|\bdepends\s+on\b|\bblocked\s+by\b|\bawaiting\b", re.I)),
+    ("todo", re.compile(r"\bTODO\b|\bFIXME\b|\bXXX\b", re.I)),
+    ("placeholder", re.compile(r"\bplaceholder\b|\bstub(?:bed)?\b", re.I)),
+    ("remaining", re.compile(r"\bremaining\s+(?:work|tasks?|gaps?|milestones?)\b|\bnext\s+(?:step|milestone|experiment)\b", re.I)),
+)
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+def canonical_digest(value: Any) -> str:
+    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8"))
+
+def classify(text: str, suffix: str) -> tuple[str, list[str]]:
+    low = text.lower()
+    markers = [name for name, pattern in MARKERS if pattern.search(text)]
+    if any(x in low for x in ("not yet implemented", "not implemented", "implementation is missing", "implementation missing")):
+        stage = "N0"
+    elif any(x in low for x in ("not yet connected", "not wired", "not integrated", "not connected")):
+        stage = "N2"
+    elif any(x in low for x in ("not independently verified", "not yet verified", "unverified", "verification remains")):
+        stage = "N3"
+    elif any(x in low for x in ("only supports", "limited to", "restricted to", "currently supports")):
+        stage = "N4"
+    elif any(x in low for x in ("requires", "depends on", "blocked by", "awaiting")):
+        stage = "N5"
+    elif any(x in low for x in ("planned", "future work", "roadmap", "next milestone", "next experiment")):
+        stage = "N1"
+    else:
+        stage = "N0" if suffix in {".py", ".pyi", ".lean"} and "todo" in markers else "N1"
+    return stage, markers
+
+def _files(root: Path):
+    count = 0
+    for path in sorted(root.rglob("*")):
+        if count >= MAX_FILES_PER_REPOSITORY:
+            break
+        if not path.is_file() or any(part in SKIP_PARTS for part in path.parts) or path.suffix.lower() not in TEXT_SUFFIXES:
+            continue
+        try:
+            path.resolve().relative_to(root.resolve())
+            if path.stat().st_size > MAX_FILE_BYTES:
+                continue
+        except (OSError, ValueError):
+            continue
+        count += 1
+        yield path
+
+def _callables(source: str, suffix: str) -> list[str]:
+    if suffix not in {".py", ".pyi"}:
+        return []
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    return sorted({n.name for n in ast.walk(tree)
+                   if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                   and not n.name.startswith("_")})
+
+def scan_repository(repository: str, root: Path) -> list[dict[str, Any]]:
+    if not root.is_dir():
+        raise ValueError(f"repository root does not exist: {root}")
+    findings = []
+    for path in _files(root):
+        try:
+            raw = path.read_bytes()
+            source = raw.decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        rel = path.resolve().relative_to(root.resolve()).as_posix()
+        digest = sha256(raw)
+        names = _callables(source, path.suffix.lower())
+        per_file = 0
+        for number, line in enumerate(source.splitlines(), 1):
+            if not line.strip():
+                continue
+            stage, markers = classify(line, path.suffix.lower())
+            if not markers:
+                continue
+            excerpt = line.strip()[:1200]
+            identity = {"repository": repository, "path": rel, "line": number, "source_sha256": digest, "excerpt": excerpt}
+            item = {"schema": RECORD_SCHEMA, **identity, "stage": stage, "markers": markers,
+                    "nearby_callables": names[:80], "item_id": canonical_digest(identity)}
+            findings.append(item)
+            per_file += 1
+            if per_file >= 200:
+                break
+    return findings
+
+def build_snapshot(roots: list[tuple[str, Path]], source_revision: str | None = None) -> dict[str, Any]:
+    findings, failures = [], []
+    for repository, root in roots:
+        try:
+            findings.extend(scan_repository(repository, root))
+        except (OSError, ValueError) as error:
+            failures.append({"repository": repository, "reason": str(error)})
+    findings.sort(key=lambda x: (x["repository"], x["path"], x["line"], x["item_id"]))
+    counts = {stage: sum(1 for item in findings if item["stage"] == stage) for stage in ("N0","N1","N2","N3","N4","N5")}
+    snapshot = {"schema": SCHEMA, "source_revision": source_revision, "repositories_requested": len(roots),
+                "repositories_scanned": len(roots)-len(failures), "failures": failures,
+                "item_count": len(findings), "stage_counts": counts, "items": findings}
+    snapshot["snapshot_sha256"] = canonical_digest(snapshot)
+    return snapshot
+
+def render_markdown(snapshot: dict[str, Any]) -> str:
+    lines = ["# Capability Frontier Snapshot", "", f"- Schema: {snapshot['schema']}",
+             f"- Source revision: {snapshot.get('source_revision') or 'not supplied'}",
+             f"- Repositories scanned: {snapshot['repositories_scanned']}/{snapshot['repositories_requested']}",
+             f"- Findings: {snapshot['item_count']}", f"- Snapshot SHA-256: {snapshot['snapshot_sha256']}", "",
+             "## Stage counts", "", "| Stage | Findings | Interpretation |", "|---|---:|---|",
+             f"| N0 | {snapshot['stage_counts']['N0']} | Concept or explicit implementation gap |",
+             f"| N1 | {snapshot['stage_counts']['N1']} | Contract or plan awaiting realization |",
+             f"| N2 | {snapshot['stage_counts']['N2']} | Implementation not connected |",
+             f"| N3 | {snapshot['stage_counts']['N3']} | Integration or independent qualification gap |",
+             f"| N4 | {snapshot['stage_counts']['N4']} | Narrowly supported capability |",
+             f"| N5 | {snapshot['stage_counts']['N5']} | Named dependency or blocker |", "", "## Findings", ""]
+    for item in snapshot["items"]:
+        lines.extend([f"### {item['item_id'][:16]} — {item['stage']} — {item['repository']}", "",
+                      f"- Source: {item['path']}:{item['line']}",
+                      f"- Source SHA-256: {item['source_sha256']}",
+                      f"- Markers: {', '.join(item['markers'])}",
+                      f"- Nearby callables: {', '.join(item['nearby_callables']) if item['nearby_callables'] else 'none detected'}",
+                      f"- Evidence: {item['excerpt']}", ""])
+    if snapshot["failures"]:
+        lines.extend(["## Scan failures", ""])
+        lines.extend(f"- {x['repository']}: {x['reason']}" for x in snapshot["failures"])
+    lines.extend(["", "## Promotion boundary", "",
+                  "Discovery evidence only: this scan does not prove capability absence or implementation correctness.",
+                  "Promotion requires source review, implementation binding, and independent tests.", ""])
+    return "\n".join(lines)
+
+def parse_root(value: str) -> tuple[str, Path]:
+    if "=" not in value:
+        raise argparse.ArgumentTypeError("repository root must be OWNER/REPO=PATH")
+    repo, path = value.split("=", 1)
+    if not repo.strip() or not path.strip():
+        raise argparse.ArgumentTypeError("repository root must be OWNER/REPO=PATH")
+    return repo.strip(), Path(path).expanduser()
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo-root", action="append", type=parse_root, required=True)
+    parser.add_argument("--source-revision", default=None)
+    parser.add_argument("--json-output", type=Path, required=True)
+    parser.add_argument("--markdown-output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    snapshot = build_snapshot(args.repo_root, args.source_revision)
+    args.json_output.parent.mkdir(parents=True, exist_ok=True)
+    args.markdown_output.parent.mkdir(parents=True, exist_ok=True)
+    args.json_output.write_text(json.dumps(snapshot, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    args.markdown_output.write_text(render_markdown(snapshot), encoding="utf-8")
+    print(json.dumps({"schema": snapshot["schema"], "item_count": snapshot["item_count"],
+                      "stage_counts": snapshot["stage_counts"], "failures": len(snapshot["failures"]),
+                      "snapshot_sha256": snapshot["snapshot_sha256"]}, sort_keys=True))
+    return 0 if not snapshot["failures"] else 2
+
+if __name__ == "__main__":
+    raise SystemExit(main())
