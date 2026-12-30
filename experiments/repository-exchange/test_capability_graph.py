@@ -1,6 +1,11 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from ifs_verify.ecosystem_capability_graph import (
+    _capability_roots,
+    _manifest_artifact_paths,
     build_snapshot,
     enumerate_multi_hop_pipelines,
     weakly_connected_components,
@@ -24,6 +29,26 @@ def graph(node_count, edges):
 
 
 class EcosystemCapabilityGraphTests(unittest.TestCase):
+    def test_nested_capability_roots_and_artifact_paths_are_discovered(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repository_root = Path(temporary)
+            capability_root = repository_root / "The Virtual Layer"
+            capability_dir = capability_root / "capabilities"
+            capability_dir.mkdir(parents=True)
+            manifest = {
+                "executable_artifacts": [
+                    {"path": "python/vl/capability_protocol.py"}
+                ]
+            }
+            (capability_dir / "nested.capability.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            self.assertEqual(_capability_roots(repository_root), [capability_root.resolve()])
+            self.assertEqual(
+                _manifest_artifact_paths(repository_root),
+                ["The Virtual Layer/python/vl/capability_protocol.py"],
+            )
+
     def test_weak_components_are_computed_as_undirected_connectivity(self):
         current = graph(5, [(0, 1), (1, 2), (3, 4)])
         components = weakly_connected_components(current)
