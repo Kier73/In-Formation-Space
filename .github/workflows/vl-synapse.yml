@@ -64,6 +64,45 @@ jobs:
                   stream.write(f"{key}={'true' if value else 'false'}\n")
           print(values)
           PY
+      - name: Dispatch measured graph result to the frontier ledger
+        if: env.VL_SYNAPSE_TOKEN != ''
+        uses: actions/github-script@v7
+        env:
+          VL_SYNAPSE_TOKEN: ${{ secrets.VL_SYNAPSE_TOKEN }}
+          EVENT_PATH: ${{ github.event_path }}
+          GRAPH_PATH: ECOSYSTEM_CAPABILITY_GRAPH.json
+        with:
+          github-token: ${{ secrets.VL_SYNAPSE_TOKEN }}
+          script: |
+            const fs = require("fs");
+            const graph = JSON.parse(fs.readFileSync(process.env.GRAPH_PATH, "utf8"));
+            let source = {};
+            try {
+              const event = JSON.parse(fs.readFileSync(process.env.EVENT_PATH, "utf8"));
+              source = event.client_payload || {};
+            } catch (_) {}
+            const metrics = graph.metrics || {};
+            const payload = {
+              event: "vl-capability-graph-updated",
+              source_repository: source.source_repository || "scheduled ecosystem poll",
+              source_sha: source.source_sha || "",
+              graph_digest: graph.graph?.graph_digest || "",
+              snapshot_digest: graph.snapshot_digest || "",
+              capability_count: metrics.capability_count ?? 0,
+              edge_count: metrics.edge_count ?? 0,
+              largest_wcc_ratio_ppm: metrics.largest_wcc_ratio_ppm ?? 0,
+              quarantined_count: metrics.quarantined_count ?? 0,
+              exit_gate_passed: metrics.exit_gate_passed === true,
+              candidate_regression_refused: graph.candidate_regression_refused !== false,
+              new_multi_hop_pipeline_count: metrics.new_multi_hop_pipeline_count ?? 0
+            };
+            await github.rest.repos.createDispatchEvent({
+              owner: "Kier73",
+              repo: "The-Virtual-Layer",
+              event_type: "vl-capability-graph-updated",
+              client_payload: payload
+            });
+            core.info("Measured graph snapshot sent to The Virtual Layer frontier ledger.");
       - name: Retain graph and frontier log, including failed walls
         if: always()
         uses: actions/upload-artifact@v4
