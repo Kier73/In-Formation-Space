@@ -24,6 +24,23 @@ class CapabilityFrontierTests(unittest.TestCase):
                 self.assertEqual(actual_stage, stage)
                 self.assertIn(marker, markers)
 
+
+    def test_classification_avoids_generic_math_and_code_false_positives(self):
+        stage, markers = classify("The theorem requires x to be prime.", ".md")
+        self.assertNotIn("dependency", markers)
+        self.assertEqual(stage, "N1")
+        stage, markers = classify('raise ValueError("Unsupported algebra")', ".py")
+        self.assertNotIn("unsupported", markers)
+        stage, markers = classify("todo = [item_id]", ".py")
+        self.assertNotIn("todo", markers)
+        stage, markers = classify("# TODO: implement the missing adapter", ".py")
+        self.assertIn("todo", markers)
+        stage, markers = classify("Capability depends on vld.gtn.delta-patch-repair.", ".md")
+        self.assertEqual(stage, "N5")
+        self.assertIn("dependency", markers)
+        stage, markers = classify("The roadmap includes several completed milestones.", ".md")
+        self.assertNotIn("future_work", markers)
+
     def test_scan_records_exact_source_line_and_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
