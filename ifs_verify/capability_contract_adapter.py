@@ -11,6 +11,7 @@ import ast
 import copy
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any, Mapping
@@ -398,28 +399,38 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
         if not root.is_dir():
             scan_failures.append({"repository": repository, "reason": f"repository root missing: {root}"})
             continue
-        for path in sorted(root.rglob("*.capability.json")):
-            try:
-                path.resolve().relative_to(root.resolve())
-                if not path.is_file() or path.stat().st_size > 2_000_000:
-                    raise ValueError("manifest missing or exceeds 2 MB scan limit")
-                raw = path.read_bytes()
-                envelope = json.loads(raw.decode("utf-8"))
-                if not isinstance(envelope, Mapping):
-                    raise ValueError("manifest root must be a JSON object")
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
-                scan_failures.append({"repository": repository, "reason": f"{path}: {error}"})
-                continue
-            envelopes.append(envelope)
-            bindings = audit_artifact_bindings(root, envelope)
-            all_bindings.extend([{**item, "manifest_path": path.resolve().relative_to(root.resolve()).as_posix()} for item in bindings])
-            metadata.append({
-                "repository": repository,
-                "path": path.resolve().relative_to(root.resolve()).as_posix(),
-                "manifest_sha256": hashlib.sha256(raw).hexdigest(),
-                "identity": envelope.get("identity"),
-                "artifact_bindings": bindings,
-            })
+        for current, dirnames, filenames in os.walk(root, followlinks=False):
+            dirnames[:] = sorted(
+                name for name in dirnames
+                if name not in {".git", ".venv", "venv", "__pycache__", "node_modules", "dist", "build", "target", "vendor"}
+                and not (Path(current) / name).is_symlink()
+            )
+            for filename in sorted(filenames):
+                if not filename.endswith(".capability.json"):
+                    continue
+                path = Path(current) / filename
+                try:
+                    path.resolve().relative_to(root.resolve())
+                    if not path.is_file() or path.stat().st_size > 2_000_000:
+                        raise ValueError("manifest missing or exceeds 2 MB scan limit")
+                    raw = path.read_bytes()
+                    envelope = json.loads(raw.decode("utf-8"))
+                    if not isinstance(envelope, Mapping):
+                        raise ValueError("manifest root must be a JSON object")
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
+                    scan_failures.append({"repository": repository, "reason": f"{path}: {error}"})
+                    continue
+                envelopes.append(envelope)
+                bindings = audit_artifact_bindings(root, envelope)
+                rel = path.resolve().relative_to(root.resolve()).as_posix()
+                all_bindings.extend([{**item, "manifest_path": rel} for item in bindings])
+                metadata.append({
+                    "repository": repository,
+                    "path": rel,
+                    "manifest_sha256": hashlib.sha256(raw).hexdigest(),
+                    "identity": envelope.get("identity"),
+                    "artifact_bindings": bindings,
+                })
     graph = build_contract_compatibility_graph(envelopes)
     for refusal in graph["refused"]:
         index = refusal.get("index")
