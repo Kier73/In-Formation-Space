@@ -15,6 +15,8 @@ MARKERS = (
     ("not_implemented", re.compile(r"\bnot\s+implemented\b|\bimplementation\s+(?:is\s+)?(?:missing|absent|pending)\b", re.I)),
     ("future_work", re.compile(r"\bfuture\s+work\b|\bplanned\s+(?:capability|support|work|adapter|phase)\b|\broadmap\b", re.I)),
     ("unsupported", re.compile(r"\bunsupported\b|\bnot\s+supported\b|\boutside\s+(?:the\s+)?(?:current|implemented)\s+scope\b", re.I)),
+    ("not_verified", re.compile(r"\bnot\s+independently\s+verified\b|\bnot\s+yet\s+verified\b|\bunverified\b", re.I)),
+    ("dependency", re.compile(r"\brequires\b|\bdepends\s+on\b|\bblocked\s+by\b|\bawaiting\b", re.I)),
     ("todo", re.compile(r"\bTODO\b|\bFIXME\b|\bXXX\b", re.I)),
     ("placeholder", re.compile(r"\bplaceholder\b|\bstub(?:bed)?\b", re.I)),
     ("remaining", re.compile(r"\bremaining\s+(?:work|tasks?|gaps?|milestones?)\b|\bnext\s+(?:step|milestone|experiment)\b", re.I)),
