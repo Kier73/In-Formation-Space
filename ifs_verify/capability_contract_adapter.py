@@ -290,7 +290,8 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
                 path.resolve().relative_to(root.resolve())
                 if not path.is_file() or path.stat().st_size > 2_000_000:
                     raise ValueError("manifest missing or exceeds 2 MB scan limit")
-                envelope = json.loads(path.read_text(encoding="utf-8"))
+                raw = path.read_bytes()
+                envelope = json.loads(raw.decode("utf-8"))
                 if not isinstance(envelope, Mapping):
                     raise ValueError("manifest root must be a JSON object")
             except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
@@ -300,6 +301,7 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
             metadata.append({
                 "repository": repository,
                 "path": path.resolve().relative_to(root.resolve()).as_posix(),
+                "manifest_sha256": hashlib.sha256(raw).hexdigest(),
                 "identity": envelope.get("identity"),
             })
     graph = build_contract_compatibility_graph(envelopes)
