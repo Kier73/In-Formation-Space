@@ -105,6 +105,8 @@ class CapabilityContractAdapterTests(unittest.TestCase):
     def test_missing_intention_goal_and_description_is_refused(self):
         source = envelope()
         source["intention"] = {"domain": "demo", "operations": ["execute"], "tags": []}
+        source["provenance"].pop("envelope_sha256")
+        source["provenance"]["envelope_sha256"] = digest(source)
         with self.assertRaisesRegex(ContractAdaptationRefused, "neither a non-empty goal nor description"):
             adapt_envelope(source)
 
