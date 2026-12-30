@@ -143,7 +143,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         self.assertEqual(graph["adapted_count"], 2)
         self.assertEqual(graph["candidate_edge_count"], 1)
         edge = graph["edges"][0]
-        self.assertEqual(edge["provider_identity"], "demo.capability")
+        self.assertEqual(edge["provider_identity"], "demo.provider")
         self.assertEqual(edge["consumer_identity"], "demo.consumer")
         self.assertEqual(edge["status"], "CONTRACT_COMPATIBLE_ONLY")
         self.assertFalse(edge["execution_verified"])
@@ -151,6 +151,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
     def test_contract_graph_preserves_refusals_instead_of_dropping_them(self):
         provider = envelope()
         provider["input_contract"]["properties"]["ratio"] = {"type": "number"}
+        reseal(provider)
         graph = build_contract_compatibility_graph([provider])
         self.assertEqual(graph["adapted_count"], 0)
         self.assertEqual(graph["refused_count"], 1)
