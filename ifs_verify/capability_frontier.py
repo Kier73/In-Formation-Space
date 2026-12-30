@@ -71,15 +71,40 @@ def _files(root: Path):
             yield path
 
 def _callables(source: str, suffix: str) -> list[str]:
-    if suffix not in {".py", ".pyi"}:
+    if suffix in {".py", ".pyi"}:
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            return []
+        return sorted({n.name for n in ast.walk(tree)
+                       if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                       and not n.name.startswith("_")})
+    patterns = {
+        ".rs": r"\\bfn\\s+([A-Za-z_]\\w*)\\s*\\(",
+        ".c": r"^\\s*[\\w:*&<>\\[\\]]+\\s+([A-Za-z_]\\w*)\\s*\\([^;{}]*\\)\\s*\\{",
+        ".h": r"^\\s*[\\w:*&<>\\[\\]]+\\s+([A-Za-z_]\\w*)\\s*\\([^;{}]*\\)\\s*;",
+        ".cc": r"^\\s*[\\w:*&<>\\[\\]]+\\s+([A-Za-z_]\\w*)\\s*\\([^;{}]*\\)\\s*\\{",
+        ".cpp": r"^\\s*[\\w:*&<>\\[\\]]+\\s+([A-Za-z_]\\w*)\\s*\\([^;{}]*\\)\\s*\\{",
+        ".hpp": r"^\\s*[\\w:*&<>\\[\\]]+\\s+([A-Za-z_]\\w*)\\s*\\([^;{}]*\\)\\s*(?:;|\\{)",
+        ".js": r"\\bfunction\\s+([A-Za-z_$][\\w$]*)\\s*\\(|\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)|[A-Za-z_$]\\w*)\\s*=>",
+        ".jsx": r"\\bfunction\\s+([A-Za-z_$][\\w$]*)\\s*\\(|\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)|[A-Za-z_$]\\w*)\\s*=>",
+        ".ts": r"\\bfunction\\s+([A-Za-z_$][\\w$]*)\\s*\\(|\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)|[A-Za-z_$]\\w*)\\s*=>",
+        ".tsx": r"\\bfunction\\s+([A-Za-z_$][\\w$]*)\\s*\\(|\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)|[A-Za-z_$]\\w*)\\s*=>",
+        ".go": r"\\bfunc\\s+(?:\\([^)]*\\)\\s*)?([A-Za-z_]\\w*)\\s*\\(",
+        ".java": r"^\\s*(?:public|protected|private|static|final|synchronized|native|abstract|\\w+)*\\s+[\\w<>\\[\\]]+\\s+([A-Za-z_]\\w*)\\s*\\(",
+        ".sh": r"^\\s*(?:function\\s+)?([A-Za-z_]\\w*)\\s*\\(\\s*\\)\\s*\\{",
+        ".bash": r"^\\s*(?:function\\s+)?([A-Za-z_]\\w*)\\s*\\(\\s*\\)\\s*\\{",
+        ".wgsl": r"\\bfn\\s+([A-Za-z_]\\w*)\\s*\\(",
+        ".v": r"\\bfunction\\s+(?:\\[[^]]+\\]\\s*)?([A-Za-z_]\\w*)",
+        ".sv": r"\\bfunction\\s+(?:\\[[^]]+\\]\\s*)?([A-Za-z_]\\w*)",
+    }
+    pattern = patterns.get(suffix)
+    if not pattern:
         return []
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return []
-    return sorted({n.name for n in ast.walk(tree)
-                   if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-                   and not n.name.startswith("_")})
+    names = set()
+    for match in re.finditer(pattern, source, re.MULTILINE):
+        names.update(group for group in match.groups() if group)
+    return sorted(name for name in names if not name.startswith("_"))
 
 def _repository_revision(root: Path) -> str | None:
     try:
