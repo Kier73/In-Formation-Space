@@ -46,6 +46,19 @@ def _no_floats(value: Any, path: str = "$") -> None:
         for index, item in enumerate(value):
             _no_floats(item, f"{path}[{index}]")
 
+def _normalize_invariants(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        raise ContractAdaptationRefused("envelope invariants must be a list")
+    identifiers = []
+    for index, item in enumerate(value):
+        if isinstance(item, str) and item:
+            identifiers.append(item)
+        elif isinstance(item, Mapping) and isinstance(item.get("id"), str) and item["id"]:
+            identifiers.append(item["id"])
+        else:
+            raise ContractAdaptationRefused(f"envelope invariant {index} has no stable string identity")
+    return sorted(set(identifiers))
+
 def _adapt_intention(value: Any) -> tuple[dict[str, Any], list[str]]:
     if isinstance(value, str) and value.strip():
         return {"domain": "unspecified", "goal": value, "operations": [], "tags": []}, ["legacy_string_intention_wrapped"]
@@ -156,9 +169,8 @@ def adapt_envelope(envelope: Mapping[str, Any]) -> dict[str, Any]:
     unsigned["provenance"].pop("envelope_sha256", None)
     if not isinstance(claimed_envelope_digest, str) or _sha(unsigned) != claimed_envelope_digest:
         raise ContractAdaptationRefused("source envelope provenance digest mismatch")
-    invariants = envelope.get("invariants")
-    if not isinstance(invariants, list) or any(not isinstance(x, str) or not x for x in invariants):
-        raise ContractAdaptationRefused("envelope invariants must be a list of strings")
+    source_invariants = copy.deepcopy(envelope.get("invariants"))
+    invariants = _normalize_invariants(source_invariants)
     intention, intention_notes = _adapt_intention(envelope["intention"])
     artifacts = envelope["executable_artifacts"]
     if not isinstance(artifacts, list) or not artifacts:
@@ -174,8 +186,6 @@ def adapt_envelope(envelope: Mapping[str, Any]) -> dict[str, Any]:
                 raise ContractAdaptationRefused(f"CLI artifact {index} must have a non-empty argv entrypoint")
             cli_artifacts.append(copy.deepcopy(dict(artifact)))
         elif kind == "data_artifact":
-            if entrypoint is not None:
-                raise ContractAdaptationRefused(f"data artifact {index} must not declare a callable entrypoint")
             support_artifacts.append(copy.deepcopy(dict(artifact)))
         elif kind in {"python_callable", "python_module"}:
             if not isinstance(entrypoint, str) or not entrypoint:
@@ -186,8 +196,6 @@ def adapt_envelope(envelope: Mapping[str, Any]) -> dict[str, Any]:
                 support_artifacts.append(copy.deepcopy(dict(artifact)))
         else:
             raise ContractAdaptationRefused(f"unsupported artifact kind {kind!r}")
-    if not callable_artifacts:
-        raise ContractAdaptationRefused("no callable executable artifact is declared")
     input_view = adapt_contract(envelope["input_contract"], role="input", envelope_invariants=invariants)
     output_view = adapt_contract(envelope["output_contract"], role="output", envelope_invariants=invariants)
     source_digest = _sha(envelope)
@@ -202,6 +210,7 @@ def adapt_envelope(envelope: Mapping[str, Any]) -> dict[str, Any]:
         "input_contract": input_view,
         "output_contract": output_view,
         "invariants": list(invariants),
+        "source_invariants": source_invariants,
         "callable_artifacts": callable_artifacts,
         "cli_artifacts": cli_artifacts,
         "support_artifacts": support_artifacts,
