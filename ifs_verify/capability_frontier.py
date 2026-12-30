@@ -74,10 +74,22 @@ def _callables(source: str, suffix: str) -> list[str]:
                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
                    and not n.name.startswith("_")})
 
+def _repository_revision(root: Path) -> str | None:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"],
+            check=True, capture_output=True, text=True, timeout=5,
+        )
+        value = result.stdout.strip()
+        return value if re.fullmatch(r"[0-9a-f]{40,64}", value) else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
 def scan_repository(repository: str, root: Path) -> list[dict[str, Any]]:
     if not root.is_dir():
         raise ValueError(f"repository root does not exist: {root}")
     findings = []
+    repository_revision = _repository_revision(root)
     for path in _files(root):
         try:
             raw = path.read_bytes()
