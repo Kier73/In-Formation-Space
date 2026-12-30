@@ -1,0 +1,65 @@
+# Capability Frontier Engine
+
+**Schema:** vl.capability-frontier-snapshot.v1  
+**Implementation:** ifs_verify/capability_frontier.py  
+**Consumer:** TEMP tempsynth.capability_frontier
+
+## Purpose
+
+The engine scans active repository source trees for explicit unrealized-capability language and turns each occurrence into source-anchored discovery evidence. The output is a map of build opportunities, not a proof of absence or a declaration that a capability is safe to implement.
+
+## Discovery record
+
+Every finding carries:
+- stable item ID derived from repository, path, line, source digest, and excerpt;
+- repository and exact relative source path and line;
+- SHA-256 of the entire source file;
+- N0–N5 stage classification;
+- marker families that matched;
+- callable names found in the source file, when Python AST parsing is available;
+- the exact source excerpt.
+
+The scan is bounded by file size, file count, suffix allowlist, and per-file finding count. Symlink/path escapes are excluded. Unreadable or non-UTF-8 files are skipped; missing repository roots are preserved as explicit scan failures.
+
+## Stages
+
+| Stage | Meaning |
+|---|---|
+| N0 | Concept or explicit implementation gap |
+| N1 | Contract or plan awaiting realization |
+| N2 | Implementation not connected |
+| N3 | Integration or independent qualification gap |
+| N4 | Capability qualified only within a narrow envelope |
+| N5 | Named dependency or blocker |
+
+Classification is heuristic and intentionally conservative. It records marker evidence and never asserts that a callable found in the same file implements the described capability.
+
+## Execution
+
+The manual CLI accepts one or more repository roots:
+
+    python -m ifs_verify.capability_frontier \
+      --repo-root Kier73/In-Formation-Space=. \
+      --repo-root Kier73/temp=../temp \
+      --source-revision <commit> \
+      --json-output CAPABILITY_FRONTIER.json \
+      --markdown-output CAPABILITY_FRONTIER.md
+
+The scheduled/manual GitHub Actions workflow performs bounded sparse checkouts of the active peer repositories, runs the scanner, and retains JSON and Markdown outputs as a 90-day artifact.
+
+## TEMP consumer
+
+TEMP verifies the snapshot digest and creates deterministic proposal records. Stage-to-action mapping is documented in TEMP's CAPABILITY_FRONTIER_INTAKE.md. Every proposal is marked DISCOVERY_ONLY and requires source review plus independent acceptance tests.
+
+## Non-negotiable boundaries
+
+1. The existing vl.capability-envelope.v1 remains exactly 15 top-level keys; the frontier snapshot is a separate discovery schema, not an exported capability envelope.
+2. No capability is promoted from prose or lexical matches.
+3. No source revision, artifact identity, dependency, or receipt is inferred when absent.
+4. Zero-float capability-envelope validation remains fail-closed.
+5. A scan failure is evidence of incomplete discovery, not evidence that a repository has no frontier items.
+6. Candidate implementation must preserve original scope and explicit unsupported boundaries.
+
+## Next integration
+
+Join source-anchored frontier records to verified capability envelopes and graph edges using exact repository, revision, artifact path, callable identity, and receipt references. A candidate composition may be proposed only when typed contracts and invariant sets compose. Ambiguous joins remain unresolved.
