@@ -210,6 +210,18 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             result = audit_artifact_bindings(root, sample)
             self.assertEqual(result[0]["status"], "CALLABLE_NOT_FOUND")
 
+
+    def test_wasm_and_lean_modules_are_support_artifacts_not_callables(self):
+        source = envelope()
+        source["executable_artifacts"] = [
+            {"kind": "wasm_module", "path": "module.wasm", "entrypoint": "module.wasm", "sha256": "b" * 64},
+            {"kind": "lean_module", "path": "Module.lean", "entrypoint": "Module", "sha256": "c" * 64},
+        ]
+        reseal(source)
+        result = adapt_envelope(source)
+        self.assertEqual(result["callable_artifacts"], [])
+        self.assertEqual(len(result["support_artifacts"]), 2)
+
     def test_contract_graph_emits_hypotheses_not_verified_edges(self):
         provider = envelope()
         provider["identity"] = "demo.provider"
