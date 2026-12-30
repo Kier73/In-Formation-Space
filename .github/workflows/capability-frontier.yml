@@ -40,10 +40,10 @@ jobs:
             Agent-Improv formal-papers math formal-math rea
           )
           patterns=(
-            '/*' '/docs/**' '/src/**' '/python/**' '/tests/**'
+            '/*' '/docs/**' '/capabilities/**' '/src/**' '/python/**' '/tests/**'
             '/ifs_verify/**' '/mailcpu/**' '/vgi/**' '/algosolve/**'
             '/experiments/**' '/theory_development/**' '/spec/**'
-            '/istar-subos/**' '/The Virtual Layer/**' '/lean/**'
+            '/istar-subos/**' '/The Virtual Layer/**' '/The Virtual Layer/capabilities/**' '/lean/**'
             '/rtl/**' '/README*' '/pyproject.toml' '/setup.py'
             '/Cargo.toml' '/lakefile.lean' '/lean-toolchain'
           )
