@@ -1,0 +1,108 @@
+name: VL Synaptic Bus
+
+on:
+  repository_dispatch:
+    types: [vl-capability-updated]
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ifs_verify/ecosystem_capability_graph.py"
+      - "ifs_verify/capability_inheritance.py"
+      - "experiments/repository-exchange/test_capability_graph.py"
+      - ".github/workflows/vl-synapse.yml"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: vl-synaptic-bus
+  cancel-in-progress: false
+
+jobs:
+  graph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test graph metrics and fail-closed promotion gate
+        run: python -m unittest discover -s experiments/repository-exchange -p 'test_*.py' -v
+      - name: Build strict ecosystem capability graph
+        id: build
+        run: |
+          python ifs_verify/ecosystem_capability_graph.py \
+            --clone-peers \
+            --peer-root "$RUNNER_TEMP/vl-peer-repositories" \
+            --output ECOSYSTEM_CAPABILITY_GRAPH.json \
+            --log COMPOUNDING_FRONTIER_LOG.md
+      - name: Read promotion gate
+        id: gate
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          path = Path("ECOSYSTEM_CAPABILITY_GRAPH.json")
+          if not path.is_file():
+              values = {"commit_eligible": False, "candidate_regression_refused": True}
+          else:
+              data = json.loads(path.read_text(encoding="utf-8"))
+              values = {
+                  "commit_eligible": bool(data.get("commit_eligible")),
+                  "candidate_regression_refused": bool(data.get("candidate_regression_refused")),
+              }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
+              for key, value in values.items():
+                  stream.write(f"{key}={'true' if value else 'false'}\n")
+          print(values)
+          PY
+      - name: Retain graph and frontier log, including failed walls
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vl-synaptic-graph-${{ github.run_id }}
+          path: |
+            ECOSYSTEM_CAPABILITY_GRAPH.json
+            COMPOUNDING_FRONTIER_LOG.md
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Propose graph and append-only frontier log
+        id: pr
+        if: always()
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ github.token }}
+          branch: automation/vl-synapse-ecosystem-graph
+          delete-branch: false
+          title: "Update ecosystem capability graph and frontier log"
+          commit-message: "chore: record verified ecosystem capability graph"
+          body: |
+            Automated synaptic-bus snapshot.
+
+            The graph and append-only frontier log are proposed for review.
+            Auto-merge is requested only when strict discovery, the 42-capability
+            threshold, zero quarantine, >=80% largest WCC, and monotone-improvement
+            checks all pass. Otherwise this PR remains unmerged and the failure
+            wall is retained in the run artifact.
+          add-paths: |
+            ECOSYSTEM_CAPABILITY_GRAPH.json
+            COMPOUNDING_FRONTIER_LOG.md
+      - name: Enable auto-merge only for a monotone verified improvement
+        if: steps.pr.outputs.pull-request-number != '' && steps.gate.outputs.commit_eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
+        run: gh pr merge "$PR_NUMBER" --auto --squash
+      - name: Fail closed on strict or monotonicity regression
+        if: steps.gate.outputs.candidate_regression_refused == 'true'
+        run: |
+          echo "CANDIDATE_REGRESSION_REFUSED: graph promotion gate did not pass."
+          exit 1
