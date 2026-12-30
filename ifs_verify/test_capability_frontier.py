@@ -64,6 +64,16 @@ class CapabilityFrontierTests(unittest.TestCase):
                 key: value for key, value in first.items() if key != "snapshot_sha256"
             }))
 
+
+    def test_scan_includes_native_source_and_schema_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "kernel.rs").write_text("// TODO: reversible host adapter is not yet implemented.\n", encoding="utf-8")
+            (root / "contract.json").write_text('{"description":"future work: add typed decoder"}\n', encoding="utf-8")
+            items = scan_repository("Kier73/native", root)
+            self.assertEqual({item["path"] for item in items}, {"kernel.rs", "contract.json"})
+            self.assertTrue(all(item["stage"] in {"N0", "N1"} for item in items))
+
     def test_missing_repository_is_reported_not_silently_ignored(self):
         snapshot = build_snapshot([("Kier73/missing", Path("/path/that/does/not/exist"))])
         self.assertEqual(snapshot["repositories_scanned"], 0)
