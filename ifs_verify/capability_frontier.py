@@ -107,7 +107,7 @@ def scan_repository(repository: str, root: Path) -> list[dict[str, Any]]:
             if not markers:
                 continue
             excerpt = line.strip()[:1200]
-            identity = {"repository": repository, "path": rel, "line": number, "source_sha256": digest, "excerpt": excerpt}
+            identity = {"repository": repository, "repository_revision": repository_revision, "path": rel, "line": number, "source_sha256": digest, "excerpt": excerpt}
             item = {"schema": RECORD_SCHEMA, **identity, "stage": stage, "markers": markers,
                     "nearby_callables": names[:80], "item_id": canonical_digest(identity)}
             findings.append(item)
