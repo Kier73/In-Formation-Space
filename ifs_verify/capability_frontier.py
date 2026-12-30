@@ -8,8 +8,8 @@ SCHEMA = "vl.capability-frontier-snapshot.v1"
 RECORD_SCHEMA = "vl.capability-frontier-item.v1"
 MAX_FILE_BYTES = 2_000_000
 MAX_FILES_PER_REPOSITORY = 20_000
-SKIP_PARTS = {".git", ".venv", "venv", "__pycache__", "node_modules", "dist", "build", ".pytest_cache"}
-TEXT_SUFFIXES = {".md", ".mdx", ".rst", ".txt", ".py", ".pyi", ".lean", ".toml", ".yml", ".yaml"}
+SKIP_PARTS = {".git", ".venv", "venv", "__pycache__", "node_modules", "dist", "build", "target", "vendor", ".cache", ".tox", ".ruff_cache", ".pytest_cache"}
+TEXT_SUFFIXES = {".md", ".mdx", ".rst", ".txt", ".py", ".pyi", ".lean", ".toml", ".yml", ".yaml", ".rs", ".c", ".h", ".cc", ".cpp", ".hpp", ".js", ".jsx", ".ts", ".tsx", ".go", ".java", ".sh", ".bash", ".wgsl", ".v", ".sv", ".proto", ".json"}
 MARKERS = (
     ("not_yet", re.compile(r"\bnot\s+yet\b|\bdoes\s+not\s+yet\b|\bdo\s+not\s+yet\b", re.I)),
     ("not_implemented", re.compile(r"\bnot\s+implemented\b|\bnot\s+yet\s+implemented\b|\bimplementation\s+(?:is\s+)?(?:missing|absent|pending)\b", re.I)),
