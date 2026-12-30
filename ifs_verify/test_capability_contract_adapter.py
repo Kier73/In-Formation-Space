@@ -47,7 +47,7 @@ def envelope():
         "executable_artifacts": [
             {"kind": "python_callable", "entrypoint": "demo:execute", "path": "demo.py", "sha256": "b" * 64},
             {"kind": "cli_command", "entrypoint": ["{python}", "-m", "demo"], "path": "demo.py", "sha256": "b" * 64},
-            {"kind": "data_artifact", "path": "tables.json", "sha256": "c" * 64},
+            {"kind": "data_artifact", "entrypoint": "tables.json", "path": "tables.json", "sha256": "c" * 64},
         ],
         "verification_evidence": {"status": "VERIFIED"},
         "resource_requirements": {},
@@ -123,6 +123,35 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ContractAdaptationRefused, "provenance digest mismatch"):
             adapt_envelope(source)
 
+
+
+    def test_structured_invariant_records_are_preserved_without_promoting_guarantees(self):
+        source = envelope()
+        source["invariants"] = [{
+            "id": "inv.exact-result",
+            "description": "Result is exact.",
+            "field": "exact",
+            "op": "eq",
+            "value": True,
+        }]
+        reseal(source)
+        result = adapt_envelope(source)
+        self.assertEqual(result["invariants"], ["inv.exact-result"])
+        self.assertEqual(result["source_invariants"], source["invariants"])
+        self.assertEqual(result["output_contract"]["guaranteed_invariants"], [])
+
+    def test_module_only_capability_is_adapted_as_support_not_callable(self):
+        source = envelope()
+        source["executable_artifacts"] = [{
+            "kind": "python_module",
+            "entrypoint": "demo.module",
+            "path": "demo/module.py",
+            "sha256": "b" * 64,
+        }]
+        reseal(source)
+        result = adapt_envelope(source)
+        self.assertEqual(result["callable_artifacts"], [])
+        self.assertEqual(len(result["support_artifacts"]), 1)
 
     def test_contract_graph_emits_hypotheses_not_verified_edges(self):
         provider = envelope()
