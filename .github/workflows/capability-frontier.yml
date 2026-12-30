@@ -53,7 +53,10 @@ jobs:
             '/certified_ramsey_r36/**' '/core_space_delta_merging/**' '/frontier_benchmarks/**'
             '/inverse_eval/**' '/approaches/**' '/checkpoints/**' '/verifiers/**'
             '/tempsynth/**' '/runtime/**' '/vdna_stage4/**' '/kernel/**' '/boot/**'
-            '/filevisor/**' '/Filevisor/**' '/modules/**'
+            '/filevisor/**' '/Filevisor/**' '/modules/**' '/virtual_ground_interpreter/**'
+            '/rcpu/**' '/libsavce_core/**' '/structural_vision/**' '/vl_observer/**'
+            '/VLMath/**' '/tools/**' '/artifacts/**' '/nc/**' '/pnp/**'
+            '/intelligent_emulation/**' '/vld_genomic_algebra/**' '/vli/**' '/vlk/**' '/vl64/**'
             '/rtl/**' '/README*' '/pyproject.toml' '/setup.py'
             '/Cargo.toml' '/lakefile.lean' '/lean-toolchain'
           )
