@@ -393,10 +393,20 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any]) 
             if not isinstance(entrypoint, str) or not entrypoint:
                 status = "MISSING_MODULE_ENTRYPOINT"
             else:
-                module_suffix = entrypoint.replace(".", "/") + ".py"
-                if not resolved.as_posix().endswith(module_suffix):
-                    status = "MODULE_PATH_MISMATCH"
-                    details.append(f"entrypoint module does not match artifact path suffix {module_suffix}")
+                try:
+                    source = raw.decode("utf-8")
+                except UnicodeDecodeError:
+                    status = "SOURCE_UNREADABLE"
+                else:
+                    if entrypoint in _python_callable_names(source):
+                        status = "BOUND_MODULE_CALLABLE"
+                    else:
+                        module_suffix = entrypoint.replace(".", "/") + ".py"
+                        if resolved.as_posix().endswith(module_suffix):
+                            status = "BOUND_SUPPORT_ARTIFACT"
+                        else:
+                            status = "MODULE_PATH_MISMATCH"
+                            details.append(f"entrypoint is neither a declared module path nor a callable in {raw_path}")
         elif kind in {"cli_command", "data_artifact", "wasm_module", "lean_module"}:
             status = "BOUND_SUPPORT_ARTIFACT"
         else:
