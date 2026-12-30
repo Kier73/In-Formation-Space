@@ -138,6 +138,8 @@ def scan_repository(repository: str, root: Path) -> list[dict[str, Any]]:
             "ifs_verify/test_capability_contract_adapter.py",
         }:
             continue
+        if repository == "Kier73/temp" and rel == "tests/test_capability_frontier.py":
+            continue
         digest = sha256(raw)
         names = _callables(source, path.suffix.lower())
         per_file = 0
