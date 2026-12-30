@@ -309,8 +309,19 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any], 
     if not isinstance(artifacts, list):
         return [{"identity": envelope.get("identity"), "status": "INVALID_ARTIFACT_LIST"}]
     root = repository_root.resolve()
+    try:
+        checkout_result = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"],
+            capture_output=True, text=True, check=True, timeout=5,
+        )
+        checkout_revision = checkout_result.stdout.strip()
+        if not re.fullmatch(r"[0-9a-f]{40,64}", checkout_revision):
+            checkout_revision = None
+    except (OSError, subprocess.SubprocessError):
+        checkout_revision = None
     for index, artifact in enumerate(artifacts):
         base = {
+            "checkout_revision": checkout_revision,
             "identity": envelope.get("identity"),
             "repository": envelope.get("source_repository"),
             "source_revision": envelope.get("source_revision"),
@@ -440,7 +451,13 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any], 
             status = "UNSUPPORTED_ARTIFACT_KIND"
         results.append({
             **base, "observed_sha256": observed, "status": status,
-            "path_resolution_base": path_resolution_base, "details": details,
+            "resolved_path": resolved.relative_to(root).as_posix(),
+            "path_resolution_base": path_resolution_base,
+            "revision_matches_checkout": (
+                checkout_revision is not None
+                and envelope.get("source_revision") == checkout_revision
+            ),
+            "details": details,
         })
     return results
 
