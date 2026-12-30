@@ -11,6 +11,7 @@ import ast
 import copy
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any, Mapping
 
