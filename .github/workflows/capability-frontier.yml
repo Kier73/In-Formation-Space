@@ -50,9 +50,9 @@ jobs:
           clone_repo() {
             repo="$1"
             dest="$RUNNER_TEMP/vl-frontier-peers/$repo"
-            if git clone --depth=1 --filter=blob:none --sparse \
+            if timeout 120s git clone --depth=1 --filter=blob:none --sparse \
               "https://github.com/Kier73/$repo.git" "$dest"; then
-              if ! git -C "$dest" sparse-checkout set --no-cone "${patterns[@]}"; then
+              if ! timeout 30s git -C "$dest" sparse-checkout set --no-cone "${patterns[@]}"; then
                 echo "Sparse checkout failed: $repo" >&2
                 rm -rf "$dest"
               fi
