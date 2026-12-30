@@ -1,0 +1,84 @@
+import unittest
+
+from ifs_verify.ecosystem_capability_graph import (
+    build_snapshot,
+    enumerate_multi_hop_pipelines,
+    weakly_connected_components,
+)
+
+
+def graph(node_count, edges):
+    nodes = [{"node_id": f"cap-{index}@1.0.0"} for index in range(node_count)]
+    return {
+        "schema": "ifs.capability-compatibility-graph.v1",
+        "node_count": node_count,
+        "edge_count": len(edges),
+        "nodes": nodes,
+        "edges": [
+            {"src": f"cap-{source}@1.0.0", "dst": f"cap-{target}@1.0.0",
+             "edge_kind": "contract_compatible", "schema": "vl.contract.v1"}
+            for source, target in edges
+        ],
+        "graph_digest": "a" * 64,
+    }
+
+
+class EcosystemCapabilityGraphTests(unittest.TestCase):
+    def test_weak_components_are_computed_as_undirected_connectivity(self):
+        current = graph(5, [(0, 1), (1, 2), (3, 4)])
+        components = weakly_connected_components(current)
+        self.assertEqual([len(component) for component in components], [3, 2])
+
+    def test_multi_hop_pipeline_enumeration_is_directed_and_acyclic(self):
+        current = graph(4, [(0, 1), (1, 2), (2, 3), (0, 3)])
+        paths = enumerate_multi_hop_pipelines(current)
+        self.assertIn(
+            ["cap-0@1.0.0", "cap-1@1.0.0", "cap-2@1.0.0"],
+            paths,
+        )
+        self.assertTrue(all(len(path) == len(set(path)) for path in paths))
+
+    def test_exit_gate_and_monotone_growth_allow_verified_candidate(self):
+        current = graph(42, [(index, index + 1) for index in range(41)])
+        snapshot = build_snapshot(
+            graph=current,
+            rejected=[],
+            strict_error=None,
+            dependency_error=None,
+            missing_repositories=[],
+            previous=None,
+            trigger={"event": "unit-test"},
+        )
+        self.assertTrue(snapshot["metrics"]["exit_gate_passed"])
+        self.assertTrue(snapshot["commit_eligible"])
+        self.assertFalse(snapshot["candidate_regression_refused"])
+        self.assertEqual(snapshot["metrics"]["largest_wcc_ratio_ppm"], 1_000_000)
+
+    def test_quarantine_or_component_regression_refuses_candidate(self):
+        current = graph(42, [(index, index + 1) for index in range(30)])
+        previous = {
+            "metrics": {
+                "capability_count": 42,
+                "edge_count": 41,
+                "largest_wcc_ratio_ppm": 1_000_000,
+                "quarantined_count": 0,
+            },
+            "graph": {"edges": []},
+            "multi_hop_pipelines": [],
+        }
+        snapshot = build_snapshot(
+            graph=current,
+            rejected=[{"path": "capabilities/bad.capability.json", "reason": "digest mismatch"}],
+            strict_error="strict resolver rejected an envelope",
+            dependency_error=None,
+            missing_repositories=[],
+            previous=previous,
+            trigger={"event": "unit-test"},
+        )
+        self.assertFalse(snapshot["commit_eligible"])
+        self.assertTrue(snapshot["candidate_regression_refused"])
+        self.assertIn("CAPABILITIES_QUARANTINED", snapshot["regression_reasons"])
+
+
+if __name__ == "__main__":
+    unittest.main()
