@@ -59,7 +59,7 @@ jobs:
       - name: Build strict ecosystem capability graph
         id: build
         run: |
-          python ifs_verify/ecosystem_capability_graph.py \
+          python -m ifs_verify.ecosystem_capability_graph \
             --clone-peers \
             --peer-root "$RUNNER_TEMP/vl-peer-repositories" \
             --output ECOSYSTEM_CAPABILITY_GRAPH.json \
