@@ -244,6 +244,8 @@ def build_snapshot(
         or bool(new_edges)
         or bool(new_paths)
     )
+    if exit_gate_passed and not regression_reasons and not monotone_improvement:
+        regression_reasons.append("NO_MONOTONE_IMPROVEMENT")
     metrics = {
         "capability_count": node_count,
         "edge_count": edge_count,
@@ -276,7 +278,7 @@ def build_snapshot(
         "multi_hop_pipelines": current_paths,
         "new_edges": new_edges,
         "new_multi_hop_pipelines": new_paths,
-        "candidate_regression_refused": bool(regression_reasons),
+        "candidate_regression_refused": not monotone_improvement,
         "regression_reasons": sorted(set(regression_reasons)),
         "commit_eligible": monotone_improvement,
     }
