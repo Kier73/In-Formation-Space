@@ -1,0 +1,207 @@
+"""Lossless adapter from peer contract dialects to a conservative canonical view.
+
+The source envelope and its 15-key wire shape are never rewritten. This module
+produces a derived view with source digest and explicit adapter receipts. Ambiguous
+numeric contracts and unrecognized types are refused rather than guessed.
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+from typing import Any, Mapping
+
+SCHEMA = "vl.capability-envelope-adapted-view.v1"
+ENVELOPE_SCHEMA = "vl.capability-envelope.v1"
+TOP_LEVEL_KEYS = {
+    "schema", "identity", "version", "source_repository", "source_revision",
+    "intention", "input_contract", "output_contract", "invariants",
+    "dependencies", "executable_artifacts", "verification_evidence",
+    "resource_requirements", "compatibility", "provenance",
+}
+TYPE_MAP = {
+    "integer": "int", "string": "str", "boolean": "bool",
+    "array": "list", "object": "dict",
+}
+
+class ContractAdaptationRefused(ValueError):
+    """A source contract cannot be mapped without ambiguity."""
+
+def _canonical(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+def _sha(value: Any) -> str:
+    return hashlib.sha256(_canonical(value)).hexdigest()
+
+def _no_floats(value: Any, path: str = "$") -> None:
+    if isinstance(value, float):
+        raise ContractAdaptationRefused(f"zero-float refusal at {path}")
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            _no_floats(key, f"{path}.<key>")
+            _no_floats(item, f"{path}.{key}")
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            _no_floats(item, f"{path}[{index}]")
+
+def _adapt_intention(value: Any) -> tuple[dict[str, Any], list[str]]:
+    if isinstance(value, str) and value.strip():
+        return {"domain": "unspecified", "goal": value, "operations": [], "tags": []}, ["legacy_string_intention_wrapped"]
+    if not isinstance(value, Mapping):
+        raise ContractAdaptationRefused("intention must be a string or object")
+    goal = value.get("goal") or value.get("description")
+    domain = value.get("domain")
+    if not isinstance(goal, str) or not goal.strip():
+        raise ContractAdaptationRefused("structured intention has neither a non-empty goal nor description")
+    if not isinstance(domain, str) or not domain.strip():
+        raise ContractAdaptationRefused("structured intention domain is missing")
+    operations = value.get("operations", [])
+    tags = value.get("tags", [])
+    if not isinstance(operations, list) or any(not isinstance(x, str) or not x for x in operations):
+        raise ContractAdaptationRefused("intention.operations must be a list of strings")
+    if not isinstance(tags, list) or any(not isinstance(x, str) or not x for x in tags):
+        raise ContractAdaptationRefused("intention.tags must be a list of strings")
+    notes = ["intention_description_mapped_to_goal"] if "goal" not in value else []
+    return {"domain": domain, "goal": goal, "operations": list(operations), "tags": list(tags)}, notes
+
+def _field_type(property_spec: Any, field: str) -> str:
+    if not isinstance(property_spec, Mapping):
+        raise ContractAdaptationRefused(f"property {field!r} must be an object")
+    raw_type = property_spec.get("type")
+    if raw_type == "number":
+        raise ContractAdaptationRefused(f"property {field!r} permits floating-point numbers")
+    if isinstance(raw_type, list):
+        types = set(raw_type)
+        if "number" in types:
+            raise ContractAdaptationRefused(f"property {field!r} permits floating-point numbers")
+        mapped = {TYPE_MAP.get(x, "any") for x in types}
+        return mapped.pop() if len(mapped) == 1 else "any"
+    return TYPE_MAP.get(raw_type, "any")
+
+def adapt_contract(contract: Mapping[str, Any], *, role: str, envelope_invariants: list[str]) -> dict[str, Any]:
+    if role not in {"input", "output"}:
+        raise ValueError("role must be input or output")
+    if not isinstance(contract, Mapping):
+        raise ContractAdaptationRefused(f"{role} contract must be an object")
+    _no_floats(contract, f"$.{role}_contract")
+    source_digest = _sha(contract)
+    props = contract.get("properties", {})
+    if not isinstance(props, Mapping):
+        raise ContractAdaptationRefused(f"{role} contract properties must be an object")
+    declared_types = contract.get("field_types", {})
+    if not isinstance(declared_types, Mapping):
+        raise ContractAdaptationRefused(f"{role} contract field_types must be an object")
+    inferred = {str(name): _field_type(spec, str(name)) for name, spec in props.items()}
+    field_types = {**inferred, **dict(declared_types)}
+    for name, value in field_types.items():
+        if value not in {"int", "str", "bool", "list", "dict", "any"}:
+            raise ContractAdaptationRefused(f"unsupported field type for {name!r}: {value!r}")
+    if role == "input":
+        fields = contract.get("required_fields", contract.get("required", []))
+        field_key = "required_fields"
+        invariant_key = "required_invariants"
+    else:
+        fields = contract.get("provided_fields", list(props))
+        field_key = "provided_fields"
+        invariant_key = "guaranteed_invariants"
+    if not isinstance(fields, list) or any(not isinstance(x, str) or not x for x in fields):
+        raise ContractAdaptationRefused(f"{role} contract {field_key} must be a list of strings")
+    for name in fields:
+        if name not in field_types:
+            raise ContractAdaptationRefused(f"{role} contract has no type for field {name!r}")
+    schema_id = contract.get("schema")
+    if not isinstance(schema_id, str) or not schema_id:
+        schema_id = "vl.json-object.v1"
+    media_type = contract.get("media_type", "application/json")
+    if not isinstance(media_type, str) or not media_type:
+        raise ContractAdaptationRefused(f"{role} contract media_type is invalid")
+    invariants = contract.get(invariant_key, [])
+    if not isinstance(invariants, list) or any(not isinstance(x, str) or not x for x in invariants):
+        raise ContractAdaptationRefused(f"{role} contract {invariant_key} must be a list of strings")
+    if role == "output" and not invariants:
+        invariants = list(envelope_invariants)
+    return {
+        "schema": schema_id,
+        "media_type": media_type,
+        field_key: sorted(set(fields)),
+        "field_types": {key: field_types[key] for key in sorted(field_types)},
+        invariant_key: sorted(set(invariants)),
+        "source_contract_sha256": source_digest,
+        "source_contract": copy.deepcopy(dict(contract)),
+        "adapter_notes": [
+            "json_schema_contract_normalized" if "properties" in contract else "canonical_contract_validated",
+            "schema_id_inferred" if schema_id == "vl.json-object.v1" and "schema" not in contract else "schema_id_preserved",
+            "media_type_defaulted" if "media_type" not in contract else "media_type_preserved",
+        ],
+    }
+
+def adapt_envelope(envelope: Mapping[str, Any]) -> dict[str, Any]:
+    if not isinstance(envelope, Mapping):
+        raise ContractAdaptationRefused("envelope must be an object")
+    _no_floats(envelope)
+    keys = set(envelope)
+    if keys != TOP_LEVEL_KEYS:
+        raise ContractAdaptationRefused(
+            f"envelope top-level key mismatch: missing={sorted(TOP_LEVEL_KEYS-keys)}, extra={sorted(keys-TOP_LEVEL_KEYS)}"
+        )
+    if envelope.get("schema") != ENVELOPE_SCHEMA:
+        raise ContractAdaptationRefused("unsupported capability envelope schema")
+    invariants = envelope.get("invariants")
+    if not isinstance(invariants, list) or any(not isinstance(x, str) or not x for x in invariants):
+        raise ContractAdaptationRefused("envelope invariants must be a list of strings")
+    intention, intention_notes = _adapt_intention(envelope["intention"])
+    artifacts = envelope["executable_artifacts"]
+    if not isinstance(artifacts, list) or not artifacts:
+        raise ContractAdaptationRefused("executable_artifacts must be a non-empty list")
+    callable_artifacts, support_artifacts, cli_artifacts = [], [], []
+    for index, artifact in enumerate(artifacts):
+        if not isinstance(artifact, Mapping):
+            raise ContractAdaptationRefused(f"artifact {index} must be an object")
+        kind = artifact.get("kind")
+        entrypoint = artifact.get("entrypoint")
+        if kind == "cli_command":
+            if not isinstance(entrypoint, list) or not entrypoint or any(not isinstance(x, str) or not x for x in entrypoint):
+                raise ContractAdaptationRefused(f"CLI artifact {index} must have a non-empty argv entrypoint")
+            cli_artifacts.append(copy.deepcopy(dict(artifact)))
+        elif kind == "data_artifact":
+            if entrypoint is not None:
+                raise ContractAdaptationRefused(f"data artifact {index} must not declare a callable entrypoint")
+            support_artifacts.append(copy.deepcopy(dict(artifact)))
+        elif kind in {"python_callable", "python_module"}:
+            if not isinstance(entrypoint, str) or not entrypoint:
+                raise ContractAdaptationRefused(f"callable/module artifact {index} requires a string entrypoint")
+            if kind == "python_callable" or ":" in entrypoint:
+                callable_artifacts.append(copy.deepcopy(dict(artifact)))
+            else:
+                support_artifacts.append(copy.deepcopy(dict(artifact)))
+        else:
+            raise ContractAdaptationRefused(f"unsupported artifact kind {kind!r}")
+    if not callable_artifacts:
+        raise ContractAdaptationRefused("no callable executable artifact is declared")
+    input_view = adapt_contract(envelope["input_contract"], role="input", envelope_invariants=invariants)
+    output_view = adapt_contract(envelope["output_contract"], role="output", envelope_invariants=invariants)
+    source_digest = _sha(envelope)
+    return {
+        "schema": SCHEMA,
+        "source_envelope_sha256": source_digest,
+        "identity": envelope["identity"],
+        "version": envelope["version"],
+        "source_repository": envelope["source_repository"],
+        "source_revision": envelope["source_revision"],
+        "intention": intention,
+        "input_contract": input_view,
+        "output_contract": output_view,
+        "invariants": list(invariants),
+        "callable_artifacts": callable_artifacts,
+        "cli_artifacts": cli_artifacts,
+        "support_artifacts": support_artifacts,
+        "dependencies": copy.deepcopy(envelope["dependencies"]),
+        "verification_evidence": copy.deepcopy(envelope["verification_evidence"]),
+        "adapter_receipt": {
+            "intention_notes": intention_notes,
+            "input_contract_sha256": input_view["source_contract_sha256"],
+            "output_contract_sha256": output_view["source_contract_sha256"],
+            "source_envelope_preserved": True,
+            "zero_float_checked": True,
+        },
+    }
