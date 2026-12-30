@@ -128,6 +128,8 @@ def scan_repository(repository: str, root: Path) -> list[dict[str, Any]]:
             source = raw.decode("utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        if not any(pattern.search(source) for _, pattern in MARKERS):
+            continue
         rel = path.resolve().relative_to(root.resolve()).as_posix()
         digest = sha256(raw)
         names = _callables(source, path.suffix.lower())
