@@ -311,6 +311,7 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any]) 
         base = {
             "identity": envelope.get("identity"),
             "repository": envelope.get("source_repository"),
+            "source_revision": envelope.get("source_revision"),
             "artifact_index": index,
             "kind": artifact.get("kind") if isinstance(artifact, Mapping) else None,
             "path": artifact.get("path") if isinstance(artifact, Mapping) else None,
