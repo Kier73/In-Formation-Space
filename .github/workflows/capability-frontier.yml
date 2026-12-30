@@ -9,6 +9,8 @@ on:
     paths:
       - "ifs_verify/capability_frontier.py"
       - "ifs_verify/capability_contract_adapter.py"
+      - "ifs_verify/test_capability_frontier.py"
+      - "docs/CAPABILITY_FRONTIER_ENGINE.md"
       - ".github/workflows/capability-frontier.yml"
 
 permissions:
