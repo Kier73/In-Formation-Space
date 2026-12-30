@@ -7,6 +7,7 @@ numeric contracts and unrecognized types are refused rather than guessed.
 from __future__ import annotations
 
 import argparse
+import ast
 import copy
 import hashlib
 import json
@@ -285,10 +286,104 @@ def build_contract_compatibility_graph(envelopes: list[Mapping[str, Any]]) -> di
     return result
 
 
+
+def _python_callable_names(source: str) -> set[str]:
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return set()
+    return {
+        node.name for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    }
+
+def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Check declared artifact paths, file digests, module paths, and Python callables."""
+    results = []
+    artifacts = envelope.get("executable_artifacts", [])
+    if not isinstance(artifacts, list):
+        return [{"identity": envelope.get("identity"), "status": "INVALID_ARTIFACT_LIST"}]
+    root = repository_root.resolve()
+    for index, artifact in enumerate(artifacts):
+        base = {
+            "identity": envelope.get("identity"),
+            "repository": envelope.get("source_repository"),
+            "artifact_index": index,
+            "kind": artifact.get("kind") if isinstance(artifact, Mapping) else None,
+            "path": artifact.get("path") if isinstance(artifact, Mapping) else None,
+            "entrypoint": artifact.get("entrypoint") if isinstance(artifact, Mapping) else None,
+            "expected_sha256": artifact.get("sha256") if isinstance(artifact, Mapping) else None,
+        }
+        if not isinstance(artifact, Mapping):
+            results.append({**base, "status": "INVALID_ARTIFACT_RECORD"})
+            continue
+        raw_path = artifact.get("path")
+        if not isinstance(raw_path, str) or not raw_path:
+            results.append({**base, "status": "PATH_NOT_DECLARED"})
+            continue
+        path = root / raw_path
+        try:
+            resolved = path.resolve(strict=True)
+            resolved.relative_to(root)
+        except (OSError, ValueError):
+            results.append({**base, "status": "PATH_NOT_FOUND_OR_ESCAPE"})
+            continue
+        if not resolved.is_file():
+            results.append({**base, "status": "PATH_NOT_FILE"})
+            continue
+        raw = resolved.read_bytes()
+        observed = hashlib.sha256(raw).hexdigest()
+        expected = artifact.get("sha256")
+        if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+            results.append({**base, "observed_sha256": observed, "status": "MISSING_OR_INVALID_DIGEST"})
+            continue
+        if observed != expected:
+            results.append({**base, "observed_sha256": observed, "status": "DIGEST_MISMATCH"})
+            continue
+        kind = artifact.get("kind")
+        entrypoint = artifact.get("entrypoint")
+        status = "BOUND"
+        details = []
+        if kind == "python_callable":
+            if not isinstance(entrypoint, str) or ":" not in entrypoint:
+                status = "MISSING_CALLABLE_ENTRYPOINT"
+            else:
+                module, function = entrypoint.split(":", 1)
+                module_suffix = module.replace(".", "/") + ".py"
+                if not resolved.as_posix().endswith(module_suffix):
+                    status = "MODULE_PATH_MISMATCH"
+                    details.append(f"entrypoint module does not match artifact path suffix {module_suffix}")
+                try:
+                    source = raw.decode("utf-8")
+                except UnicodeDecodeError:
+                    status = "SOURCE_UNREADABLE"
+                else:
+                    if function not in _python_callable_names(source):
+                        status = "CALLABLE_NOT_FOUND"
+                        details.append(f"declared callable {function!r} not found in source")
+        elif kind == "python_module":
+            if not isinstance(entrypoint, str) or not entrypoint:
+                status = "MISSING_MODULE_ENTRYPOINT"
+            else:
+                module_suffix = entrypoint.replace(".", "/") + ".py"
+                if not resolved.as_posix().endswith(module_suffix):
+                    status = "MODULE_PATH_MISMATCH"
+                    details.append(f"entrypoint module does not match artifact path suffix {module_suffix}")
+        elif kind in {"cli_command", "data_artifact"}:
+            status = "BOUND_SUPPORT_ARTIFACT"
+        else:
+            status = "UNSUPPORTED_ARTIFACT_KIND"
+        results.append({
+            **base, "observed_sha256": observed, "status": status,
+            "details": details,
+        })
+    return results
+
 def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, Any]:
     """Scan peer capability manifests and attach exact manifest paths to graph evidence."""
     envelopes: list[Mapping[str, Any]] = []
     metadata: list[dict[str, Any]] = []
+    all_bindings: list[dict[str, Any]] = []
     scan_failures: list[dict[str, str]] = []
     for repository, root in roots:
         if not root.is_dir():
@@ -307,11 +402,14 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
                 scan_failures.append({"repository": repository, "reason": f"{path}: {error}"})
                 continue
             envelopes.append(envelope)
+            bindings = audit_artifact_bindings(root, envelope)
+            all_bindings.extend([{**item, "manifest_path": path.resolve().relative_to(root.resolve()).as_posix()} for item in bindings])
             metadata.append({
                 "repository": repository,
                 "path": path.resolve().relative_to(root.resolve()).as_posix(),
                 "manifest_sha256": hashlib.sha256(raw).hexdigest(),
                 "identity": envelope.get("identity"),
+                "artifact_bindings": bindings,
             })
     graph = build_contract_compatibility_graph(envelopes)
     for refusal in graph["refused"]:
@@ -328,6 +426,8 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
         edge["provider_manifest"] = by_digest.get(edge["provider_envelope_sha256"])
         edge["consumer_manifest"] = by_digest.get(edge["consumer_envelope_sha256"])
     graph["scan_failures"] = scan_failures
+    graph["artifact_bindings"] = all_bindings
+    graph["artifact_binding_counts"] = {status: sum(1 for item in all_bindings if item["status"] == status) for status in sorted({item["status"] for item in all_bindings})}
     graph["manifest_count"] = len(envelopes)
     graph["scan_root_count"] = len(roots)
     graph["graph_sha256"] = _sha({key: value for key, value in graph.items() if key != "graph_sha256"})
