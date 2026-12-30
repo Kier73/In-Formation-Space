@@ -28,6 +28,9 @@ jobs:
           python-version: "3.12"
       - name: Clone active peer repositories with bounded sparse source selection
         shell: bash
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_LFS_SKIP_SMUDGE: "1"
         run: |
           set -u
           mkdir -p "$RUNNER_TEMP/vl-frontier-peers" "$RUNNER_TEMP/vl-frontier-roots"
