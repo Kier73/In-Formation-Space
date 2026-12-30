@@ -85,6 +85,20 @@ jobs:
             --source-revision "$GITHUB_SHA" \
             --json-output CAPABILITY_FRONTIER.json \
             --markdown-output CAPABILITY_FRONTIER.md
+      - name: Build conservative contract compatibility graph
+        id: contract_graph
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS= read -r root; do
+            [ -n "$root" ] && args+=(--repo-root "$root")
+          done < "$RUNNER_TEMP/vl-frontier-roots.txt"
+          args+=(--repo-root "Kier73/In-Formation-Space=.")
+          python -m ifs_verify.capability_contract_adapter \
+            "${args[@]}" \
+            --output CAPABILITY_CONTRACT_GRAPH.json
       - name: Retain discovery snapshot and failures
         if: always()
         uses: actions/upload-artifact@v4
@@ -93,5 +107,6 @@ jobs:
           path: |
             CAPABILITY_FRONTIER.json
             CAPABILITY_FRONTIER.md
+            CAPABILITY_CONTRACT_GRAPH.json
           if-no-files-found: warn
           retention-days: 90
