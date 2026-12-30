@@ -182,7 +182,7 @@ def render_markdown(snapshot: dict[str, Any]) -> str:
                       f"- Source: {item['path']}:{item['line']}",
                       f"- Source SHA-256: {item['source_sha256']}",
                       f"- Markers: {', '.join(item['markers'])}",
-                      f"- Nearby callables: {', '.join(item['nearby_callables']) if item['nearby_callables'] else 'none detected'}",
+                      f"- Nearby callables: {', '.join(item['file_callables']) if item['file_callables'] else 'none detected'}",
                       f"- Evidence: {item['excerpt']}", ""])
     if snapshot["failures"]:
         lines.extend(["## Scan failures", ""])
