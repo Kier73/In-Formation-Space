@@ -7,7 +7,7 @@ from typing import Any
 SCHEMA = "vl.capability-frontier-snapshot.v1"
 RECORD_SCHEMA = "vl.capability-frontier-item.v1"
 MAX_FILE_BYTES = 2_000_000
-MAX_FILES_PER_REPOSITORY = 20_000
+MAX_FILES_PER_REPOSITORY = 5_000
 SKIP_PARTS = {".git", ".venv", "venv", "__pycache__", "node_modules", "dist", "build", "target", "vendor", ".cache", ".tox", ".ruff_cache", ".pytest_cache"}
 TEXT_SUFFIXES = {".md", ".mdx", ".rst", ".txt", ".py", ".pyi", ".lean", ".toml", ".yml", ".yaml", ".rs", ".c", ".h", ".cc", ".cpp", ".hpp", ".js", ".jsx", ".ts", ".tsx", ".go", ".java", ".sh", ".bash", ".wgsl", ".v", ".sv", ".proto", ".json"}
 MARKERS = (
