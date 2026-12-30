@@ -15,7 +15,7 @@ class CapabilityFrontierTests(unittest.TestCase):
             ("The function exists but is not yet connected.", "N2", "not_yet"),
             ("The path is not independently verified.", "N3", "not_yet"),
             ("The runtime currently supports a restricted subset.", "N4", "unsupported"),
-            ("This requires an external host adapter.", "N5", "remaining"),
+            ("This requires an external host adapter.", "N5", "dependency"),
             ("Future work includes automatic composition.", "N1", "future_work"),
         ]
         for line, stage, marker in cases:
