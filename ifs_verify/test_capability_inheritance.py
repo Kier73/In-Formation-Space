@@ -200,6 +200,40 @@ class CapabilityEnvelopeProtocolTests(unittest.TestCase):
         with self.assertRaises(CapabilityProtocolError):
             validate_dependency_dag({c1["identity"]: c1, c2["identity"]: c2})
 
+    def test_structured_intention_and_cli_argv_entrypoint_are_valid(self) -> None:
+        envs = build_ifs_peer_envelopes(IFS_ROOT)
+        envelope = copy.deepcopy(envs["ifs.rup-solver.exact-q-reducer@1.0.0"])
+        envelope["intention"] = {
+            "domain": "test-domain",
+            "goal": "Exercise a structured intention without changing the 15-key envelope.",
+            "operations": ["test_operation"],
+            "tags": ["test"],
+        }
+        envelope["executable_artifacts"].append({
+            "artifact_id": "test-cli",
+            "kind": "cli_command",
+            "path": "ifs_verify/peer_capabilities.py",
+            "entrypoint": ["{python}", "-m", "ifs_verify.peer_capabilities"],
+            "sha256": "a" * 64,
+        })
+        envelope = seal_capability_envelope(envelope)
+        self.assertEqual(len(envelope), 15)
+        validate_capability_envelope(envelope, require_verified_evidence=True)
+
+    def test_structured_intention_rejects_missing_goal_and_float_still_fails(self) -> None:
+        envs = build_ifs_peer_envelopes(IFS_ROOT)
+        envelope = copy.deepcopy(envs["ifs.rup-solver.exact-q-reducer@1.0.0"])
+        envelope["intention"] = {"domain": "test-domain", "operations": []}
+        envelope = seal_capability_envelope(envelope)
+        with self.assertRaisesRegex(CapabilityProtocolError, "intention.goal"):
+            validate_capability_envelope(envelope)
+        envelope["intention"] = {
+            "domain": "test-domain", "goal": "float guard", "operations": [], "tags": []
+        }
+        envelope["intention"]["score"] = 0.5
+        with self.assertRaises(CapabilityProtocolError):
+            validate_capability_envelope(envelope)
+
     def test_broken_contract_composition_refused_fail_closed(self) -> None:
         hub = CapabilityExchangeHub()
         hub.discover_from_repositories([NC_ROOT, IFS_ROOT], strict=True)
