@@ -176,6 +176,29 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             self.assertEqual(mismatch[0]["status"], "DIGEST_MISMATCH")
 
 
+
+    def test_artifact_binding_prefers_manifest_relative_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_dir = root / "capabilities" / "demo"
+            artifacts_dir = manifest_dir / "artifacts"
+            artifacts_dir.mkdir(parents=True)
+            source = "def execute():" + chr(10) + "    return 7" + chr(10)
+            (artifacts_dir / "module.py").write_text(source, encoding="utf-8")
+            manifest_path = manifest_dir / "demo.capability.json"
+            manifest_path.write_text("{}", encoding="utf-8")
+            sample = envelope()
+            sample["executable_artifacts"] = [{
+                "kind": "python_callable",
+                "path": "artifacts/module.py",
+                "entrypoint": "module:execute",
+                "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+            }]
+            reseal(sample)
+            result = audit_artifact_bindings(root, sample, manifest_path=manifest_path)
+            self.assertEqual(result[0]["status"], "BOUND")
+            self.assertEqual(result[0]["path_resolution_base"], "manifest_relative")
+
     def test_artifact_binding_resolves_single_nested_project_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
