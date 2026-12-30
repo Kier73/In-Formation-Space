@@ -6,7 +6,7 @@ from ifs_verify.capability_contract_adapter import (
 )
 
 def envelope():
-    return {
+    data = {
         "schema": "vl.capability-envelope.v1",
         "identity": "demo.capability",
         "version": "1.0.0",
@@ -44,8 +44,15 @@ def envelope():
         "verification_evidence": {"status": "VERIFIED"},
         "resource_requirements": {},
         "compatibility": {},
-        "provenance": {},
+        "provenance": {
+            "created_by": "test",
+            "lineage_kind": "atomic_peer",
+            "parent_capabilities": [],
+            "supersedes": None,
+        },
     }
+    data["provenance"]["envelope_sha256"] = digest(data)
+    return data
 
 class CapabilityContractAdapterTests(unittest.TestCase):
     def test_adapts_json_schema_contracts_without_mutating_source_envelope(self):
@@ -93,6 +100,12 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         source = envelope()
         source["intention"] = {"domain": "demo", "operations": ["execute"], "tags": []}
         with self.assertRaisesRegex(ContractAdaptationRefused, "neither a non-empty goal nor description"):
+            adapt_envelope(source)
+
+    def test_source_envelope_digest_tampering_is_refused(self):
+        source = envelope()
+        source["intention"]["description"] = "tampered after sealing"
+        with self.assertRaisesRegex(ContractAdaptationRefused, "provenance digest mismatch"):
             adapt_envelope(source)
 
     def test_top_level_key_drift_is_refused(self):
