@@ -131,6 +131,13 @@ def scan_repository(repository: str, root: Path) -> list[dict[str, Any]]:
         if not any(pattern.search(source) for _, pattern in MARKERS):
             continue
         rel = path.resolve().relative_to(root.resolve()).as_posix()
+        if repository == "Kier73/In-Formation-Space" and rel in {
+            "ifs_verify/capability_frontier.py",
+            "ifs_verify/test_capability_frontier.py",
+            "ifs_verify/capability_contract_adapter.py",
+            "ifs_verify/test_capability_contract_adapter.py",
+        }:
+            continue
         digest = sha256(raw)
         names = _callables(source, path.suffix.lower())
         per_file = 0
