@@ -1,6 +1,6 @@
 """Deterministic discovery of unrealized capability statements in repository trees."""
 from __future__ import annotations
-import argparse, ast, hashlib, json, re
+import argparse, ast, hashlib, json, re, subprocess
 from pathlib import Path
 from typing import Any
 
