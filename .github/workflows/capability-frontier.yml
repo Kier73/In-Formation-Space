@@ -41,7 +41,7 @@ jobs:
             Virtual-Layer-Observer V.I.P FileVisor Structural-Vision
             Algosolve I_Star S.A.V.C.E Navigable-Compute
             Virtual-Layer-Dynamics P-NP VL-Math temp Intelligent-Emulation
-            Agent-Improv formal-papers math formal-math rea
+            Agent-Improv formal-papers formal-math
           )
           patterns=(
             '/*' '!/*/' '/docs/**' '/capabilities/**' '/src/**' '/python/**' '/tests/**'
