@@ -12,7 +12,7 @@ import subprocess
 import sys
 from typing import Any, Iterable
 
-from ifs_verify.capability_inheritance import CapabilityExchangeHub, CapabilityProtocolError
+try:\n    from .capability_inheritance import CapabilityExchangeHub\nexcept ImportError:\n    from capability_inheritance import CapabilityExchangeHub
 
 REPOSITORIES = [
     "Kier73/The-Virtual-Layer",
