@@ -125,6 +125,18 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
 
     manifests = contracts.get("manifest_count", 0)
     manifest_nodes: dict[tuple[str, str], dict[str, Any]] = {}
+    manifest_records = contracts.get("manifests", [])
+    if isinstance(manifest_records, list):
+        for manifest in manifest_records:
+            if not isinstance(manifest, Mapping):
+                continue
+            identity = manifest.get("identity")
+            repository = manifest.get("repository")
+            if isinstance(identity, str) and isinstance(repository, str):
+                manifest_nodes[(repository, identity)] = {
+                    "repository": repository, "identity": identity,
+                    "incoming_handoffs": 0, "outgoing_handoffs": 0,
+                }
     for edge in edges:
         for side in ("provider", "consumer"):
             identity = edge.get(f"{side}_identity")
@@ -172,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     contracts = json.loads(args.contracts.read_text(encoding="utf-8"))
     result = audit_frontier_bindings(frontier, contracts)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({
         "schema": result["schema"],
         "finding_count": result["finding_count"],
