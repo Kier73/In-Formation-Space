@@ -27,6 +27,7 @@ class CapabilityFrontierJoinTests(unittest.TestCase):
             "checkout_revision": "d" * 40,
             "resolved_path": "src/worker.py",
             "observed_sha256": source_sha,
+            "kind": "python_callable",
             "entrypoint": "src.worker:run",
             "identity": "demo.worker",
             "manifest_path": "capabilities/worker.capability.json",
@@ -69,6 +70,15 @@ class CapabilityFrontierJoinTests(unittest.TestCase):
         frontier["items"][0]["enclosing_callables"] = ["different"]
         result = audit_frontier_bindings(frontier, contracts)
         self.assertEqual(result["unmatched_findings"][0]["binding_status"], "REVISION_OR_CALLABLE_MISMATCH")
+
+    def test_digest_mismatch_status_cannot_be_promoted_by_matching_observed_bytes(self):
+        frontier, contracts = self.fixtures()
+        contracts["artifact_bindings"][0]["status"] = "DIGEST_MISMATCH"
+        result = audit_frontier_bindings(frontier, contracts)
+        self.assertEqual(
+            result["unmatched_findings"][0]["binding_status"],
+            "SOURCE_MATCH_ARTIFACT_NOT_QUALIFIED",
+        )
 
     def test_schema_mismatch_is_rejected(self):
         frontier, contracts = self.fixtures()
