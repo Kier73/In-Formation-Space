@@ -213,3 +213,63 @@ def adapt_envelope(envelope: Mapping[str, Any]) -> dict[str, Any]:
             "zero_float_checked": True,
         },
     }
+
+def build_contract_compatibility_graph(envelopes: list[Mapping[str, Any]]) -> dict[str, Any]:
+    """Build candidate edges from normalized contracts; edges are not execution attestations."""
+    adapted, refused = [], []
+    for index, envelope in enumerate(envelopes):
+        try:
+            adapted.append(adapt_envelope(envelope))
+        except ContractAdaptationRefused as error:
+            identity = envelope.get("identity") if isinstance(envelope, Mapping) else None
+            refused.append({"index": index, "identity": identity, "reason": str(error)})
+    edges = []
+    for provider in adapted:
+        out = provider["output_contract"]
+        guaranteed = set(out["guaranteed_invariants"])
+        provided = set(out["provided_fields"])
+        for consumer in adapted:
+            if provider["source_envelope_sha256"] == consumer["source_envelope_sha256"]:
+                continue
+            inp = consumer["input_contract"]
+            if out["schema"] != inp["schema"] or out["media_type"] != inp["media_type"]:
+                continue
+            required = set(inp["required_fields"])
+            if not required.issubset(provided):
+                continue
+            if not set(inp["required_invariants"]).issubset(guaranteed):
+                continue
+            if any(
+                inp["field_types"].get(name) not in {"any", out["field_types"].get(name)}
+                for name in required
+            ):
+                continue
+            edge = {
+                "provider_identity": provider["identity"],
+                "provider_repository": provider["source_repository"],
+                "provider_revision": provider["source_revision"],
+                "provider_envelope_sha256": provider["source_envelope_sha256"],
+                "consumer_identity": consumer["identity"],
+                "consumer_repository": consumer["source_repository"],
+                "consumer_revision": consumer["source_revision"],
+                "consumer_envelope_sha256": consumer["source_envelope_sha256"],
+                "schema": out["schema"],
+                "matched_fields": sorted(required),
+                "preserved_invariants": sorted(set(inp["required_invariants"])),
+                "status": "CONTRACT_COMPATIBLE_ONLY",
+                "execution_verified": False,
+            }
+            edges.append(edge)
+    edges.sort(key=lambda x: (x["provider_identity"], x["consumer_identity"]))
+    result = {
+        "schema": "vl.capability-contract-compatibility-graph.v1",
+        "adapted_count": len(adapted),
+        "refused_count": len(refused),
+        "candidate_edge_count": len(edges),
+        "refused": refused,
+        "edges": edges,
+        "promotion_policy": "Contract-compatible edges are hypotheses only; execution and invariant preservation require independent tests.",
+    }
+    result["graph_sha256"] = _sha(result)
+    return result
+
