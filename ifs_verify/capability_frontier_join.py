@@ -28,9 +28,14 @@ def _digest(value: Any) -> str:
 
 def _callable_name(binding: Mapping[str, Any]) -> str | None:
     entrypoint = binding.get("entrypoint")
+    kind = binding.get("kind")
     if not isinstance(entrypoint, str) or not entrypoint:
         return None
-    return entrypoint.rsplit(":", 1)[-1] if ":" in entrypoint else entrypoint.rsplit(".", 1)[-1]
+    if kind == "python_callable" and ":" in entrypoint:
+        return entrypoint.rsplit(":", 1)[-1]
+    if kind == "python_module" and ":" in entrypoint:
+        return entrypoint.rsplit(":", 1)[-1]
+    return None
 
 
 def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str, Any]) -> dict[str, Any]:
@@ -79,7 +84,7 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
             if callable_name is not None and callable_name not in scopes:
                 continue
             exact.append(binding)
-        if exact:
+        if exact and all(item.get("status") in BOUND_STATUSES for item in exact):
             result.update({
                 "binding_status": "SOURCE_AND_CALLABLE_BOUND" if any(_callable_name(x) for x in exact) else "SOURCE_ARTIFACT_BOUND",
                 "artifact_bindings": [{
@@ -92,6 +97,10 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
                     "revision_matches_checkout": item.get("revision_matches_checkout"),
                 } for item in exact],
             })
+        elif exact:
+            result["binding_status"] = "SOURCE_MATCH_ARTIFACT_NOT_QUALIFIED"
+            result["candidate_artifact_statuses"] = sorted({str(x.get("status") or "UNKNOWN") for x in exact})
+            unmatched.append(result)
         elif candidates:
             result["binding_status"] = "REVISION_OR_CALLABLE_MISMATCH"
             result["candidate_manifest_paths"] = sorted({str(x.get("manifest_path") or "") for x in candidates})
