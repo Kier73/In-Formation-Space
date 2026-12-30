@@ -97,6 +97,11 @@ The manifest scanner additionally audits each declared artifact against the chec
 
 The cross-repository discovery workflow now runs both source-text discovery and capability-manifest scanning. The latter emits CAPABILITY_CONTRACT_GRAPH.json, a directed graph of conservative contract-compatible hypotheses with exact provider/consumer manifest paths, plus an explicit refusal and scan-failure register. The workflow retains both outputs as artifacts. These candidate edges are not admitted into the strict execution graph until artifact binding, authority, dependency closure, and independent execution checks succeed.
 
+
+## First strict-envelope normalization pass
+
+A source-preserving repair pass updated 22 capability manifests across 13 peer repositories: 19 missing `media_type` declarations were set to `application/json`, five missing input schema identifiers were set to `vl.contract.v1`, two missing intention goals were copied from their existing descriptions, and one data-artifact entrypoint was set to its declared artifact path. No top-level envelope keys were added or removed, and no floating-point fields were rewritten. The next synaptic run measures whether the strict quarantine set contracts to the four remaining zero-float refusals.
+
 ## Next integration
 
 Join source-anchored frontier records to verified capability envelopes and graph edges using exact repository, revision, artifact path, callable identity, and receipt references. A candidate composition may be proposed only when typed contracts and invariant sets compose. Ambiguous joins remain unresolved.
