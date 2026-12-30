@@ -91,6 +91,9 @@ It refuses any floating-point value, JSON Schema number type, missing source dig
 
 The adapter also exposes build_contract_compatibility_graph. It forms directed hypotheses only when normalized output/input schema IDs and media types match, all consumer-required fields are provided with compatible types, and required invariants are preserved. Every edge is labelled CONTRACT_COMPATIBLE_ONLY with execution_verified=false. Refused envelopes remain in an explicit refusal register. This is a candidate-composition map, not a replacement for the strict ecosystem graph or an execution attestation.
 
+
+The cross-repository discovery workflow now runs both source-text discovery and capability-manifest scanning. The latter emits CAPABILITY_CONTRACT_GRAPH.json, a directed graph of conservative contract-compatible hypotheses with exact provider/consumer manifest paths, plus an explicit refusal and scan-failure register. The workflow retains both outputs as artifacts. These candidate edges are not admitted into the strict execution graph until artifact binding, authority, dependency closure, and independent execution checks succeed.
+
 ## Next integration
 
 Join source-anchored frontier records to verified capability envelopes and graph edges using exact repository, revision, artifact path, callable identity, and receipt references. A candidate composition may be proposed only when typed contracts and invariant sets compose. Ambiguous joins remain unresolved.
