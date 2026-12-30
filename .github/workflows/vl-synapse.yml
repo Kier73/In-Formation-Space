@@ -37,7 +37,7 @@ permissions:
 
 concurrency:
   group: vl-synaptic-bus
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   validate:
