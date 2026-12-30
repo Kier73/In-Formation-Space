@@ -12,9 +12,9 @@ SKIP_PARTS = {".git", ".venv", "venv", "__pycache__", "node_modules", "dist", "b
 TEXT_SUFFIXES = {".md", ".mdx", ".rst", ".txt", ".py", ".pyi", ".lean", ".toml", ".yml", ".yaml"}
 MARKERS = (
     ("not_yet", re.compile(r"\bnot\s+yet\b|\bdoes\s+not\s+yet\b|\bdo\s+not\s+yet\b", re.I)),
-    ("not_implemented", re.compile(r"\bnot\s+implemented\b|\bimplementation\s+(?:is\s+)?(?:missing|absent|pending)\b", re.I)),
+    ("not_implemented", re.compile(r"\bnot\s+implemented\b|\bnot\s+yet\s+implemented\b|\bimplementation\s+(?:is\s+)?(?:missing|absent|pending)\b", re.I)),
     ("future_work", re.compile(r"\bfuture\s+work\b|\bplanned\s+(?:capability|support|work|adapter|phase)\b|\broadmap\b", re.I)),
-    ("unsupported", re.compile(r"\bunsupported\b|\bnot\s+supported\b|\boutside\s+(?:the\s+)?(?:current|implemented)\s+scope\b", re.I)),
+    ("unsupported", re.compile(r"\bunsupported\b|\bnot\s+supported\b|\boutside\s+(?:the\s+)?(?:current|implemented)\s+scope\b|\bonly\s+supports\b|\blimited\s+to\b|\brestricted\s+to\b|\bcurrently\s+supports\b", re.I)),
     ("not_verified", re.compile(r"\bnot\s+independently\s+verified\b|\bnot\s+yet\s+verified\b|\bunverified\b", re.I)),
     ("dependency", re.compile(r"\brequires\b|\bdepends\s+on\b|\bblocked\s+by\b|\bawaiting\b", re.I)),
     ("todo", re.compile(r"\bTODO\b|\bFIXME\b|\bXXX\b", re.I)),
