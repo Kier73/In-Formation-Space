@@ -13,11 +13,11 @@ TEXT_SUFFIXES = {".md", ".mdx", ".rst", ".txt", ".py", ".pyi", ".lean", ".toml",
 MARKERS = (
     ("not_yet", re.compile(r"\bnot\s+yet\b|\bdoes\s+not\s+yet\b|\bdo\s+not\s+yet\b", re.I)),
     ("not_implemented", re.compile(r"\bnot\s+implemented\b|\bnot\s+yet\s+implemented\b|\bimplementation\s+(?:is\s+)?(?:missing|absent|pending)\b", re.I)),
-    ("future_work", re.compile(r"\bfuture\s+work\b|\bplanned\s+(?:capability|support|work|adapter|phase)\b|\broadmap\b", re.I)),
-    ("unsupported", re.compile(r"\bunsupported\b|\bnot\s+supported\b|\boutside\s+(?:the\s+)?(?:current|implemented)\s+scope\b|\bonly\s+supports\b|\blimited\s+to\b|\brestricted\s+to\b|\bcurrently\s+supports\b", re.I)),
+    ("future_work", re.compile(r"\bfuture\s+work\b|\bplanned\s+(?:capability|support|work|adapter|phase)\b|\bnext\s+(?:milestone|experiment)\b", re.I)),
+    ("unsupported", re.compile(r"\bnot\s+supported\b|\bunsupported\s+(?:by|in|on|under|for)\s+(?:the\s+)?(?:current|implemented|runtime|profile|envelope|host|backend|platform|scope)\b|\boutside\s+(?:the\s+)?(?:current|implemented)\s+scope\b|\bonly\s+supports\b|\blimited\s+to\b|\brestricted\s+to\b|\bcurrently\s+supports\b", re.I)),
     ("not_verified", re.compile(r"\bnot\s+independently\s+verified\b|\bnot\s+yet\s+verified\b|\bunverified\b", re.I)),
-    ("dependency", re.compile(r"\brequires\b|\bdepends\s+on\b|\bblocked\s+by\b|\bawaiting\b", re.I)),
-    ("todo", re.compile(r"\bTODO\b|\bFIXME\b|\bXXX\b", re.I)),
+    ("dependency", re.compile(r"\b(?:missing|unresolved|unavailable)\s+dependenc(?:y|ies)\b|\bdependenc(?:y|ies)\s+(?:is|are)\s+(?:missing|unresolved|unavailable)\b|\bblocked\s+by\b|\bawaiting\b|\bdepends\s+on\s+(?:an?\s+)?(?:external|missing|unavailable|unimplemented|unbuilt|provider|adapter|runtime|host|service|permission|authority)\b|\brequires\s+(?:an?\s+)?(?:external|missing|unavailable|unimplemented|unbuilt|provider|adapter|runtime|host|service|permission|authority|integration|implementation)\b|\bdepends\s+on\s+[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]+", re.I)),
+    ("todo", re.compile(r"(?<![A-Za-z0-9_])(?:TODO|FIXME|XXX)(?![A-Za-z0-9_])")),
     ("placeholder", re.compile(r"\bplaceholder\b|\bstub(?:bed)?\b", re.I)),
     ("remaining", re.compile(r"\bremaining\s+(?:work|tasks?|gaps?|milestones?)\b|\bnext\s+(?:step|milestone|experiment)\b", re.I)),
 )
@@ -39,7 +39,7 @@ def classify(text: str, suffix: str) -> tuple[str, list[str]]:
         stage = "N3"
     elif any(x in low for x in ("only supports", "limited to", "restricted to", "currently supports")):
         stage = "N4"
-    elif any(x in low for x in ("requires", "depends on", "blocked by", "awaiting")):
+    elif "dependency" in markers:
         stage = "N5"
     elif any(x in low for x in ("planned", "future work", "roadmap", "next milestone", "next experiment")):
         stage = "N1"
