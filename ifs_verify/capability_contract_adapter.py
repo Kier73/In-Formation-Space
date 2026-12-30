@@ -326,6 +326,21 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any]) 
             results.append({**base, "status": "PATH_NOT_DECLARED"})
             continue
         path = root / raw_path
+        if not path.exists():
+            nested_matches = []
+            try:
+                for child in root.iterdir():
+                    if child.is_dir() and not child.is_symlink():
+                        candidate = child / raw_path
+                        if candidate.exists():
+                            nested_matches.append(candidate)
+            except OSError:
+                nested_matches = []
+            if len(nested_matches) == 1:
+                path = nested_matches[0]
+            elif len(nested_matches) > 1:
+                results.append({**base, "status": "AMBIGUOUS_NESTED_PATH", "details": [str(item.relative_to(root)) for item in nested_matches]})
+                continue
         try:
             resolved = path.resolve(strict=True)
             resolved.relative_to(root)
