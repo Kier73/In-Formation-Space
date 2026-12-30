@@ -20,6 +20,8 @@ on:
   push:
     branches: [main]
     paths:
+      - "capabilities/**"
+      - "docs/CAPABILITY_FRONTIER_ENGINE.md"
       - "ifs_verify/ecosystem_capability_graph.py"
       - "ifs_verify/capability_inheritance.py"
       - "ifs_verify/capability_frontier.py"
