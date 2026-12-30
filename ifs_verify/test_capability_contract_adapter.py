@@ -10,7 +10,7 @@ def digest(value):
     return hashlib.sha256(raw).hexdigest()
 
 from ifs_verify.capability_contract_adapter import (
-    SCHEMA, ContractAdaptationRefused, adapt_contract, adapt_envelope, build_contract_compatibility_graph, scan_capability_manifest_roots,
+    SCHEMA, ContractAdaptationRefused, adapt_contract, adapt_envelope, build_contract_compatibility_graph, scan_capability_manifest_roots, audit_artifact_bindings,
 )
 
 def envelope():
@@ -152,6 +152,44 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         result = adapt_envelope(source)
         self.assertEqual(result["callable_artifacts"], [])
         self.assertEqual(len(result["support_artifacts"]), 1)
+
+
+    def test_artifact_binding_checks_file_digest_and_callable_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source_path = root / "module.py"
+            source = "def execute():\\n    return 7\\n"
+            source_path.write_text(source, encoding="utf-8")
+            source_sha = hashlib.sha256(source.encode("utf-8")).hexdigest()
+            sample = envelope()
+            sample["executable_artifacts"] = [{
+                "kind": "python_callable",
+                "path": "module.py",
+                "entrypoint": "module:execute",
+                "sha256": source_sha,
+            }]
+            reseal(sample)
+            result = audit_artifact_bindings(root, sample)
+            self.assertEqual(result[0]["status"], "BOUND")
+            source_path.write_text("def other():\\n    return 8\\n", encoding="utf-8")
+            mismatch = audit_artifact_bindings(root, sample)
+            self.assertEqual(mismatch[0]["status"], "DIGEST_MISMATCH")
+
+    def test_artifact_binding_detects_missing_callable_with_matching_digest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = "def other():\\n    return 8\\n"
+            (root / "module.py").write_text(source, encoding="utf-8")
+            sample = envelope()
+            sample["executable_artifacts"] = [{
+                "kind": "python_callable",
+                "path": "module.py",
+                "entrypoint": "module:execute",
+                "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+            }]
+            reseal(sample)
+            result = audit_artifact_bindings(root, sample)
+            self.assertEqual(result[0]["status"], "CALLABLE_NOT_FOUND")
 
     def test_contract_graph_emits_hypotheses_not_verified_edges(self):
         provider = envelope()
