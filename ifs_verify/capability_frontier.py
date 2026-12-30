@@ -106,6 +106,27 @@ def _callables(source: str, suffix: str) -> list[str]:
         names.update(group for group in match.groups() if group)
     return sorted(name for name in names if not name.startswith("_"))
 
+def _enclosing_callables(source: str, suffix: str) -> dict[int, list[str]]:
+    """Map source lines to their lexical Python class/function scopes."""
+    if suffix not in {".py", ".pyi"}:
+        return {}
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return {}
+    ranges: list[tuple[int, int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            start = min([node.lineno, *(d.lineno for d in node.decorator_list)])
+            end = getattr(node, "end_lineno", node.lineno)
+            ranges.append((start, end, node.name))
+    result: dict[int, list[str]] = {}
+    for line in range(1, len(source.splitlines()) + 1):
+        result[line] = [name for start, end, name in sorted(ranges, key=lambda item: (item[0], -item[1], item[2]))
+                        if start <= line <= end]
+    return result
+
+
 def _repository_revision(root: Path) -> str | None:
     try:
         result = subprocess.run(
@@ -142,6 +163,7 @@ def scan_repository(repository: str, root: Path) -> list[dict[str, Any]]:
             continue
         digest = sha256(raw)
         names = _callables(source, path.suffix.lower())
+        line_scopes = _enclosing_callables(source, path.suffix.lower())
         per_file = 0
         for number, line in enumerate(source.splitlines(), 1):
             if not line.strip():
@@ -150,7 +172,10 @@ def scan_repository(repository: str, root: Path) -> list[dict[str, Any]]:
             if not markers:
                 continue
             excerpt = line.strip()[:1200]
-            identity = {"repository": repository, "repository_revision": repository_revision, "path": rel, "line": number, "source_sha256": digest, "excerpt": excerpt}
+            enclosing = line_scopes.get(number, [])
+            identity = {"repository": repository, "repository_revision": repository_revision, "path": rel,
+                        "line": number, "source_sha256": digest, "excerpt": excerpt,
+                        "enclosing_callables": enclosing}
             item = {"schema": RECORD_SCHEMA, **identity, "stage": stage, "markers": markers,
                     "file_callables": names[:80], "item_id": canonical_digest(identity)}
             findings.append(item)
@@ -191,6 +216,7 @@ def render_markdown(snapshot: dict[str, Any]) -> str:
                       f"- Source: {item['path']}:{item['line']}",
                       f"- Source SHA-256: {item['source_sha256']}",
                       f"- Markers: {', '.join(item['markers'])}",
+                      f"- Enclosing callables: {', '.join(item.get('enclosing_callables', [])) if item.get('enclosing_callables') else 'module/document scope'}",
                       f"- Nearby callables: {', '.join(item['file_callables']) if item['file_callables'] else 'none detected'}",
                       f"- Evidence: {item['excerpt']}", ""])
     if snapshot["failures"]:
