@@ -171,7 +171,7 @@ jobs:
           PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
         run: gh pr merge "$PR_NUMBER" --auto --squash
       - name: Fail closed on strict or monotonicity regression
-        if: steps.gate.outputs.candidate_regression_refused == 'true'
+        if: always() && steps.gate.outputs.candidate_regression_refused == 'true'
         run: |
           echo "CANDIDATE_REGRESSION_REFUSED: graph promotion gate did not pass."
           exit 1
