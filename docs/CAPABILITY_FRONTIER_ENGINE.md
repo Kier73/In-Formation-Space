@@ -100,6 +100,11 @@ The manifest scanner additionally audits each declared artifact against the chec
 The cross-repository discovery workflow now runs both source-text discovery and capability-manifest scanning. The latter emits CAPABILITY_CONTRACT_GRAPH.json, a directed graph of conservative contract-compatible hypotheses with exact provider/consumer manifest paths, plus an explicit refusal and scan-failure register. The workflow retains both outputs as artifacts. These candidate edges are not admitted into the strict execution graph until artifact binding, authority, dependency closure, and independent execution checks succeed.
 
 
+## Frontier-to-implementation binding audit
+
+`ifs_verify/capability_frontier_join.py` joins source findings to the contract graph only when repository, checked-out revision, resolved artifact path, full-file SHA-256, and callable identity agree. The contract scanner now records each resolved repository-relative artifact path, checkout revision, and whether the manifest's declared source revision matches that checkout. The join emits explicit `NO_EXACT_ARTIFACT_BINDING` and `REVISION_OR_CALLABLE_MISMATCH` states rather than guessing. It also retains the full manifest inventory so capabilities with no incoming or outgoing contract-compatible handoff can be identified as isolated candidates. Candidate handoffs remain unverified even when both endpoint artifacts are statically bound. The workflow emits `CAPABILITY_FRONTIER_BINDING_AUDIT.json`; static binding is not runtime execution or independent verification.
+
+
 ## First strict-envelope normalization pass
 
 A source-preserving repair pass updated 22 capability manifests across 13 peer repositories: 19 missing input `media_type` declarations and their corresponding output `media_type` declarations were set to `application/json`; five missing input schema identifiers and their corresponding output schema identifiers were set to `vl.contract.v1`; two missing intention goals were copied from their existing descriptions; and one data-artifact entrypoint was set to its declared artifact path. No top-level envelope keys were added or removed, and no floating-point fields were rewritten. The next synaptic run measures whether the strict quarantine set contracts to the four remaining zero-float refusals.
