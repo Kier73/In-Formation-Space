@@ -44,10 +44,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Compile capability graph, protocol, and frontier modules
-        run: python -m py_compile ifs_verify/ecosystem_capability_graph.py ifs_verify/capability_inheritance.py ifs_verify/capability_frontier.py
+      - name: Compile capability graph, protocol, frontier, and contract adapter modules
+        run: python -m py_compile ifs_verify/ecosystem_capability_graph.py ifs_verify/capability_inheritance.py ifs_verify/capability_frontier.py ifs_verify/capability_contract_adapter.py
       - name: Test capability frontier discovery and evidence
         run: python -m unittest ifs_verify.test_capability_frontier -v
+      - name: Test lossless capability contract dialect adaptation
+        run: python -m unittest ifs_verify.test_capability_contract_adapter -v
       - name: Test strict capability-envelope compatibility
         env:
           VL64_SRC_DIR: ${{ github.workspace }}/VL-64-main/src
