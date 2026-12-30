@@ -82,6 +82,12 @@ The quarantine evidence reveals several distinct schema seams rather than one ge
 
 These are not reasons to weaken validation. The next build is a versioned, lossless contract-dialect adapter: preserve the original envelope and digest, derive a canonical execution view only when every field can be mapped without ambiguity, and refuse ambiguous or floating-point contracts. The adapter must distinguish callable artifacts from CLI commands and data artifacts. Dependency closure is retried only after the provider capability is admitted.
 
+
+## Contract-dialect adapter
+
+The separate ifs_verify/capability_contract_adapter.py module now creates a lossless derived execution view for capability manifests that use different nested contract dialects. It preserves the exact source envelope and verifies its provenance digest before adaptation. It supports canonical typed contracts and conservative JSON-Schema object contracts, separates callable, CLI, and data artifacts, and maps intention.description to the derived goal field when a goal is absent.
+
+It refuses any floating-point value, JSON Schema number type, missing source digest, ambiguous artifact role, unsupported type, or top-level key drift. The original 15-key envelope is never rewritten. This adapter is not yet wired into the graph's promotion path; integration remains gated on independent tests of contract composition and execution semantics.
 ## Next integration
 
 Join source-anchored frontier records to verified capability envelopes and graph edges using exact repository, revision, artifact path, callable identity, and receipt references. A candidate composition may be proposed only when typed contracts and invariant sets compose. Ambiguous joins remain unresolved.
