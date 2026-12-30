@@ -9,3 +9,10 @@ Append-only capability graph and build evidence.
 - Correction: the builder now uses a package-relative import when imported as a module and a same-directory fallback when invoked directly by the workflow.
 - Gate correction: the final `CANDIDATE_REGRESSION_REFUSED` step now runs with `always()`, so a graph-builder exception cannot bypass fail-closed reporting.
 - Integrity: no tests or strict validation rules were weakened. The graph run must be repeated before any graph snapshot can be promoted.
+
+## 2026-12-30 — Repository-exchange test ordering failure
+
+- Failure wall: the new `test_capability_graph` test reached the main-branch hourly exchange suite before its graph-builder module was merged, producing `ModuleNotFoundError: No module named 'ifs_verify.ecosystem_capability_graph'`.
+- Scope: this was a sequencing/integration failure; the graph test was present while its implementation was still isolated on the feature branch. It did not indicate a failed capability proof or a measured graph regression.
+- Correction: the graph-builder implementation and tests were merged together in the synaptic-bus infrastructure PR. The pull-request validation suite passed after the paired implementation landed.
+- Integrity: the test was retained; no test was disabled or weakened.
