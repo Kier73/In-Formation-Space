@@ -148,6 +148,23 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         self.assertEqual(edge["status"], "CONTRACT_COMPATIBLE_ONLY")
         self.assertFalse(edge["execution_verified"])
 
+
+    def test_contract_graph_does_not_infer_output_guarantees_from_envelope_invariants(self):
+        provider = envelope()
+        provider["identity"] = "demo.provider"
+        reseal(provider)
+        consumer = envelope()
+        consumer["identity"] = "demo.consumer"
+        consumer["input_contract"] = {
+            "type": "object",
+            "properties": {"result": {"type": "integer"}},
+            "required": ["result"],
+            "required_invariants": ["provider_explicitly_guarantees_this"],
+        }
+        reseal(consumer)
+        graph = build_contract_compatibility_graph([provider, consumer])
+        self.assertEqual(graph["candidate_edge_count"], 0)
+
     def test_contract_graph_preserves_refusals_instead_of_dropping_them(self):
         provider = envelope()
         provider["input_contract"]["properties"]["ratio"] = {"type": "number"}
