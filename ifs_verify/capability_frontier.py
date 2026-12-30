@@ -141,7 +141,7 @@ def scan_repository(repository: str, root: Path) -> list[dict[str, Any]]:
             excerpt = line.strip()[:1200]
             identity = {"repository": repository, "repository_revision": repository_revision, "path": rel, "line": number, "source_sha256": digest, "excerpt": excerpt}
             item = {"schema": RECORD_SCHEMA, **identity, "stage": stage, "markers": markers,
-                    "nearby_callables": names[:80], "item_id": canonical_digest(identity)}
+                    "file_callables": names[:80], "item_id": canonical_digest(identity)}
             findings.append(item)
             per_file += 1
             if per_file >= 200:
