@@ -41,7 +41,7 @@ class CapabilityFrontierTests(unittest.TestCase):
             self.assertIsNone(item["repository_revision"])
             self.assertEqual(item["line"], 4)
             self.assertEqual(item["stage"], "N0")
-            self.assertIn("available_operation", item["nearby_callables"])
+            self.assertIn("available_operation", item["file_callables"])
             self.assertEqual(len(item["source_sha256"]), 64)
             self.assertEqual(len(item["item_id"]), 64)
 
@@ -74,7 +74,7 @@ class CapabilityFrontierTests(unittest.TestCase):
             self.assertEqual({item["path"] for item in items}, {"kernel.rs", "contract.json"})
             self.assertTrue(all(item["stage"] in {"N0", "N1"} for item in items))
             rust_item = next(item for item in items if item["path"] == "kernel.rs")
-            self.assertIn("execute", rust_item["nearby_callables"])
+            self.assertIn("execute", rust_item["file_callables"])
 
     def test_missing_repository_is_reported_not_silently_ignored(self):
         snapshot = build_snapshot([("Kier73/missing", Path("/path/that/does/not/exist"))])
