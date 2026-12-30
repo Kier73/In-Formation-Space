@@ -13,7 +13,7 @@ class CapabilityFrontierTests(unittest.TestCase):
         cases = [
             ("The adapter is not yet implemented.", "N0", "not_implemented"),
             ("The function exists but is not yet connected.", "N2", "not_yet"),
-            ("The path is not independently verified.", "N3", "not_yet"),
+            ("The path is not independently verified.", "N3", "not_verified"),
             ("The runtime currently supports a restricted subset.", "N4", "unsupported"),
             ("This requires an external host adapter.", "N5", "dependency"),
             ("Future work includes automatic composition.", "N1", "future_work"),
