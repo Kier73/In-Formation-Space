@@ -41,7 +41,7 @@ def classify(text: str, suffix: str) -> tuple[str, list[str]]:
         stage = "N4"
     elif "dependency" in markers:
         stage = "N5"
-    elif any(x in low for x in ("planned", "future work", "roadmap", "next milestone", "next experiment")):
+    elif any(x in low for x in ("planned", "future work", "next milestone", "next experiment")):
         stage = "N1"
     else:
         stage = "N0" if suffix in {".py", ".pyi", ".lean"} and "todo" in markers else "N1"
