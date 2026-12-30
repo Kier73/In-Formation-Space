@@ -194,6 +194,23 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             result = audit_artifact_bindings(root, sample)
             self.assertEqual(result[0]["status"], "BOUND")
 
+
+    def test_python_module_entrypoint_can_name_an_exported_function(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = "def execute():" + chr(10) + "    return 7" + chr(10)
+            (root / "module.py").write_text(source, encoding="utf-8")
+            sample = envelope()
+            sample["executable_artifacts"] = [{
+                "kind": "python_module",
+                "path": "module.py",
+                "entrypoint": "execute",
+                "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+            }]
+            reseal(sample)
+            result = audit_artifact_bindings(root, sample)
+            self.assertEqual(result[0]["status"], "BOUND_MODULE_CALLABLE")
+
     def test_artifact_binding_detects_missing_callable_with_matching_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
