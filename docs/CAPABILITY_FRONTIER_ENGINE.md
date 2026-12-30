@@ -21,6 +21,8 @@ Every finding carries:
 
 The scan is bounded by file size, file count, suffix allowlist, and per-file finding count. Symlink/path escapes are excluded. Unreadable or non-UTF-8 files are skipped; missing repository roots are preserved as explicit scan failures.
 
+For Python and Python stub files, each finding also carries `enclosing_callables`: the lexical function, async-function, and class scopes containing the exact source line (including decorator ranges). This is deliberately separate from `file_callables`, which remains a file-level symbol inventory. A TODO inside `pending_adapter()` therefore points to that exact callable rather than every unrelated callable in the file. For non-Python languages, lexical enclosing-symbol attribution is currently unavailable and the field is empty; it is not guessed from nearby text.
+
 ## Stages
 
 | Stage | Meaning |
