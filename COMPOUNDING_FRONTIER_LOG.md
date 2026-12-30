@@ -16,3 +16,11 @@ Append-only capability graph and build evidence.
 - Scope: this was a sequencing/integration failure; the graph test was present while its implementation was still isolated on the feature branch. It did not indicate a failed capability proof or a measured graph regression.
 - Correction: the graph-builder implementation and tests were merged together in the synaptic-bus infrastructure PR. The pull-request validation suite passed after the paired implementation landed.
 - Integrity: the test was retained; no test was disabled or weakened.
+
+## 2026-12-30 — Graph runner package-context failure
+
+- Failure wall: the graph runner was invoked as a file path. Its package-relative import failed, and the fallback direct import then failed because `capability_inheritance.py` itself imports sibling modules relatively.
+- Observed result: `ImportError: attempted relative import with no known parent package`; discovery did not begin and no graph metrics were measured.
+- Correction: the workflow now invokes the builder as `python -m ifs_verify.ecosystem_capability_graph`, preserving package context for the protocol and its sibling modules.
+- Additional correction: if the builder fails before producing a snapshot, the workflow now writes an explicit failure snapshot and appends the build outcome to this log. Unknown metrics remain null rather than being reported as zero.
+- Integrity: strict discovery remains enabled; promotion is refused on this failure.
