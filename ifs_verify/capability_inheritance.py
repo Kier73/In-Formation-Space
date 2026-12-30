@@ -135,9 +135,14 @@ def canonical_sha256(obj: Any) -> str:
 
 
 def file_sha256(path: Path) -> tuple[str, int]:
-    """Return `(sha256_hex, size_bytes)` for a file on disk."""
-    raw = path.read_bytes()
-    return hashlib.sha256(raw).hexdigest(), len(raw)
+    """Return (sha256_hex, size_bytes) with bounded-memory streaming."""
+    digest = hashlib.sha256()
+    size_bytes = 0
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+            size_bytes += len(chunk)
+    return digest.hexdigest(), size_bytes
 
 
 def _is_hex64(value: Any) -> bool:
