@@ -12,7 +12,7 @@ The engine scans active repository source trees for explicit unrealized-capabili
 
 Every finding carries:
 - stable item ID derived from repository, path, line, source digest, and excerpt;
-- repository and exact relative source path and line;
+- repository, exact repository commit (when the scan root is a Git checkout), and relative source path and line;
 - SHA-256 of the entire source file;
 - N0–N5 stage classification;
 - marker families that matched;
