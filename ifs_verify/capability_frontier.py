@@ -1,6 +1,6 @@
 """Deterministic discovery of unrealized capability statements in repository trees."""
 from __future__ import annotations
-import argparse, ast, hashlib, json, re, subprocess
+import argparse, ast, hashlib, json, os, re, subprocess
 from pathlib import Path
 from typing import Any
 
@@ -49,19 +49,26 @@ def classify(text: str, suffix: str) -> tuple[str, list[str]]:
 
 def _files(root: Path):
     count = 0
-    for path in sorted(root.rglob("*")):
-        if count >= MAX_FILES_PER_REPOSITORY:
-            break
-        if not path.is_file() or any(part in SKIP_PARTS for part in path.parts) or path.suffix.lower() not in TEXT_SUFFIXES:
-            continue
-        try:
-            path.resolve().relative_to(root.resolve())
-            if path.stat().st_size > MAX_FILE_BYTES:
+    root_resolved = root.resolve()
+    for current, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames[:] = sorted(
+            name for name in dirnames
+            if name not in SKIP_PARTS and not (Path(current) / name).is_symlink()
+        )
+        for name in sorted(filenames):
+            if count >= MAX_FILES_PER_REPOSITORY:
+                return
+            path = Path(current) / name
+            if path.suffix.lower() not in TEXT_SUFFIXES or path.is_symlink():
                 continue
-        except (OSError, ValueError):
-            continue
-        count += 1
-        yield path
+            try:
+                path.resolve().relative_to(root_resolved)
+                if path.stat().st_size > MAX_FILE_BYTES:
+                    continue
+            except (OSError, ValueError):
+                continue
+            count += 1
+            yield path
 
 def _callables(source: str, suffix: str) -> list[str]:
     if suffix not in {".py", ".pyi"}:
