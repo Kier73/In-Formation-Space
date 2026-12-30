@@ -100,7 +100,7 @@ The cross-repository discovery workflow now runs both source-text discovery and 
 
 ## First strict-envelope normalization pass
 
-A source-preserving repair pass updated 22 capability manifests across 13 peer repositories: 19 missing `media_type` declarations were set to `application/json`, five missing input schema identifiers were set to `vl.contract.v1`, two missing intention goals were copied from their existing descriptions, and one data-artifact entrypoint was set to its declared artifact path. No top-level envelope keys were added or removed, and no floating-point fields were rewritten. The next synaptic run measures whether the strict quarantine set contracts to the four remaining zero-float refusals.
+A source-preserving repair pass updated 22 capability manifests across 13 peer repositories: 19 missing input `media_type` declarations and their corresponding output `media_type` declarations were set to `application/json`; five missing input schema identifiers and their corresponding output schema identifiers were set to `vl.contract.v1`; two missing intention goals were copied from their existing descriptions; and one data-artifact entrypoint was set to its declared artifact path. No top-level envelope keys were added or removed, and no floating-point fields were rewritten. The next synaptic run measures whether the strict quarantine set contracts to the four remaining zero-float refusals.
 
 ## Next integration
 
