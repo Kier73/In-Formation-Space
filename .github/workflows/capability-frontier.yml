@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: capability-frontier-discovery-v5
+  group: capability-frontier-discovery-v6
   cancel-in-progress: false
 
 jobs:
