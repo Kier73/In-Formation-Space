@@ -225,7 +225,7 @@ jobs:
         if: always()
         uses: peter-evans/create-pull-request@v7
         with:
-          token: ${{ github.token }}
+          token: ${{ secrets.VL_SYNAPSE_TOKEN }}
           branch: automation/vl-synapse-ecosystem-graph
           delete-branch: false
           title: "Update ecosystem capability graph and frontier log"
@@ -244,7 +244,7 @@ jobs:
       - name: Enable auto-merge only for a monotone verified improvement
         if: steps.pr.outputs.pull-request-number != '' && steps.gate.outputs.commit_eligible == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.VL_SYNAPSE_TOKEN }}
           PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
         run: gh pr merge "$PR_NUMBER" --auto --squash
       - name: Fail closed on strict or monotonicity regression
