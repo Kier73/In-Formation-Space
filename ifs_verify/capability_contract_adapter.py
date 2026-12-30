@@ -121,7 +121,7 @@ def adapt_contract(contract: Mapping[str, Any], *, role: str, envelope_invariant
     if not isinstance(invariants, list) or any(not isinstance(x, str) or not x for x in invariants):
         raise ContractAdaptationRefused(f"{role} contract {invariant_key} must be a list of strings")
     if role == "output" and not invariants:
-        invariants = list(envelope_invariants)
+        invariants = []
     return {
         "schema": schema_id,
         "media_type": media_type,
