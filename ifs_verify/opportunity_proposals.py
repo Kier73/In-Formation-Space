@@ -1,0 +1,140 @@
+"""Deterministic, discovery-only opportunity proposals from frontier binding audits.
+
+Proposals are leads for human/automated evaluation, never executable authority.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from typing import Any, Mapping
+
+INPUT_SCHEMA = "vl.capability-frontier-binding-audit.v1"
+SCHEMA = "vl.capability-opportunity-proposals.v1"
+
+
+def _canonical(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
+def _digest(value: Any) -> str:
+    return hashlib.sha256(_canonical(value)).hexdigest()
+
+
+def propose_opportunities(audit: Mapping[str, Any]) -> dict[str, Any]:
+    if audit.get("schema") != INPUT_SCHEMA:
+        raise ValueError("unsupported capability frontier binding audit schema")
+    handoffs = audit.get("candidate_handoffs")
+    isolated = audit.get("isolated_manifest_identities")
+    findings = audit.get("findings")
+    if not all(isinstance(value, list) for value in (handoffs, isolated, findings)):
+        raise ValueError("candidate_handoffs, isolated_manifest_identities, and findings must be lists")
+
+    proposals: list[dict[str, Any]] = []
+    for handoff in handoffs:
+        if not isinstance(handoff, Mapping):
+            continue
+        provider = handoff.get("provider_identity")
+        consumer = handoff.get("consumer_identity")
+        if not isinstance(provider, str) or not isinstance(consumer, str):
+            continue
+        evidence = {
+            "provider_repository": handoff.get("provider_repository"),
+            "consumer_repository": handoff.get("consumer_repository"),
+            "schema": handoff.get("schema"),
+            "provider_artifact_statuses": sorted(handoff.get("provider_artifact_statuses", [])),
+            "consumer_artifact_statuses": sorted(handoff.get("consumer_artifact_statuses", [])),
+            "execution_verified": False,
+        }
+        proposals.append({
+            "proposal_id": _digest(["handoff", provider, consumer, evidence]),
+            "kind": "CONTRACT_HANDOFF_EVALUATION",
+            "provider_identity": provider,
+            "consumer_identity": consumer,
+            "evidence": evidence,
+            "priority": "P1" if handoff.get("status") == "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED" else "P2",
+            "state": "CANDIDATE_ONLY",
+            "required_next_evidence": [
+                "resolve exact provider and consumer entrypoints",
+                "define an executable cross-boundary integration test",
+                "verify schema and invariant preservation independently",
+            ],
+        })
+
+    for manifest in isolated:
+        if not isinstance(manifest, Mapping):
+            continue
+        repository, identity = manifest.get("repository"), manifest.get("identity")
+        if not isinstance(repository, str) or not isinstance(identity, str):
+            continue
+        proposals.append({
+            "proposal_id": _digest(["isolated-manifest", repository, identity]),
+            "kind": "ISOLATED_CAPABILITY_INTEGRATION_DISCOVERY",
+            "repository": repository,
+            "identity": identity,
+            "evidence": {"manifest_isolated_in_observed_graph": True},
+            "priority": "P2",
+            "state": "CANDIDATE_ONLY",
+            "required_next_evidence": [
+                "inspect declared inputs and outputs",
+                "search for a compatible consumer or provider contract",
+                "add a contract edge only after typed compatibility is demonstrated",
+            ],
+        })
+
+    unmatched_by_repository: dict[str, int] = {}
+    for finding in findings:
+        if not isinstance(finding, Mapping):
+            continue
+        if finding.get("binding_status") == "NO_EXACT_ARTIFACT_BINDING":
+            repository = finding.get("repository")
+            if isinstance(repository, str):
+                unmatched_by_repository[repository] = unmatched_by_repository.get(repository, 0) + 1
+    for repository, count in sorted(unmatched_by_repository.items()):
+        proposals.append({
+            "proposal_id": _digest(["unbound-frontier-backlog", repository, count]),
+            "kind": "SOURCE_EVIDENCE_BINDING_BACKLOG",
+            "repository": repository,
+            "finding_count": count,
+            "evidence": {"binding_status": "NO_EXACT_ARTIFACT_BINDING"},
+            "priority": "P3",
+            "state": "CANDIDATE_ONLY",
+            "required_next_evidence": [
+                "identify source findings with concrete implementation intent",
+                "bind each selected finding to exact revision, path, digest, and callable",
+                "avoid treating descriptive frontier text as implemented capability",
+            ],
+        })
+
+    proposals.sort(key=lambda item: (item["priority"], item["kind"], item.get("repository", ""), item.get("provider_identity", ""), item.get("consumer_identity", ""), item["proposal_id"]))
+    result = {
+        "schema": SCHEMA,
+        "input_audit_sha256": audit.get("audit_sha256"),
+        "proposal_count": len(proposals),
+        "kind_counts": {
+            kind: sum(item["kind"] == kind for item in proposals)
+            for kind in sorted({item["kind"] for item in proposals})
+        },
+        "proposals": proposals,
+        "promotion_boundary": "Every proposal is discovery-only. No proposal establishes execution, correctness, compatibility, or authority.",
+    }
+    result["proposal_set_sha256"] = _digest(result)
+    return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--audit", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    audit = json.loads(args.audit.read_text(encoding="utf-8"))
+    result = propose_opportunities(audit)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(json.dumps({"proposal_count": result["proposal_count"], "kind_counts": result["kind_counts"], "proposal_set_sha256": result["proposal_set_sha256"]}, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
