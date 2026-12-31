@@ -344,6 +344,7 @@ def audit_artifact_bindings(
             "declared_source_repository": envelope.get("source_repository"),
             "source_revision": envelope.get("source_revision"),
             "source_repository_checkout_revision": source_repository_checkout_revision,
+            "source_repository_checkout_resolved": source_repository_checkout_revision is not None,
             "artifact_index": index,
             "kind": artifact.get("kind") if isinstance(artifact, Mapping) else None,
             "path": artifact.get("path") if isinstance(artifact, Mapping) else None,
