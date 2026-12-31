@@ -10,7 +10,9 @@ on:
       - "ifs_verify/capability_frontier.py"
       - "ifs_verify/capability_contract_adapter.py"
       - "ifs_verify/capability_frontier_join.py"
+      - "ifs_verify/opportunity_proposals.py"
       - "ifs_verify/test_capability_frontier_join.py"
+      - "ifs_verify/test_opportunity_proposals.py"
       - "ifs_verify/test_capability_frontier.py"
       - "docs/CAPABILITY_FRONTIER_ENGINE.md"
       - ".github/workflows/capability-frontier.yml"
@@ -78,7 +80,7 @@ jobs:
               echo "Clone failed: $repo" >&2
               rm -rf "$dest"
             fi
-            printf 'Kier73/%s=%s\n' "$repo" "$dest" > "$RUNNER_TEMP/vl-frontier-roots/$repo.txt"
+            printf 'Kier73/%s=%s\\n' "$repo" "$dest" > "$RUNNER_TEMP/vl-frontier-roots/$repo.txt"
           }
           for repo in "${repos[@]}"; do
             clone_repo "$repo" &
@@ -128,6 +130,15 @@ jobs:
             --frontier CAPABILITY_FRONTIER.json \
             --contracts CAPABILITY_CONTRACT_GRAPH.json \
             --output CAPABILITY_FRONTIER_BINDING_AUDIT.json
+      - name: Propose evidence-linked capability opportunities
+        id: opportunity_proposals
+        if: always() && steps.binding_audit.outcome == 'success'
+        run: |
+          python -m py_compile ifs_verify/opportunity_proposals.py
+          python -m unittest ifs_verify.test_opportunity_proposals -v
+          python -m ifs_verify.opportunity_proposals \
+            --audit CAPABILITY_FRONTIER_BINDING_AUDIT.json \
+            --output CAPABILITY_OPPORTUNITY_PROPOSALS.json
       - name: Retain discovery snapshot and failures
         if: always()
         uses: actions/upload-artifact@v4
@@ -138,5 +149,6 @@ jobs:
             CAPABILITY_FRONTIER.md
             CAPABILITY_CONTRACT_GRAPH.json
             CAPABILITY_FRONTIER_BINDING_AUDIT.json
+            CAPABILITY_OPPORTUNITY_PROPOSALS.json
           if-no-files-found: warn
           retention-days: 90
