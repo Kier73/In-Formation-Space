@@ -91,9 +91,13 @@ class CapabilityFrontierJoinTests(unittest.TestCase):
         frontier, contracts = self.fixtures()
         provider_binding = dict(contracts["artifact_bindings"][0])
         provider_binding["revision_matches_checkout"] = False
+        provider_binding["source_repository_checkout_resolved"] = True
+        provider_binding["revision_matches_source_checkout"] = False
         consumer_binding = dict(contracts["artifact_bindings"][0])
         consumer_binding["repository"] = "Kier73/other"
         consumer_binding["revision_matches_checkout"] = False
+        consumer_binding["source_repository_checkout_resolved"] = True
+        consumer_binding["revision_matches_source_checkout"] = False
         contracts["edges"] = [{
             "provider_identity": "demo.worker",
             "provider_repository": "Kier73/demo",
@@ -111,8 +115,8 @@ class CapabilityFrontierJoinTests(unittest.TestCase):
         }]
         result = audit_frontier_bindings(frontier, contracts)
         handoff = result["candidate_handoffs"][0]
-        self.assertEqual(handoff["status"], "ARTIFACTS_BOUND_SOURCE_REVISION_DRIFT")
-        self.assertFalse(handoff["revision_consistent_with_checkout"])
+        self.assertEqual(handoff["status"], "ARTIFACTS_BOUND_SOURCE_REVISION_NOT_CURRENT_CHECKOUT")
+        self.assertFalse(handoff["source_revision_matches_current_checkout"])
         self.assertEqual(handoff["provider_manifest_path"], "capabilities/provider.capability.json")
         self.assertEqual(handoff["matched_fields"], ["payload"])
 
