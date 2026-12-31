@@ -16,6 +16,15 @@ class OpportunityProposalTests(unittest.TestCase):
                 "schema": "vl.contract.v1",
                 "status": "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED",
                 "execution_verified": False,
+                "revision_consistent_with_checkout": True,
+                "provider_revision": "b" * 40,
+                "provider_envelope_sha256": "c" * 64,
+                "provider_manifest_path": "capabilities/provider.capability.json",
+                "consumer_revision": "d" * 40,
+                "consumer_envelope_sha256": "e" * 64,
+                "consumer_manifest_path": "capabilities/consumer.capability.json",
+                "matched_fields": ["payload"],
+                "preserved_invariants": ["zero_float"],
                 "provider_artifact_statuses": ["BOUND"],
                 "consumer_artifact_statuses": ["BOUND_SUPPORT_ARTIFACT"],
             }],
@@ -39,6 +48,8 @@ class OpportunityProposalTests(unittest.TestCase):
         self.assertTrue(all(item["state"] == "CANDIDATE_ONLY" for item in result["proposals"]))
         handoff = next(item for item in result["proposals"] if item["kind"] == "CONTRACT_HANDOFF_EVALUATION")
         self.assertFalse(handoff["evidence"]["execution_verified"])
+        self.assertEqual(handoff["evidence"]["provider_manifest_path"], "capabilities/provider.capability.json")
+        self.assertEqual(handoff["priority"], "P1")
 
     def test_backlog_is_stratified_and_keeps_finding_provenance(self):
         audit = self.fixture()
@@ -56,6 +67,15 @@ class OpportunityProposalTests(unittest.TestCase):
     def test_deterministic_digest_and_order(self):
         audit = self.fixture()
         self.assertEqual(propose_opportunities(audit), propose_opportunities(audit))
+
+    def test_revision_drift_prevents_high_priority_handoff(self):
+        audit = self.fixture()
+        audit["candidate_handoffs"][0]["status"] = "ARTIFACTS_BOUND_SOURCE_REVISION_DRIFT"
+        audit["candidate_handoffs"][0]["revision_consistent_with_checkout"] = False
+        result = propose_opportunities(audit)
+        handoff = next(item for item in result["proposals"] if item["kind"] == "CONTRACT_HANDOFF_EVALUATION")
+        self.assertEqual(handoff["priority"], "P2")
+        self.assertFalse(handoff["evidence"]["revision_consistent_with_checkout"])
 
     def test_rejects_unknown_input_schema(self):
         audit = self.fixture()
