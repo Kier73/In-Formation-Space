@@ -18,6 +18,8 @@ from functools import lru_cache
 import math
 from typing import Sequence
 
+import numpy as np
+
 
 @dataclass(frozen=True)
 class WalshResult:
@@ -71,31 +73,36 @@ def _lookup_table(modulus: int, block_bits: int) -> tuple[int, ...]:
 
 
 def _apply_lookup_blocks(
-    values: list[int], modulus: int, bits: int, block_bits: int
-) -> tuple[int, ...]:
+    values: Sequence[int], modulus: int, bits: int, block_bits: int
+) -> tuple[np.ndarray, tuple[int, ...]]:
+    """Apply lookup blocks to all fibers using vectorized exact integer indexing."""
+    array = np.fromiter(
+        (int(value) % modulus for value in values),
+        dtype=np.int64,
+        count=len(values),
+    )
     table_sizes = set()
     start = 0
     while start < bits:
         width_bits = min(block_bits, bits - start)
         width = 1 << width_bits
-        table = _lookup_table(modulus, width_bits)
+        table = np.asarray(_lookup_table(modulus, width_bits), dtype=np.int64)
         table_sizes.add(len(table))
         stride = 1 << (bits - start - width_bits)
         prefix_count = 1 << start
-        for prefix in range(prefix_count):
-            base = prefix * width * stride
-            for suffix in range(stride):
-                code = 0
-                multiplier = 1
-                for offset in range(width):
-                    code += values[base + offset * stride + suffix] * multiplier
-                    multiplier *= modulus
-                result_code = table[code]
-                for offset in range(width):
-                    result_code, digit = divmod(result_code, modulus)
-                    values[base + offset * stride + suffix] = digit
+
+        shaped = array.reshape(prefix_count, width, stride)
+        vectors = shaped.transpose(0, 2, 1).reshape(-1, width)
+        powers = np.asarray(
+            [modulus ** offset for offset in range(width)], dtype=np.int64
+        )
+        codes = vectors @ powers
+        output_codes = table[codes]
+        digits = (output_codes[:, None] // powers[None, :]) % modulus
+        shaped[:] = digits.reshape(prefix_count, stride, width).transpose(0, 2, 1)
         start += width_bits
-    return tuple(sorted(table_sizes))
+
+    return array, tuple(sorted(table_sizes))
 
 
 def walsh_mod(
@@ -136,12 +143,13 @@ def walsh_mod(
         used_block_bits = 0
         table_entries = 0
     else:
-        transformed = [value % modulus for value in values]
-        table_sizes = _apply_lookup_blocks(transformed, modulus, bits, block_bits)
+        transformed, table_sizes = _apply_lookup_blocks(
+            values, modulus, bits, block_bits
+        )
         backend = "lookup-table"
         used_block_bits = block_bits
         table_entries = sum(table_sizes)
 
     inverse_size = pow(size, -1, modulus)
-    normalized = tuple(value * inverse_size % modulus for value in transformed)
+    normalized = tuple(int(value) * inverse_size % modulus for value in transformed)
     return WalshResult(normalized, backend, used_block_bits, table_entries)
