@@ -256,3 +256,10 @@ slower than fresh counting. See
 `ground_revision_continuity.py`, `test_ground_revision_continuity.py`,
 `verify_ground_revision_json.py`, `ground_revision_campaign.py` and
 `ground_revision_results.json`.
+
+
+## 12. SPN-011 — Optimal-size Walsh circuits and finite-field compatibility
+
+[SPN-011 research note](SPN-011_OPTIMAL_WALSH_CIRCUITS.md) evaluates the new \(O(N\\sqrt{\\log N})\) rational-coefficient Walsh-Hadamard circuit result against actual call sites. The first candidate is the complete butterfly transform in the quadratic-transfer relational Ground's \_walsh routine. The note explicitly preserves sparse clause-to-spectrum construction, conditional restriction, rank-bounded minimization, and source-recomputed receipt verification.
+
+A modular implementation is **not** admitted merely because the external circuit has rational coefficients: every denominator must be shown invertible in the target prime field, and the reduced circuit must be checked against the existing transform. The ordinary butterfly remains the reference and fallback until a separately validated backend demonstrates exactness and measured benefit. No optimized implementation or practical speedup is claimed yet.
