@@ -96,6 +96,10 @@ class LinearCircuitTests(unittest.TestCase):
             circuit.evaluate_rational((1,))
         with self.assertRaisesRegex(ValueError, "modulus"):
             circuit.evaluate_modular((1, 2), 1)
+        with self.assertRaises(TypeError):
+            circuit.evaluate_rational((0.5, 2))
+        with self.assertRaises(TypeError):
+            circuit.computes(((0.5, 0), (0, 0.5)))
 
 
 if __name__ == "__main__":
