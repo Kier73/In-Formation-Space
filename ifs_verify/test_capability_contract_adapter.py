@@ -177,6 +177,29 @@ class CapabilityContractAdapterTests(unittest.TestCase):
 
 
 
+    def test_artifact_binding_uses_manifest_host_and_declared_source_revision_separately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = "def execute():" + chr(10) + "    return 7" + chr(10)
+            (root / "module.py").write_text(source, encoding="utf-8")
+            sample = envelope()
+            sample["source_repository"] = "Agent Improv"
+            sample["source_revision"] = "a" * 40
+            sample["executable_artifacts"] = [{
+                "kind": "python_callable",
+                "path": "module.py",
+                "entrypoint": "module:execute",
+                "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+            }]
+            reseal(sample)
+            result = audit_artifact_bindings(
+                root, sample, manifest_repository="Kier73/In-Formation-Space",
+                source_repository_checkout_revision="a" * 40,
+            )
+            self.assertEqual(result[0]["repository"], "Kier73/In-Formation-Space")
+            self.assertEqual(result[0]["declared_source_repository"], "Agent Improv")
+            self.assertTrue(result[0]["revision_matches_source_checkout"])
+
     def test_artifact_binding_prefers_manifest_relative_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
