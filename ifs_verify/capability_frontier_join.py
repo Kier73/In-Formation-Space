@@ -72,6 +72,10 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
             "path": finding.get("path"),
             "line": finding.get("line"),
             "enclosing_callables": finding.get("enclosing_callables", []),
+            "file_callables": finding.get("file_callables", []),
+            "stage": finding.get("stage"),
+            "markers": finding.get("markers", []),
+            "excerpt": finding.get("excerpt"),
             "source_sha256": finding.get("source_sha256"),
         }
         exact = []
