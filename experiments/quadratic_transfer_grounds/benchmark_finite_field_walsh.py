@@ -59,7 +59,9 @@ def main():
     for bits in args.bits:
         size = 1 << bits
         values = tuple((19 * i * i + 7 * i + 11) % args.p for i in range(size))
-        reference = _walsh(values, args.p)
+        reference, reference_median, reference_samples = timed(
+            lambda: _walsh(values, args.p), args.repeat
+        )
 
         _lookup_table.cache_clear()
         cold_start = time.perf_counter()
@@ -91,6 +93,8 @@ def main():
             "lookup_cold_seconds": cold_seconds,
             "lookup_warm_median_seconds": lookup_median,
             "lookup_warm_samples_seconds": lookup_samples,
+            "python_butterfly_reference_median_seconds": reference_median,
+            "python_butterfly_reference_samples_seconds": reference_samples,
             "numpy_butterfly_median_seconds": numpy_median,
             "numpy_butterfly_samples_seconds": numpy_samples,
             "speed_ratio_numpy_over_lookup": numpy_median / lookup_median,
