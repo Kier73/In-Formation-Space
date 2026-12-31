@@ -99,6 +99,9 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
                     "source_revision": item.get("source_revision"),
                     "checkout_revision": item.get("checkout_revision"),
                     "revision_matches_checkout": item.get("revision_matches_checkout"),
+                    "revision_matches_source_checkout": item.get("revision_matches_source_checkout"),
+                    "declared_source_repository": item.get("declared_source_repository"),
+                    "source_repository_checkout_revision": item.get("source_repository_checkout_revision"),
                 } for item in exact],
             })
         elif exact:
@@ -128,7 +131,7 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
             status in BOUND_STATUSES for status in provider_statuses + consumer_statuses
         )
         revision_consistent = bool(all_bindings) and all(
-            item.get("revision_matches_checkout") is True for item in all_bindings
+            item.get("revision_matches_source_checkout") is True for item in all_bindings
         )
         if all_bound and revision_consistent:
             handoff_status = "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED"
