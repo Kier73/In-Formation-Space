@@ -128,3 +128,8 @@ Every proposal is `CANDIDATE_ONLY`, carries explicit next evidence requirements,
 The join now preserves each finding's stage, marker family, source excerpt, and callable inventories. The opportunity proposer stratifies unbound evidence backlogs by repository, stage, and marker family, retaining the exact finding IDs in each group rather than collapsing all unresolved material into a repository-only count.
 
 Handoff proposals also retain provider/consumer manifest paths, envelope digests, source revisions, matched fields, and preserved invariants. Static artifact digest binding is distinguished from source-revision agreement: a handoff whose artifact bytes are bound but whose manifest revision does not match the checkout is labelled `ARTIFACTS_BOUND_SOURCE_REVISION_DRIFT` and cannot receive the highest evaluation priority. Every handoff remains execution-unverified.
+
+
+### Derived schema identity is collision-resistant by construction
+
+When a JSON-object contract omits an explicit schema identifier, the adapter no longer assigns the shared generic identifier `vl.json-object.v1`. It derives `vl.derived-json-object.v1:<sha256-of-exact-source-contract>`. This prevents unrelated contracts with merely the same media type and superficially overlapping field names from becoming candidate-compatible by default. It is intentionally conservative: two independently authored but semantically equivalent contracts will remain disconnected until they declare a shared schema ID. A derived identifier is a temporary structural identity, not a substitute for a versioned producer-owned schema.

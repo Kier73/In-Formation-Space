@@ -131,7 +131,10 @@ def adapt_contract(contract: Mapping[str, Any], *, role: str, envelope_invariant
             raise ContractAdaptationRefused(f"{role} contract has no type for field {name!r}")
     schema_id = contract.get("schema")
     if not isinstance(schema_id, str) or not schema_id:
-        schema_id = "vl.json-object.v1"
+        # A generic fallback would make unrelated JSON objects appear compatible.
+        # Derive a private-to-this-contract identifier so only byte-equivalent
+        # undeclared dialects can match until a producer supplies a real schema ID.
+        schema_id = f"vl.derived-json-object.v1:{source_digest}"
     media_type = contract.get("media_type", "application/json")
     if not isinstance(media_type, str) or not media_type:
         raise ContractAdaptationRefused(f"{role} contract media_type is invalid")
@@ -150,7 +153,7 @@ def adapt_contract(contract: Mapping[str, Any], *, role: str, envelope_invariant
         "source_contract": copy.deepcopy(dict(contract)),
         "adapter_notes": [
             "json_schema_contract_normalized" if "properties" in contract else "canonical_contract_validated",
-            "schema_id_inferred" if schema_id == "vl.json-object.v1" and "schema" not in contract else "schema_id_preserved",
+            "schema_id_inferred_from_contract_digest" if "schema" not in contract else "schema_id_preserved",
             "media_type_defaulted" if "media_type" not in contract else "media_type_preserved",
         ],
     }
