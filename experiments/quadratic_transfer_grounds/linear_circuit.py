@@ -72,7 +72,7 @@ class LinearCircuit:
     def evaluate_rational(self, values: Sequence[int | Fraction]) -> tuple[Fraction, ...]:
         if len(values) != self.input_size:
             raise ValueError("input vector has the wrong length")
-        wires = [Fraction(x) for x in values]
+        wires = [_fraction(x) for x in values]
         for gate in self.gates:
             wires.append(gate.a * wires[gate.left] + gate.b * wires[gate.right])
         return tuple(scale * wires[wire]
