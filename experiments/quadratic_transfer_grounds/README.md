@@ -117,3 +117,6 @@ The 2026 optimal-size rational/complex WHT circuit is not automatically portable
 `finite_field_walsh.py` implements this as a bounded-memory, exact modular backend. It selects a block size using the paper's parameter rule, caches lookup tables, normalizes exactly as the existing `_walsh`, and falls back to the butterfly when the table budget or minimum block size prevents use. The theorem's asymptotic claim is for a fixed finite field; accepting odd composite moduli in the implementation is only a correctness extension, not an asymptotic theorem claim.
 
 The tests compare results against the existing independent `relational_ground._walsh` for multiple moduli, including an actual lookup-table case at \(N=2^{16}\) over \(\mathbb F_3\), and exercise forced fallback. This backend is not yet the default and must pass CI and practical timing comparisons before integration into production call sites.
+
+
+A reproducible, non-gating benchmark is available at `benchmark_finite_field_walsh.py`. It checks exact parity first, then reports cold table construction and warm lookup execution against both the original `_walsh` reference and a vectorized NumPy butterfly. Timings are diagnostic only and do not set an automatic backend threshold.
