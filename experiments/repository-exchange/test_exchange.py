@@ -1,4 +1,9 @@
 import unittest
+from email.message import Message
+from urllib.error import HTTPError
+from unittest.mock import patch
+
+import exchange
 
 from exchange import (
     build_exchange,
@@ -11,6 +16,7 @@ from exchange import (
     extract_structural_profile,
     extract_terms,
     parse_arxiv_atom,
+    fetch_external_observations,
     rank_external_reading,
     structural_relations,
     verify_capability_release,
@@ -412,6 +418,44 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(item["authors"], ["Example Author"])
         self.assertEqual(len(item["content_sha256"]), 64)
         self.assertEqual(len(item["source_digest"]), 64)
+
+    def test_external_fetch_falls_back_between_official_arxiv_hosts(self):
+        xml = b'''<?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <id>https://arxiv.org/abs/2612.12345</id>
+            <title>Fallback endpoint test</title>
+            <summary>Bounded fallback preserves provenance.</summary>
+          </entry>
+        </feed>'''
+
+        class Response:
+            def __init__(self):
+                self.headers = Message()
+                self.headers["Content-Type"] = "application/atom+xml"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def geturl(self):
+                return "https://arxiv.org/api/query"
+
+            def read(self, limit):
+                return xml[:limit]
+
+        failure = HTTPError(
+            "https://export.arxiv.org/api/query", 503, "temporarily unavailable", None, None
+        )
+        with patch("exchange.urlopen", side_effect=[failure, Response()]) as mocked:
+            result = fetch_external_observations()
+
+        self.assertEqual(mocked.call_count, 2)
+        self.assertEqual(result["status"], "observed")
+        self.assertEqual(result["endpoint"], "https://arxiv.org/api/query")
+        self.assertEqual(result["item_count"], 1)
 
     def test_external_reading_is_ranked_and_explicitly_unvalidated(self):
         repo = self.observation("owner/repo", ["invariant", "communication", "computation"])
