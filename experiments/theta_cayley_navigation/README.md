@@ -74,3 +74,10 @@ Run `OPENBLAS_NUM_THREADS=1 python experiments/theta_cayley_navigation/robustnes
 | 1.5 | 0 | 8 | 2 | 0 |
 
 These are small, finite, in-family seeded synthetic trials, **not** statistical coverage guarantees. The meaningful finding: a phase coherence test and held-out RMSE can accept an approximate state model whose **absolute phase residue is wrong**. `goal_coordinates(h)` deliberately solves for *relative* phase h with respect to fitted c, so its roots depend only on `a,b`. An absolute-phase goal would require extra calibration/uncertainty accounting, and is not provided. The test suite explicitly rotates all observed phases by a common gauge angle and verifies that relative goal coordinates stay fixed while c shifts. At sigma 0.8 or higher, the regression policy refuses the model even when its inferred a,b happen to be correct, because quality is not witnessed strongly enough.
+
+
+## TCN-015 — Exact cyclotomic DFT reference
+
+`cyclotomic_dft.py` provides an exact prime-length DFT reference circuit over \(\mathbb Q(\zeta_{4p})\). The field representation uses \(\Phi_p(-x^2)\), so it contains both the p-th root of unity and the imaginary unit. Complex floating inputs can be embedded as their exact binary-rational real and imaginary components, then transformed without floating-point arithmetic.
+
+The included circuit is the straightforward \(O(p^2)\)-gate DFT, **not** the optimal-size construction. It exists to verify exact transform semantics, normalization, root conventions and future imported circuits. Tests check cyclotomic identities, exact forward/inverse round trips, and numerical agreement with NumPy's FFT after converting the exact outputs back to complex approximations.
