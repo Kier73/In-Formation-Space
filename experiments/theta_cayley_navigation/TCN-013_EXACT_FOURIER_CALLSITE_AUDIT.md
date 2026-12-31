@@ -80,3 +80,10 @@ The sparse clause-to-spectrum builder and conditional coefficient restriction ar
 - [TCN-002 source](../quadratic_transfer_grounds/transfer.py).
 
 This audit identifies where the theorem may apply. It does not claim an implementation of the optimal circuit or a practical performance improvement.
+
+
+## Complementary finite-field WHT result
+
+The modular WHT path has a separate applicable optimization. Alman's 2023 lookup-table construction gives \(O(N\log N/\log\log N)\) bit operations for a fixed-size finite field. It does not require reducing the 2026 rational circuit modulo the field, so it avoids the latter's gate-denominator compatibility obstacle.
+
+The bounded-memory implementation and exact parity tests are recorded in [TCN-014](../quadratic_transfer_grounds/README.md#tcn-014--finite-field-lookup-table-walsh-backend). It remains a selectable research backend with a strict table-size cap and butterfly fallback, not a global replacement. The theorem's asymptotic guarantee assumes a fixed field size; the implementation's odd-composite-modulus support is a correctness extension only.
