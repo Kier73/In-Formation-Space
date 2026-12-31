@@ -321,12 +321,14 @@ class CapabilityContractAdapterTests(unittest.TestCase):
     def test_contract_graph_emits_hypotheses_not_verified_edges(self):
         provider = envelope()
         provider["identity"] = "demo.provider"
+        provider["output_contract"]["schema"] = "demo.result.v1"
         provider["provenance"].pop("envelope_sha256")
         provider["provenance"]["envelope_sha256"] = digest(provider)
         consumer = envelope()
         consumer["identity"] = "demo.consumer"
         consumer["source_revision"] = "d" * 40
         consumer["input_contract"] = {
+            "schema": "demo.result.v1",
             "type": "object",
             "properties": {"result": {"type": "integer"}},
             "required": ["result"],
@@ -376,11 +378,13 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             cap_dir.mkdir()
             provider = envelope()
             provider["identity"] = "demo.provider"
+            provider["output_contract"]["schema"] = "demo.result.v1"
             reseal(provider)
             consumer = envelope()
             consumer["identity"] = "demo.consumer"
             consumer["source_revision"] = "d" * 40
             consumer["input_contract"] = {
+                "schema": "demo.result.v1",
                 "type": "object",
                 "properties": {"result": {"type": "integer"}},
                 "required": ["result"],
