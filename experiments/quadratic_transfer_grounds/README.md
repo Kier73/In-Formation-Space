@@ -120,3 +120,16 @@ The tests compare results against the existing independent `relational_ground._w
 
 
 A reproducible, non-gating benchmark is available at `benchmark_finite_field_walsh.py`. It checks exact parity first, then reports cold table construction and warm lookup execution against both the original `_walsh` reference and a vectorized NumPy butterfly. Timings are diagnostic only and do not set an automatic backend threshold.
+
+
+### Preliminary timing observation (not an acceptance benchmark)
+
+A single exploratory run in the current execution environment at \(N=2^{18}\), modulus 3, with the lookup table already warm, measured approximately:
+
+| Backend | Time |
+|---|---:|
+| Lookup-table WHT | 0.169 s |
+| Vectorized NumPy butterfly | 0.145 s |
+| Existing Python butterfly | 0.534 s |
+
+This is evidence against switching the default to the lookup backend at this size: it beat the Python reference but did not beat the vectorized NumPy baseline. These timings are environment-specific and not a general performance claim. The reproducible benchmark script should be run on target hardware and across more field sizes before selecting a crossover threshold.
