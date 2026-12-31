@@ -75,7 +75,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         self.assertEqual(source, before)
         self.assertEqual(result["schema"], SCHEMA)
         self.assertEqual(result["intention"]["goal"], source["intention"]["description"])
-        self.assertEqual(result["input_contract"]["schema"], "vl.json-object.v1")
+        self.assertEqual(result["input_contract"]["schema"], "vl.derived-json-object.v1:" + digest(source["input_contract"]))
         self.assertEqual(result["input_contract"]["required_fields"], ["count"])
         self.assertEqual(result["input_contract"]["field_types"]["count"], "int")
         self.assertEqual(result["input_contract"]["field_types"]["label"], "str")
@@ -83,6 +83,20 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         self.assertEqual(len(result["cli_artifacts"]), 1)
         self.assertEqual(len(result["support_artifacts"]), 1)
         self.assertTrue(result["adapter_receipt"]["source_envelope_preserved"])
+
+    def test_missing_schema_ids_do_not_collapse_unrelated_contracts(self):
+        first = adapt_contract({
+            "type": "object",
+            "properties": {"value": {"type": "string"}},
+            "required": ["value"],
+        }, role="input", envelope_invariants=[])
+        second = adapt_contract({
+            "type": "object",
+            "properties": {"value": {"type": "integer"}},
+            "required": ["value"],
+        }, role="input", envelope_invariants=[])
+        self.assertNotEqual(first["schema"], second["schema"])
+        self.assertIn("schema_id_inferred_from_contract_digest", first["adapter_notes"])
 
     def test_canonical_contract_schema_and_invariants_are_preserved(self):
         view = adapt_contract({
