@@ -123,3 +123,8 @@ Join source-anchored frontier records to verified capability envelopes and graph
 - `SOURCE_EVIDENCE_BINDING_BACKLOG`: per-repository aggregation of findings with no exact artifact binding. These counts are workload indicators, not missing-capability counts.
 
 Every proposal is `CANDIDATE_ONLY`, carries explicit next evidence requirements, and is deterministically identified. The workflow retains `CAPABILITY_OPPORTUNITY_PROPOSALS.json` alongside the source, contract, and binding snapshots. No proposal changes a capability envelope, creates an executable handoff, or passes the Synaptic promotion gate.
+
+
+The join now preserves each finding's stage, marker family, source excerpt, and callable inventories. The opportunity proposer stratifies unbound evidence backlogs by repository, stage, and marker family, retaining the exact finding IDs in each group rather than collapsing all unresolved material into a repository-only count.
+
+Handoff proposals also retain provider/consumer manifest paths, envelope digests, source revisions, matched fields, and preserved invariants. Static artifact digest binding is distinguished from source-revision agreement: a handoff whose artifact bytes are bound but whose manifest revision does not match the checkout is labelled `ARTIFACTS_BOUND_SOURCE_REVISION_DRIFT` and cannot receive the highest evaluation priority. Every handoff remains execution-unverified.
