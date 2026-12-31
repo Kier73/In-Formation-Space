@@ -83,20 +83,27 @@ def propose_opportunities(audit: Mapping[str, Any]) -> dict[str, Any]:
             ],
         })
 
-    unmatched_by_repository: dict[str, int] = {}
+    backlog_groups: dict[tuple[str, str, tuple[str, ...]], list[str]] = {}
     for finding in findings:
-        if not isinstance(finding, Mapping):
+        if not isinstance(finding, Mapping) or finding.get("binding_status") != "NO_EXACT_ARTIFACT_BINDING":
             continue
-        if finding.get("binding_status") == "NO_EXACT_ARTIFACT_BINDING":
-            repository = finding.get("repository")
-            if isinstance(repository, str):
-                unmatched_by_repository[repository] = unmatched_by_repository.get(repository, 0) + 1
-    for repository, count in sorted(unmatched_by_repository.items()):
+        repository = finding.get("repository")
+        if not isinstance(repository, str):
+            continue
+        stage = finding.get("stage") if isinstance(finding.get("stage"), str) else "UNCLASSIFIED"
+        markers = finding.get("markers") if isinstance(finding.get("markers"), list) else []
+        marker_key = tuple(sorted(item for item in markers if isinstance(item, str)))
+        backlog_groups.setdefault((repository, stage, marker_key), []).append(str(finding.get("item_id") or ""))
+
+    for (repository, stage, markers), item_ids in sorted(backlog_groups.items()):
         proposals.append({
-            "proposal_id": _digest(["unbound-frontier-backlog", repository, count]),
+            "proposal_id": _digest(["unbound-frontier-backlog", repository, stage, list(markers), sorted(item_ids)]),
             "kind": "SOURCE_EVIDENCE_BINDING_BACKLOG",
             "repository": repository,
-            "finding_count": count,
+            "stage": stage,
+            "markers": list(markers),
+            "finding_count": len(item_ids),
+            "finding_item_ids": sorted(item_ids),
             "evidence": {"binding_status": "NO_EXACT_ARTIFACT_BINDING"},
             "priority": "P3",
             "state": "CANDIDATE_ONLY",
