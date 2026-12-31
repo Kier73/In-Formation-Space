@@ -29,6 +29,7 @@ SCHEMA = "kier73.repository-exchange/0.3"
 API = "https://api.github.com"
 USER_AGENT = "Kier73-Repository-Exchange/0.2"
 ARXIV_API = "https://export.arxiv.org/api/query"
+ARXIV_ENDPOINTS = (ARXIV_API, "https://arxiv.org/api/query")
 ARXIV_QUERY = "cat:cs.AI OR cat:cs.CL OR cat:cs.LG OR cat:cs.SE OR cat:cs.DC OR cat:math.CO OR cat:math.CT OR cat:math.LO"
 ARXIV_MAX_BYTES = 2_000_000
 CAPABILITY_RELEASE_REPOSITORY = "Kier73/Intelligent-Emulation"
@@ -857,7 +858,7 @@ def directed_exchange(source: dict[str, Any], target: dict[str, Any]) -> dict[st
     return body
 
 
-def parse_arxiv_atom(payload: bytes, fetched_at: str) -> dict[str, Any]:
+def parse_arxiv_atom(payload: bytes, fetched_at: str, *, endpoint: str = ARXIV_API) -> dict[str, Any]:
     """Parse a bounded arXiv Atom response into provenance-carrying records."""
     if len(payload) > ARXIV_MAX_BYTES:
         raise ExchangeError("arXiv response exceeds the 2 MB safety limit")
@@ -891,33 +892,55 @@ def parse_arxiv_atom(payload: bytes, fetched_at: str) -> dict[str, Any]:
         }
         record["source_digest"] = digest(record)
         items.append(record)
-    return {"provider": "arxiv", "endpoint": ARXIV_API, "query": ARXIV_QUERY,
+    return {"provider": "arxiv", "endpoint": endpoint, "query": ARXIV_QUERY,
             "fetched_at": fetched_at, "status": "observed", "item_count": len(items),
             "items": items, "parser": "atom-stdlib-v1",
             "response_sha256": hashlib.sha256(payload).hexdigest()}
 
 
 def fetch_external_observations() -> dict[str, Any]:
-    """Fetch one allowlisted public research feed with strict bounds."""
+    """Fetch the bounded arXiv feed, falling back between its two official hosts.
+
+    Network and HTTP availability failures may try the second official endpoint.
+    Redirect-policy, content-type, and XML/parser failures remain fail-closed and
+    are not reinterpreted as reasons to trust another response.
+    """
     params = urlencode({"search_query": ARXIV_QUERY, "start": 0, "max_results": 30,
                         "sortBy": "submittedDate", "sortOrder": "descending"})
-    request = Request(ARXIV_API + "?" + params, headers={
-        "Accept": "application/atom+xml, application/xml;q=0.9", "User-Agent": USER_AGENT})
     fetched_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    try:
-        with urlopen(request, timeout=20) as response:
-            final_host = (urlparse(response.geturl()).hostname or "").lower()
-            if final_host not in {"export.arxiv.org", "arxiv.org"}:
-                raise ExchangeError("arXiv redirect left the allowlisted host set")
-            content_type = response.headers.get_content_type()
-            if content_type not in {"application/atom+xml", "application/xml", "text/xml"}:
-                raise ExchangeError(f"arXiv returned unexpected content type {content_type}")
-            payload = response.read(ARXIV_MAX_BYTES + 1)
-        return parse_arxiv_atom(payload, fetched_at)
-    except (HTTPError, URLError, TimeoutError, OSError, ExchangeError) as error:
-        return {"provider": "arxiv", "endpoint": ARXIV_API, "query": ARXIV_QUERY,
-                "fetched_at": fetched_at, "status": "unavailable", "item_count": 0,
-                "items": [], "error_class": type(error).__name__, "parser": "atom-stdlib-v1"}
+    attempts: list[dict[str, Any]] = []
+    for endpoint in ARXIV_ENDPOINTS:
+        request = Request(endpoint + "?" + params, headers={
+            "Accept": "application/atom+xml, application/xml;q=0.9", "User-Agent": USER_AGENT})
+        try:
+            with urlopen(request, timeout=20) as response:
+                final_host = (urlparse(response.geturl()).hostname or "").lower()
+                if final_host not in {"export.arxiv.org", "arxiv.org"}:
+                    raise ExchangeError("arXiv redirect left the allowlisted host set")
+                content_type = response.headers.get_content_type()
+                if content_type not in {"application/atom+xml", "application/xml", "text/xml"}:
+                    raise ExchangeError(f"arXiv returned unexpected content type {content_type}")
+                payload = response.read(ARXIV_MAX_BYTES + 1)
+            return parse_arxiv_atom(payload, fetched_at, endpoint=endpoint)
+        except HTTPError as error:
+            attempts.append({"endpoint": endpoint, "error_class": "HTTPError",
+                             "http_status": error.code})
+        except (URLError, TimeoutError, OSError) as error:
+            attempts.append({"endpoint": endpoint, "error_class": type(error).__name__})
+        except ExchangeError as error:
+            return {"provider": "arxiv", "endpoint": endpoint, "query": ARXIV_QUERY,
+                    "fetched_at": fetched_at, "status": "unavailable", "item_count": 0,
+                    "items": [], "error_class": type(error).__name__,
+                    "error": str(error), "attempts": attempts,
+                    "parser": "atom-stdlib-v1"}
+    last = attempts[-1] if attempts else {"error_class": "UnknownError"}
+    result = {"provider": "arxiv", "endpoint": last.get("endpoint", ARXIV_API),
+              "query": ARXIV_QUERY, "fetched_at": fetched_at, "status": "unavailable",
+              "item_count": 0, "items": [], "error_class": last["error_class"],
+              "attempts": attempts, "parser": "atom-stdlib-v1"}
+    if "http_status" in last:
+        result["http_status"] = last["http_status"]
+    return result
 
 
 def _download_capability_release_asset(url: str, tag: str, filename: str) -> bytes:
