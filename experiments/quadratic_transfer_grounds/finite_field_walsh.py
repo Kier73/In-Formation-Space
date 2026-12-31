@@ -136,7 +136,7 @@ def walsh_mod(
         used_block_bits = 0
         table_entries = 0
     else:
-        transformed = list(values)
+        transformed = [value % modulus for value in values]
         table_sizes = _apply_lookup_blocks(transformed, modulus, bits, block_bits)
         backend = "lookup-table"
         used_block_bits = block_bits
