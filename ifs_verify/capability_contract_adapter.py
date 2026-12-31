@@ -303,29 +303,47 @@ def _python_callable_names(source: str) -> set[str]:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
     }
 
-def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any], manifest_path: Path | None = None) -> list[dict[str, Any]]:
+def _repository_key(value: str) -> str:
+    """Normalize a repository label without conflating owner and repository names."""
+    leaf = value.rsplit("/", 1)[-1]
+    return re.sub(r"[^a-z0-9]", "", leaf.lower())
+
+
+def _git_checkout_revision(root: Path) -> str | None:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"],
+            capture_output=True, text=True, check=True, timeout=5,
+        )
+        revision = result.stdout.strip()
+        return revision if re.fullmatch(r"[0-9a-f]{40,64}", revision) else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def audit_artifact_bindings(
+    repository_root: Path,
+    envelope: Mapping[str, Any],
+    manifest_path: Path | None = None,
+    *,
+    manifest_repository: str | None = None,
+    source_repository_checkout_revision: str | None = None,
+) -> list[dict[str, Any]]:
     """Check declared artifact paths, file digests, module paths, and Python callables."""
     results = []
     artifacts = envelope.get("executable_artifacts", [])
     if not isinstance(artifacts, list):
         return [{"identity": envelope.get("identity"), "status": "INVALID_ARTIFACT_LIST"}]
     root = repository_root.resolve()
-    try:
-        checkout_result = subprocess.run(
-            ["git", "-C", str(root), "rev-parse", "HEAD"],
-            capture_output=True, text=True, check=True, timeout=5,
-        )
-        checkout_revision = checkout_result.stdout.strip()
-        if not re.fullmatch(r"[0-9a-f]{40,64}", checkout_revision):
-            checkout_revision = None
-    except (OSError, subprocess.SubprocessError):
-        checkout_revision = None
+    checkout_revision = _git_checkout_revision(root)
     for index, artifact in enumerate(artifacts):
         base = {
             "checkout_revision": checkout_revision,
             "identity": envelope.get("identity"),
-            "repository": envelope.get("source_repository"),
+            "repository": manifest_repository or envelope.get("source_repository"),
+            "declared_source_repository": envelope.get("source_repository"),
             "source_revision": envelope.get("source_revision"),
+            "source_repository_checkout_revision": source_repository_checkout_revision,
             "artifact_index": index,
             "kind": artifact.get("kind") if isinstance(artifact, Mapping) else None,
             "path": artifact.get("path") if isinstance(artifact, Mapping) else None,
@@ -458,6 +476,10 @@ def audit_artifact_bindings(repository_root: Path, envelope: Mapping[str, Any], 
                 checkout_revision is not None
                 and envelope.get("source_revision") == checkout_revision
             ),
+            "revision_matches_source_checkout": (
+                source_repository_checkout_revision is not None
+                and envelope.get("source_revision") == source_repository_checkout_revision
+            ),
             "details": details,
         })
     return results
@@ -468,6 +490,13 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
     metadata: list[dict[str, Any]] = []
     all_bindings: list[dict[str, Any]] = []
     scan_failures: list[dict[str, str]] = []
+    source_roots: dict[str, tuple[str, Path] | None] = {}
+    for candidate_repository, candidate_root in roots:
+        key = _repository_key(candidate_repository)
+        if key in source_roots:
+            source_roots[key] = None
+        else:
+            source_roots[key] = (candidate_repository, candidate_root)
     for repository, root in roots:
         if not root.is_dir():
             scan_failures.append({"repository": repository, "reason": f"repository root missing: {root}"})
@@ -494,7 +523,19 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
                     scan_failures.append({"repository": repository, "reason": f"{path}: {error}"})
                     continue
                 envelopes.append(envelope)
-                bindings = audit_artifact_bindings(root, envelope, manifest_path=path)
+                declared_source = envelope.get("source_repository")
+                source_entry = (
+                    source_roots.get(_repository_key(declared_source))
+                    if isinstance(declared_source, str) else None
+                )
+                source_checkout_revision = (
+                    _git_checkout_revision(source_entry[1]) if source_entry is not None else None
+                )
+                bindings = audit_artifact_bindings(
+                    root, envelope, manifest_path=path,
+                    manifest_repository=repository,
+                    source_repository_checkout_revision=source_checkout_revision,
+                )
                 rel = path.resolve().relative_to(root.resolve()).as_posix()
                 all_bindings.extend([{**item, "manifest_path": rel} for item in bindings])
                 metadata.append({
