@@ -41,7 +41,7 @@ class LinearCircuitTests(unittest.TestCase):
             output_scales=(Fraction(3, 5),),
         )
         self.assertEqual(circuit.evaluate_rational((2, 7)), (Fraction(16, 5),))
-        self.assertEqual(circuit.evaluate_modular((2, 7), 7), (1,))
+        self.assertEqual(circuit.evaluate_modular((2, 7), 7), (6,))
 
     def test_noninvertible_gate_denominator_is_refused(self):
         circuit = LinearCircuit(
