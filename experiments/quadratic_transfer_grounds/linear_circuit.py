@@ -8,6 +8,8 @@ provides the conventional Walsh butterfly as a reference circuit.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from hashlib import sha256
+import json
 from fractions import Fraction
 from math import gcd
 from typing import Sequence
@@ -106,6 +108,83 @@ class LinearCircuit:
             result.append(reduce_scalar(scale) * wires[wire] % modulus)
         return tuple(result)
 
+    def to_record(self) -> dict[str, object]:
+        """Serialize a canonical, digest-bound circuit artifact."""
+        payload: dict[str, object] = {
+            "schema": "ifs.linear-circuit.v1",
+            "input_size": self.input_size,
+            "gates": [
+                [g.left, g.right, g.a.numerator, g.a.denominator,
+                 g.b.numerator, g.b.denominator]
+                for g in self.gates
+            ],
+            "output_wires": list(self.output_wires),
+            "output_scales": [
+                [scale.numerator, scale.denominator]
+                for scale in self.output_scales
+            ],
+        }
+        canonical = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+        return {**payload, "sha256": sha256(canonical.encode("utf-8")).hexdigest()}
+
+    @classmethod
+    def from_record(cls, record: object) -> "LinearCircuit":
+        """Load only canonical, schema-valid, digest-matching artifacts."""
+        if type(record) is not dict:
+            raise ValueError("circuit artifact must be a JSON object")
+        required = {
+            "schema", "input_size", "gates", "output_wires",
+            "output_scales", "sha256",
+        }
+        if set(record) != required:
+            raise ValueError("circuit artifact has missing or unknown fields")
+        if record["schema"] != "ifs.linear-circuit.v1":
+            raise ValueError("unsupported circuit artifact schema")
+
+        payload = {key: record[key] for key in required if key != "sha256"}
+        canonical = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+        digest = sha256(canonical.encode("utf-8")).hexdigest()
+        if type(record["sha256"]) is not str or record["sha256"] != digest:
+            raise ValueError("circuit artifact digest mismatch")
+
+        def decode_fraction(value: object) -> Fraction:
+            if (type(value) is not list or len(value) != 2 or
+                type(value[0]) is not int or type(value[1]) is not int or
+                value[1] <= 0):
+                raise ValueError("invalid rational coefficient encoding")
+            result = Fraction(value[0], value[1])
+            if (result.numerator, result.denominator) != (value[0], value[1]):
+                raise ValueError("rational coefficient encoding is not canonical")
+            return result
+
+        if type(record["input_size"]) is not int:
+            raise ValueError("input_size must be an integer")
+        if type(record["gates"]) is not list:
+            raise ValueError("gates must be an array")
+        gates = []
+        for item in record["gates"]:
+            if (type(item) is not list or len(item) != 6 or
+                any(type(x) is not int for x in item)):
+                raise ValueError("invalid gate encoding")
+            left, right, an, ad, bn, bd = item
+            gates.append(LinearGate(
+                left, right, decode_fraction([an, ad]), decode_fraction([bn, bd])
+            ))
+        if (type(record["output_wires"]) is not list or
+            any(type(x) is not int for x in record["output_wires"])):
+            raise ValueError("output_wires must be an integer array")
+        if type(record["output_scales"]) is not list:
+            raise ValueError("output_scales must be an array")
+        scales = tuple(decode_fraction(x) for x in record["output_scales"])
+        return cls(
+            record["input_size"], tuple(gates),
+            tuple(record["output_wires"]), scales,
+        )
+
     def matrix(self) -> tuple[tuple[Fraction, ...], ...]:
         """Materialize the exact matrix by evaluating standard basis vectors."""
         columns = [
@@ -116,7 +195,7 @@ class LinearCircuit:
                      for i in range(len(self.output_wires)))
 
     def computes(self, target: Sequence[Sequence[int | Fraction]]) -> bool:
-        expected = tuple(tuple(Fraction(x) for x in row) for row in target)
+        expected = tuple(tuple(_fraction(x) for x in row) for row in target)
         return self.matrix() == expected
 
 

@@ -58,6 +58,34 @@ class LinearCircuitTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not invertible"):
             circuit.evaluate_modular((1,), 3)
 
+    def test_digest_bound_artifact_round_trip(self):
+        circuit = walsh_butterfly_circuit(3)
+        record = circuit.to_record()
+        restored = LinearCircuit.from_record(record)
+        self.assertEqual(restored, circuit)
+        self.assertEqual(restored.matrix(), circuit.matrix())
+
+    def test_artifact_tampering_is_rejected(self):
+        import json
+        record = json.loads(json.dumps(walsh_butterfly_circuit(2).to_record()))
+        record["gates"][0][2] = 7
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            LinearCircuit.from_record(record)
+
+    def test_artifact_rejects_noncanonical_fraction(self):
+        import json
+        record = json.loads(json.dumps(walsh_butterfly_circuit(1).to_record()))
+        record["gates"][0][2:4] = [2, 2]
+        payload = {key: value for key, value in record.items() if key != "sha256"}
+        import hashlib
+        import json as json_module
+        canonical = json_module.dumps(
+            payload, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+        record["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        with self.assertRaisesRegex(ValueError, "not canonical"):
+            LinearCircuit.from_record(record)
+
     def test_forward_wire_reference_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "not yet available"):
             LinearCircuit(2, (LinearGate(0, 2),), (2,), (Fraction(1),))
@@ -68,6 +96,10 @@ class LinearCircuitTests(unittest.TestCase):
             circuit.evaluate_rational((1,))
         with self.assertRaisesRegex(ValueError, "modulus"):
             circuit.evaluate_modular((1, 2), 1)
+        with self.assertRaises(TypeError):
+            circuit.evaluate_rational((0.5, 2))
+        with self.assertRaises(TypeError):
+            circuit.computes(((0.5, 0), (0, 0.5)))
 
 
 if __name__ == "__main__":
