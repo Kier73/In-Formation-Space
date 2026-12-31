@@ -80,7 +80,7 @@ jobs:
               echo "Clone failed: $repo" >&2
               rm -rf "$dest"
             fi
-            printf 'Kier73/%s=%s\\n' "$repo" "$dest" > "$RUNNER_TEMP/vl-frontier-roots/$repo.txt"
+            printf 'Kier73/%s=%s\n' "$repo" "$dest" > "$RUNNER_TEMP/vl-frontier-roots/$repo.txt"
           }
           for repo in "${repos[@]}"; do
             clone_repo "$repo" &
