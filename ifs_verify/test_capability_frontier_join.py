@@ -19,6 +19,10 @@ class CapabilityFrontierJoinTests(unittest.TestCase):
                 "line": 8,
                 "source_sha256": source_sha,
                 "enclosing_callables": ["run"],
+                "file_callables": ["run", "helper"],
+                "stage": "N2",
+                "markers": ["integration_gap"],
+                "excerpt": "not yet connected",
             }],
         }
         binding = {
@@ -53,6 +57,9 @@ class CapabilityFrontierJoinTests(unittest.TestCase):
         self.assertEqual(result["schema"], SCHEMA)
         self.assertEqual(result["source_and_callable_bound_count"], 1)
         self.assertEqual(result["unmatched_finding_count"], 0)
+        self.assertEqual(result["findings"][0]["stage"], "N2")
+        self.assertEqual(result["findings"][0]["markers"], ["integration_gap"])
+        self.assertEqual(result["findings"][0]["excerpt"], "not yet connected")
         self.assertEqual(result["isolated_manifest_identities"], [
             {"repository": "Kier73/demo", "identity": "demo.worker"},
             {"repository": "Kier73/other", "identity": "other.isolated"},
