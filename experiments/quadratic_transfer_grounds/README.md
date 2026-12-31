@@ -103,6 +103,13 @@ This is a **verification substrate and baseline**, not an implementation of the 
 The next porting gate is to encode a circuit emitted by the published construction and verify it through this independent evaluator. The published theorem's rational coefficients do not, by themselves, certify that all coefficients reduce modulo every prime. No optimized backend is selected or substituted yet.
 
 
+### TCN-012 — Digest-bound circuit artifacts
+
+The exact-circuit foundation now has a canonical `ifs.linear-circuit.v1` record format. Rational coefficients are encoded as reduced numerator/denominator pairs, the wire graph and output map are explicit, and a SHA-256 digest binds the complete canonical payload. The loader rejects unknown fields, malformed or noncanonical fractions, invalid wire references, unsupported schema versions, and digest mismatches.
+
+This makes a circuit a portable, inspectable artifact that can later be admitted by an optimizer only after exact matrix verification and scalar-domain checks. A digest establishes artifact identity, not mathematical correctness; correctness remains a separate verification step.
+
+
 ## TCN-014 — Finite-field lookup-table Walsh backend
 
 The 2026 optimal-size rational/complex WHT circuit is not automatically portable to the existing modular `_walsh` operation: every rational gate denominator must be invertible in the target modulus. A complementary result by Josh Alman, [*Faster Walsh-Hadamard Transform and Matrix Multiplication over Finite Fields using Lookup Tables*](https://arxiv.org/abs/2211.04643), directly addresses fixed-size finite fields. It gives \(O(N\log N/\log\log N)\) bit operations for the WHT over a constant-sized field by precomputing all transforms of a carefully sized small block and using those lookup results in a Kronecker/Yates decomposition.
