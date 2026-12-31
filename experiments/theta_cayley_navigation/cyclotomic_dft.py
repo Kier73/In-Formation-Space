@@ -294,8 +294,11 @@ def naive_dft_circuit(
     prime: int, *, inverse: bool = False, normalized: bool = False
 ) -> CyclotomicCircuit:
     """Build the exact O(p^2)-gate DFT reference circuit."""
-    target = dft_matrix(prime, inverse=inverse, normalized=normalized)
+    target = dft_matrix(prime, inverse=inverse, normalized=False)
     one = CyclotomicScalar.one(prime)
+    output_scale = CyclotomicScalar.from_fraction(
+        prime, Fraction(1, prime) if normalized else Fraction(1)
+    )
     gates: list[CyclotomicGate] = []
     outputs = []
     for row in range(prime):
@@ -315,5 +318,5 @@ def naive_dft_circuit(
         prime,
         tuple(gates),
         tuple(outputs),
-        (one,) * prime,
+        (output_scale,) * prime,
     )
