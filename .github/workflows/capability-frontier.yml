@@ -12,6 +12,7 @@ on:
       - "ifs_verify/capability_frontier_join.py"
       - "ifs_verify/opportunity_proposals.py"
       - "ifs_verify/test_capability_frontier_join.py"
+      - "ifs_verify/test_capability_contract_adapter.py"
       - "ifs_verify/test_opportunity_proposals.py"
       - "ifs_verify/test_capability_frontier.py"
       - "docs/CAPABILITY_FRONTIER_ENGINE.md"
@@ -125,6 +126,7 @@ jobs:
         if: always() && steps.scan.outcome == 'success' && steps.contract_graph.outcome == 'success'
         run: |
           python -m py_compile ifs_verify/capability_frontier_join.py
+          python -m unittest ifs_verify.test_capability_contract_adapter -v
           python -m unittest ifs_verify.test_capability_frontier_join -v
           python -m ifs_verify.capability_frontier_join \
             --frontier CAPABILITY_FRONTIER.json \
