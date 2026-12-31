@@ -81,3 +81,6 @@ These are small, finite, in-family seeded synthetic trials, **not** statistical 
 `cyclotomic_dft.py` provides an exact prime-length DFT reference circuit over \(\mathbb Q(\zeta_{4p})\). The field representation uses \(\Phi_p(-x^2)\), so it contains both the p-th root of unity and the imaginary unit. Complex floating inputs can be embedded as their exact binary-rational real and imaginary components, then transformed without floating-point arithmetic.
 
 The included circuit is the straightforward \(O(p^2)\)-gate DFT, **not** the optimal-size construction. It exists to verify exact transform semantics, normalization, root conventions and future imported circuits. Tests check cyclotomic identities, exact forward/inverse round trips, and numerical agreement with NumPy's FFT after converting the exact outputs back to complex approximations.
+
+
+The cyclotomic scalar multiplier iterates only over nonzero power-basis coefficients. This is especially useful for DFT gates, whose root-of-unity constants are monomials, and avoids a dense degree-squared multiplication for these sparse coefficients. The exact circuit remains a quadratic-size oracle; this representation optimization does not change its asymptotic gate count.

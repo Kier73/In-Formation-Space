@@ -14,7 +14,7 @@ from cyclotomic_dft import (
 
 class CyclotomicDFTTests(unittest.TestCase):
     def test_cyclotomic_relations(self):
-        for prime in (3, 5, 7, 11):
+        for prime in (3, 5, 7, 11, 13):
             zeta_4p = CyclotomicScalar.zeta_4p(prime)
             zeta_p = CyclotomicScalar.zeta_p(prime)
             imaginary = CyclotomicScalar.imaginary_unit(prime)
@@ -29,13 +29,13 @@ class CyclotomicDFTTests(unittest.TestCase):
             self.assertEqual(total, zero)
 
     def test_naive_circuit_exactly_computes_dft_matrix(self):
-        for prime in (3, 5, 7):
+        for prime in (3, 5, 7, 13):
             circuit = naive_dft_circuit(prime)
             self.assertEqual(len(circuit.gates), prime * (prime - 1))
             self.assertTrue(circuit.computes(dft_matrix(prime)))
 
     def test_inverse_dft_round_trip_is_exact(self):
-        for prime in (3, 5, 7):
+        for prime in (3, 5, 7, 13):
             forward = naive_dft_circuit(prime)
             inverse = naive_dft_circuit(prime, inverse=True, normalized=True)
             values = tuple(
@@ -49,7 +49,7 @@ class CyclotomicDFTTests(unittest.TestCase):
             self.assertEqual(recovered, expected)
 
     def test_exact_circuit_matches_numpy_fft(self):
-        for prime in (3, 5, 7, 11):
+        for prime in (3, 5, 7, 11, 13):
             values = np.asarray([
                 complex((i * 3 + 1) / 13, (i * i - 2) / 17)
                 for i in range(prime)
