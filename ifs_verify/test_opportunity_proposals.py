@@ -16,7 +16,7 @@ class OpportunityProposalTests(unittest.TestCase):
                 "schema": "vl.contract.v1",
                 "status": "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED",
                 "execution_verified": False,
-                "revision_consistent_with_checkout": True,
+                "source_revision_matches_current_checkout": True,
                 "provider_revision": "b" * 40,
                 "provider_envelope_sha256": "c" * 64,
                 "provider_manifest_path": "capabilities/provider.capability.json",
@@ -71,11 +71,11 @@ class OpportunityProposalTests(unittest.TestCase):
     def test_revision_drift_prevents_high_priority_handoff(self):
         audit = self.fixture()
         audit["candidate_handoffs"][0]["status"] = "ARTIFACTS_BOUND_SOURCE_REVISION_DRIFT"
-        audit["candidate_handoffs"][0]["revision_consistent_with_checkout"] = False
+        audit["candidate_handoffs"][0]["source_revision_matches_current_checkout"] = False
         result = propose_opportunities(audit)
         handoff = next(item for item in result["proposals"] if item["kind"] == "CONTRACT_HANDOFF_EVALUATION")
         self.assertEqual(handoff["priority"], "P2")
-        self.assertFalse(handoff["evidence"]["revision_consistent_with_checkout"])
+        self.assertFalse(handoff["evidence"]["source_revision_matches_current_checkout"])
 
     def test_rejects_unknown_input_schema(self):
         audit = self.fixture()
