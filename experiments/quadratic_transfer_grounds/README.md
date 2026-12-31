@@ -108,3 +108,15 @@ The next porting gate is to encode a circuit emitted by the published constructi
 The exact-circuit foundation now has a canonical `ifs.linear-circuit.v1` record format. Rational coefficients are encoded as reduced numerator/denominator pairs, the wire graph and output map are explicit, and a SHA-256 digest binds the complete canonical payload. The loader rejects unknown fields, malformed or noncanonical fractions, invalid wire references, unsupported schema versions, and digest mismatches.
 
 This makes a circuit a portable, inspectable artifact that can later be admitted by an optimizer only after exact matrix verification and scalar-domain checks. A digest establishes artifact identity, not mathematical correctness; correctness remains a separate verification step.
+
+
+## TCN-014 — Finite-field lookup-table Walsh backend
+
+The 2026 optimal-size rational/complex WHT circuit is not automatically portable to the existing modular `_walsh` operation: every rational gate denominator must be invertible in the target modulus. A complementary result by Josh Alman, [*Faster Walsh-Hadamard Transform and Matrix Multiplication over Finite Fields using Lookup Tables*](https://arxiv.org/abs/2211.04643), directly addresses fixed-size finite fields. It gives \(O(N\log N/\log\log N)\) bit operations for the WHT over a constant-sized field by precomputing all transforms of a carefully sized small block and using those lookup results in a Kronecker/Yates decomposition.
+
+`finite_field_walsh.py` implements this as a bounded-memory, exact modular backend. It selects a block size using the paper's parameter rule, caches lookup tables, normalizes exactly as the existing `_walsh`, and falls back to the butterfly when the table budget or minimum block size prevents use. The theorem's asymptotic claim is for a fixed finite field; accepting odd composite moduli in the implementation is only a correctness extension, not an asymptotic theorem claim.
+
+The tests compare results against the existing independent `relational_ground._walsh` for multiple moduli, including an actual lookup-table case at \(N=2^{16}\) over \(\mathbb F_3\), and exercise forced fallback. This backend is not yet the default and must pass CI and practical timing comparisons before integration into production call sites.
+
+
+A reproducible, non-gating benchmark is available at `benchmark_finite_field_walsh.py`. It checks exact parity first, then reports cold table construction and warm lookup execution against both the original `_walsh` reference and a vectorized NumPy butterfly. Timings are diagnostic only and do not set an automatic backend threshold.
