@@ -101,3 +101,10 @@ The new `linear_circuit.py` module gives the repository a small, explicit repres
 This is a **verification substrate and baseline**, not an implementation of the new \(O(N\sqrt{\log N})\) construction. The new tests check exact matrix equality, compare modular evaluation with the existing `_walsh` implementation over several odd primes, and exercise invalid wire references and noninvertible denominators.
 
 The next porting gate is to encode a circuit emitted by the published construction and verify it through this independent evaluator. The published theorem's rational coefficients do not, by themselves, certify that all coefficients reduce modulo every prime. No optimized backend is selected or substituted yet.
+
+
+### TCN-012 — Digest-bound circuit artifacts
+
+The exact-circuit foundation now has a canonical `ifs.linear-circuit.v1` record format. Rational coefficients are encoded as reduced numerator/denominator pairs, the wire graph and output map are explicit, and a SHA-256 digest binds the complete canonical payload. The loader rejects unknown fields, malformed or noncanonical fractions, invalid wire references, unsupported schema versions, and digest mismatches.
+
+This makes a circuit a portable, inspectable artifact that can later be admitted by an optimizer only after exact matrix verification and scalar-domain checks. A digest establishes artifact identity, not mathematical correctness; correctness remains a separate verification step.
