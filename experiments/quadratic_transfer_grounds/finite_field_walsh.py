@@ -115,7 +115,7 @@ def walsh_mod(
         raise ValueError("an odd integer modulus >= 3 is required")
     if type(max_table_entries) is not int or max_table_entries < 1:
         raise ValueError("max_table_entries must be a positive integer")
-    if not values or any(type(value) is not int for value in values):
+    if len(values) == 0 or any(type(value) is not int for value in values):
         raise ValueError("a nonempty vector of integer residues is required")
     size = len(values)
     if size & (size - 1):
