@@ -1,0 +1,61 @@
+import unittest
+
+from ifs_verify.opportunity_proposals import INPUT_SCHEMA, SCHEMA, propose_opportunities
+
+
+class OpportunityProposalTests(unittest.TestCase):
+    def fixture(self):
+        return {
+            "schema": INPUT_SCHEMA,
+            "audit_sha256": "a" * 64,
+            "candidate_handoffs": [{
+                "provider_identity": "provider.a",
+                "provider_repository": "Kier73/A",
+                "consumer_identity": "consumer.b",
+                "consumer_repository": "Kier73/B",
+                "schema": "vl.contract.v1",
+                "status": "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED",
+                "execution_verified": False,
+                "provider_artifact_statuses": ["BOUND"],
+                "consumer_artifact_statuses": ["BOUND_SUPPORT_ARTIFACT"],
+            }],
+            "isolated_manifest_identities": [{"repository": "Kier73/C", "identity": "isolated.c"}],
+            "findings": [
+                {"repository": "Kier73/A", "binding_status": "NO_EXACT_ARTIFACT_BINDING"},
+                {"repository": "Kier73/A", "binding_status": "NO_EXACT_ARTIFACT_BINDING"},
+                {"repository": "Kier73/B", "binding_status": "SOURCE_ARTIFACT_BOUND"},
+            ],
+        }
+
+    def test_emits_three_discovery_only_opportunity_classes(self):
+        result = propose_opportunities(self.fixture())
+        self.assertEqual(result["schema"], SCHEMA)
+        self.assertEqual(result["proposal_count"], 3)
+        self.assertEqual(result["kind_counts"], {
+            "CONTRACT_HANDOFF_EVALUATION": 1,
+            "ISOLATED_CAPABILITY_INTEGRATION_DISCOVERY": 1,
+            "SOURCE_EVIDENCE_BINDING_BACKLOG": 1,
+        })
+        self.assertTrue(all(item["state"] == "CANDIDATE_ONLY" for item in result["proposals"]))
+        handoff = next(item for item in result["proposals"] if item["kind"] == "CONTRACT_HANDOFF_EVALUATION")
+        self.assertFalse(handoff["evidence"]["execution_verified"])
+
+    def test_deterministic_digest_and_order(self):
+        audit = self.fixture()
+        self.assertEqual(propose_opportunities(audit), propose_opportunities(audit))
+
+    def test_rejects_unknown_input_schema(self):
+        audit = self.fixture()
+        audit["schema"] = "unknown"
+        with self.assertRaises(ValueError):
+            propose_opportunities(audit)
+
+    def test_does_not_turn_bound_findings_into_backlog(self):
+        audit = self.fixture()
+        audit["findings"] = [{"repository": "Kier73/A", "binding_status": "SOURCE_ARTIFACT_BOUND"}]
+        result = propose_opportunities(audit)
+        self.assertFalse(any(item["kind"] == "SOURCE_EVIDENCE_BINDING_BACKLOG" for item in result["proposals"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
