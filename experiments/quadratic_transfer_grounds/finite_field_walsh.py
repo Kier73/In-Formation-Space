@@ -60,7 +60,7 @@ def _decode(code: int, modulus: int, width: int) -> list[int]:
     return values
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=8)
 def _lookup_table(modulus: int, block_bits: int) -> tuple[int, ...]:
     width = 1 << block_bits
     entries = modulus ** width
