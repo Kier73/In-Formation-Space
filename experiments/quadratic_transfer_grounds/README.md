@@ -92,3 +92,12 @@ This uses original code implementing classical results about quadratic character
 ## TCN-003 — Exact scalar Gauss-cocycle continuation (20 November 2026)
 
 The companion [TCN-003 study](COCYCLE.md) now **restores the global fourth-root phase** omitted by the TCN-002 projective summary. It composes pairs `(symplectic 2x2 matrix, Gauss phase modulo 4)` exactly, supplies symbolic absolute basis-to-basis amplitudes at very large coordinates, and evaluates an arbitrary *supplied* complex input vector at a requested output without replaying intermediate Fourier steps. It also distinguishes projectively equivalent operators whose full complex phases differ. Its evidence and tests are in `cocycle.py`, `test_cocycle.py`, and `run_cocycle.py`; it does not change TCN-002's consciously projective API or its witness restrictions. A full exact amplitude is a mathematical model value, not an external measurement or authorization.
+
+
+## TCN-011 — Exact linear-circuit foundation
+
+The new `linear_circuit.py` module gives the repository a small, explicit representation for binary linear circuits over \(\mathbb Q\): topologically ordered two-input gates, rational output scalars, exact evaluation, exact matrix extraction, and a modular evaluator that refuses any coefficient denominator that is not a unit modulo the requested modulus. `walsh_butterfly_circuit` builds the conventional \(O(N\log N)\) normalized WHT as an independent circuit object.
+
+This is a **verification substrate and baseline**, not an implementation of the new \(O(N\sqrt{\log N})\) construction. The new tests check exact matrix equality, compare modular evaluation with the existing `_walsh` implementation over several odd primes, and exercise invalid wire references and noninvertible denominators.
+
+The next porting gate is to encode a circuit emitted by the published construction and verify it through this independent evaluator. The published theorem's rational coefficients do not, by themselves, certify that all coefficients reduce modulo every prime. No optimized backend is selected or substituted yet.
