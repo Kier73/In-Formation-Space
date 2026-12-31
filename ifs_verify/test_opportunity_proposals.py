@@ -21,9 +21,9 @@ class OpportunityProposalTests(unittest.TestCase):
             }],
             "isolated_manifest_identities": [{"repository": "Kier73/C", "identity": "isolated.c"}],
             "findings": [
-                {"repository": "Kier73/A", "binding_status": "NO_EXACT_ARTIFACT_BINDING"},
-                {"repository": "Kier73/A", "binding_status": "NO_EXACT_ARTIFACT_BINDING"},
-                {"repository": "Kier73/B", "binding_status": "SOURCE_ARTIFACT_BOUND"},
+                {"repository": "Kier73/A", "binding_status": "NO_EXACT_ARTIFACT_BINDING", "stage": "N1", "markers": ["future_work"], "item_id": "id-1"},
+                {"repository": "Kier73/A", "binding_status": "NO_EXACT_ARTIFACT_BINDING", "stage": "N1", "markers": ["future_work"], "item_id": "id-2"},
+                {"repository": "Kier73/B", "binding_status": "SOURCE_ARTIFACT_BOUND", "stage": "N3", "markers": ["integration_gap"], "item_id": "id-3"},
             ],
         }
 
@@ -39,6 +39,19 @@ class OpportunityProposalTests(unittest.TestCase):
         self.assertTrue(all(item["state"] == "CANDIDATE_ONLY" for item in result["proposals"]))
         handoff = next(item for item in result["proposals"] if item["kind"] == "CONTRACT_HANDOFF_EVALUATION")
         self.assertFalse(handoff["evidence"]["execution_verified"])
+
+    def test_backlog_is_stratified_and_keeps_finding_provenance(self):
+        audit = self.fixture()
+        audit["findings"].append({
+            "repository": "Kier73/A", "binding_status": "NO_EXACT_ARTIFACT_BINDING",
+            "stage": "N3", "markers": ["integration_gap"], "item_id": "id-4",
+        })
+        result = propose_opportunities(audit)
+        backlogs = [item for item in result["proposals"] if item["kind"] == "SOURCE_EVIDENCE_BINDING_BACKLOG"]
+        self.assertEqual(len(backlogs), 2)
+        n1 = next(item for item in backlogs if item["stage"] == "N1")
+        self.assertEqual(n1["finding_count"], 2)
+        self.assertEqual(n1["finding_item_ids"], ["id-1", "id-2"])
 
     def test_deterministic_digest_and_order(self):
         audit = self.fixture()
