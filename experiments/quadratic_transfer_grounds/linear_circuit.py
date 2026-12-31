@@ -195,7 +195,7 @@ class LinearCircuit:
                      for i in range(len(self.output_wires)))
 
     def computes(self, target: Sequence[Sequence[int | Fraction]]) -> bool:
-        expected = tuple(tuple(Fraction(x) for x in row) for row in target)
+        expected = tuple(tuple(_fraction(x) for x in row) for row in target)
         return self.matrix() == expected
 
 
