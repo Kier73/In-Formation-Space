@@ -143,12 +143,15 @@ class CyclotomicScalar:
         prime = self.prime
         degree = 2 * (prime - 1)
         raw = [Fraction(0)] * (2 * degree - 1)
-        for i, left in enumerate(self.coefficients):
-            if not left:
-                continue
-            for j, right in enumerate(rhs.coefficients):
-                if right:
-                    raw[i + j] += left * right
+        left_terms = [
+            (index, value) for index, value in enumerate(self.coefficients) if value
+        ]
+        right_terms = [
+            (index, value) for index, value in enumerate(rhs.coefficients) if value
+        ]
+        for i, left in left_terms:
+            for j, right in right_terms:
+                raw[i + j] += left * right
 
         # Phi_(4p)(x) = Phi_p(-x^2)
         #             = 1 - x^2 + x^4 - ... + x^(2(p-1)).
