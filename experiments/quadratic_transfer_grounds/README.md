@@ -101,3 +101,12 @@ The new `linear_circuit.py` module gives the repository a small, explicit repres
 This is a **verification substrate and baseline**, not an implementation of the new \(O(N\sqrt{\log N})\) construction. The new tests check exact matrix equality, compare modular evaluation with the existing `_walsh` implementation over several odd primes, and exercise invalid wire references and noninvertible denominators.
 
 The next porting gate is to encode a circuit emitted by the published construction and verify it through this independent evaluator. The published theorem's rational coefficients do not, by themselves, certify that all coefficients reduce modulo every prime. No optimized backend is selected or substituted yet.
+
+
+## TCN-014 — Finite-field lookup-table Walsh backend
+
+The 2026 optimal-size rational/complex WHT circuit is not automatically portable to the existing modular `_walsh` operation: every rational gate denominator must be invertible in the target modulus. A complementary result by Josh Alman, [*Faster Walsh-Hadamard Transform and Matrix Multiplication over Finite Fields using Lookup Tables*](https://arxiv.org/abs/2211.04643), directly addresses fixed-size finite fields. It gives \(O(N\log N/\log\log N)\) bit operations for the WHT over a constant-sized field by precomputing all transforms of a carefully sized small block and using those lookup results in a Kronecker/Yates decomposition.
+
+`finite_field_walsh.py` implements this as a bounded-memory, exact modular backend. It selects a block size using the paper's parameter rule, caches lookup tables, normalizes exactly as the existing `_walsh`, and falls back to the butterfly when the table budget or minimum block size prevents use. The theorem's asymptotic claim is for a fixed finite field; accepting odd composite moduli in the implementation is only a correctness extension, not an asymptotic theorem claim.
+
+The tests compare results against the existing independent `relational_ground._walsh` for multiple moduli, including an actual lookup-table case at \(N=2^{16}\) over \(\mathbb F_3\), and exercise forced fallback. This backend is not yet the default and must pass CI and practical timing comparisons before integration into production call sites.
