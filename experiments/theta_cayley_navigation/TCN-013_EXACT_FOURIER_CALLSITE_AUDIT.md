@@ -87,3 +87,8 @@ This audit identifies where the theorem may apply. It does not claim an implemen
 The modular WHT path has a separate applicable optimization. Alman's 2023 lookup-table construction gives \(O(N\log N/\log\log N)\) bit operations for a fixed-size finite field. It does not require reducing the 2026 rational circuit modulo the field, so it avoids the latter's gate-denominator compatibility obstacle.
 
 The bounded-memory implementation and exact parity tests are recorded in [TCN-014](../quadratic_transfer_grounds/README.md#tcn-014--finite-field-lookup-table-walsh-backend). It remains a selectable research backend with a strict table-size cap and butterfly fallback, not a global replacement. The theorem's asymptotic guarantee assumes a fixed field size; the implementation's odd-composite-modulus support is a correctness extension only.
+
+
+## Exact DFT verification substrate
+
+The TCN-001 DFT candidate now has a small-prime exact reference in [`cyclotomic_dft.py`](cyclotomic_dft.py). It represents \(\mathbb Q(\zeta_{4p})\) exactly, embeds complex floating inputs as exact binary rationals, and verifies a naive prime-length DFT circuit against the exact matrix. This provides a semantics oracle for future optimal-circuit imports and for comparing NumPy's floating output. The reference is quadratic-size and is not a performance backend.
