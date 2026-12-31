@@ -5,6 +5,7 @@ import numpy as np
 
 from cyclotomic_dft import (
     CyclotomicCircuit,
+    CyclotomicGate,
     CyclotomicScalar,
     dft_matrix,
     naive_dft_circuit,
@@ -66,7 +67,7 @@ class CyclotomicDFTTests(unittest.TestCase):
         one = CyclotomicScalar.one(p)
         with self.assertRaisesRegex(ValueError, "unavailable wire"):
             CyclotomicCircuit(p, 2, (
-                __import__("cyclotomic_dft").CyclotomicGate(0, 2, one, one),
+                CyclotomicGate(0, 2, one, one),
             ), (2,), (one,))
 
 
