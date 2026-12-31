@@ -112,3 +112,14 @@ A source-preserving repair pass updated 22 capability manifests across 13 peer r
 ## Next integration
 
 Join source-anchored frontier records to verified capability envelopes and graph edges using exact repository, revision, artifact path, callable identity, and receipt references. A candidate composition may be proposed only when typed contracts and invariant sets compose. Ambiguous joins remain unresolved.
+
+
+## Evidence-linked opportunity proposals
+
+`ifs_verify/opportunity_proposals.py` consumes only the versioned frontier-binding audit and emits a deterministic, digest-addressed proposal set. It currently distinguishes three non-authoritative classes:
+
+- `CONTRACT_HANDOFF_EVALUATION`: a typed contract edge whose endpoint artifacts are statically bound, or whose evidence still contains unbound endpoint artifacts. Even a fully artifact-bound handoff remains execution-unverified.
+- `ISOLATED_CAPABILITY_INTEGRATION_DISCOVERY`: a manifest with no incoming or outgoing compatibility edge in the observed graph. Isolation is a graph observation, not proof that a consumer exists.
+- `SOURCE_EVIDENCE_BINDING_BACKLOG`: per-repository aggregation of findings with no exact artifact binding. These counts are workload indicators, not missing-capability counts.
+
+Every proposal is `CANDIDATE_ONLY`, carries explicit next evidence requirements, and is deterministically identified. The workflow retains `CAPABILITY_OPPORTUNITY_PROPOSALS.json` alongside the source, contract, and binding snapshots. No proposal changes a capability envelope, creates an executable handoff, or passes the Synaptic promotion gate.
