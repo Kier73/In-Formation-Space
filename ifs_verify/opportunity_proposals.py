@@ -51,7 +51,8 @@ def propose_opportunities(audit: Mapping[str, Any]) -> dict[str, Any]:
             "consumer_manifest_path": handoff.get("consumer_manifest_path"),
             "matched_fields": sorted(handoff.get("matched_fields", [])),
             "preserved_invariants": sorted(handoff.get("preserved_invariants", [])),
-            "revision_consistent_with_checkout": handoff.get("revision_consistent_with_checkout") is True,
+            "source_revision_matches_current_checkout": handoff.get("source_revision_matches_current_checkout") is True,
+            "source_repository_checkout_resolved": handoff.get("source_repository_checkout_resolved") is True,
             "provider_artifact_statuses": sorted(handoff.get("provider_artifact_statuses", [])),
             "consumer_artifact_statuses": sorted(handoff.get("consumer_artifact_statuses", [])),
             "execution_verified": False,
@@ -62,7 +63,7 @@ def propose_opportunities(audit: Mapping[str, Any]) -> dict[str, Any]:
             "provider_identity": provider,
             "consumer_identity": consumer,
             "evidence": evidence,
-            "priority": "P1" if handoff.get("status") == "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED" and handoff.get("revision_consistent_with_checkout") is True else "P2",
+            "priority": "P1" if handoff.get("status") == "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED" and handoff.get("source_revision_matches_current_checkout") is True else "P2",
             "state": "CANDIDATE_ONLY",
             "required_next_evidence": [
                 "resolve exact provider and consumer entrypoints",
