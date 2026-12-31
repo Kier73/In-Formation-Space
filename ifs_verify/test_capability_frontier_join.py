@@ -87,6 +87,35 @@ class CapabilityFrontierJoinTests(unittest.TestCase):
             "SOURCE_MATCH_ARTIFACT_NOT_QUALIFIED",
         )
 
+    def test_handoff_preserves_manifest_provenance_and_flags_revision_drift(self):
+        frontier, contracts = self.fixtures()
+        provider_binding = dict(contracts["artifact_bindings"][0])
+        provider_binding["revision_matches_checkout"] = False
+        consumer_binding = dict(contracts["artifact_bindings"][0])
+        consumer_binding["repository"] = "Kier73/other"
+        consumer_binding["revision_matches_checkout"] = False
+        contracts["edges"] = [{
+            "provider_identity": "demo.worker",
+            "provider_repository": "Kier73/demo",
+            "provider_revision": "d" * 40,
+            "provider_envelope_sha256": "1" * 64,
+            "provider_manifest": {"path": "capabilities/provider.capability.json", "artifact_bindings": [provider_binding]},
+            "consumer_identity": "other.worker",
+            "consumer_repository": "Kier73/other",
+            "consumer_revision": "e" * 40,
+            "consumer_envelope_sha256": "2" * 64,
+            "consumer_manifest": {"path": "capabilities/consumer.capability.json", "artifact_bindings": [consumer_binding]},
+            "schema": "vl.contract.v1",
+            "matched_fields": ["payload"],
+            "preserved_invariants": ["zero_float"],
+        }]
+        result = audit_frontier_bindings(frontier, contracts)
+        handoff = result["candidate_handoffs"][0]
+        self.assertEqual(handoff["status"], "ARTIFACTS_BOUND_SOURCE_REVISION_DRIFT")
+        self.assertFalse(handoff["revision_consistent_with_checkout"])
+        self.assertEqual(handoff["provider_manifest_path"], "capabilities/provider.capability.json")
+        self.assertEqual(handoff["matched_fields"], ["payload"])
+
     def test_schema_mismatch_is_rejected(self):
         frontier, contracts = self.fixtures()
         frontier["schema"] = "unknown"
