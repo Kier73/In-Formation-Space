@@ -102,6 +102,7 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
                     "revision_matches_source_checkout": item.get("revision_matches_source_checkout"),
                     "declared_source_repository": item.get("declared_source_repository"),
                     "source_repository_checkout_revision": item.get("source_repository_checkout_revision"),
+                    "source_repository_checkout_resolved": item.get("source_repository_checkout_resolved"),
                 } for item in exact],
             })
         elif exact:
@@ -130,13 +131,18 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
         all_bound = bool(provider_statuses and consumer_statuses) and all(
             status in BOUND_STATUSES for status in provider_statuses + consumer_statuses
         )
-        revision_consistent = bool(all_bindings) and all(
+        source_revision_matches_current_checkout = bool(all_bindings) and all(
             item.get("revision_matches_source_checkout") is True for item in all_bindings
         )
-        if all_bound and revision_consistent:
+        source_checkout_resolved = bool(all_bindings) and all(
+            item.get("source_repository_checkout_resolved") is True for item in all_bindings
+        )
+        if all_bound and source_revision_matches_current_checkout:
             handoff_status = "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED"
+        elif all_bound and source_checkout_resolved:
+            handoff_status = "ARTIFACTS_BOUND_SOURCE_REVISION_NOT_CURRENT_CHECKOUT"
         elif all_bound:
-            handoff_status = "ARTIFACTS_BOUND_SOURCE_REVISION_DRIFT"
+            handoff_status = "ARTIFACTS_BOUND_SOURCE_REVISION_UNRESOLVED"
         else:
             handoff_status = "CONTRACT_HYPOTHESIS_WITH_UNBOUND_ARTIFACTS"
         handoffs.append({
@@ -155,7 +161,8 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
             "preserved_invariants": edge.get("preserved_invariants", []),
             "status": handoff_status,
             "execution_verified": False,
-            "revision_consistent_with_checkout": revision_consistent,
+            "source_revision_matches_current_checkout": source_revision_matches_current_checkout,
+            "source_repository_checkout_resolved": source_checkout_resolved,
             "provider_artifact_statuses": provider_statuses,
             "consumer_artifact_statuses": consumer_statuses,
         })
