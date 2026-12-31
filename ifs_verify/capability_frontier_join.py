@@ -119,19 +119,40 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
     for edge in edges:
         provider = edge.get("provider_manifest") or {}
         consumer = edge.get("consumer_manifest") or {}
-        provider_statuses = [x.get("status") for x in provider.get("artifact_bindings", [])]
-        consumer_statuses = [x.get("status") for x in consumer.get("artifact_bindings", [])]
+        provider_bindings = provider.get("artifact_bindings", [])
+        consumer_bindings = consumer.get("artifact_bindings", [])
+        provider_statuses = [x.get("status") for x in provider_bindings]
+        consumer_statuses = [x.get("status") for x in consumer_bindings]
+        all_bindings = provider_bindings + consumer_bindings
         all_bound = bool(provider_statuses and consumer_statuses) and all(
             status in BOUND_STATUSES for status in provider_statuses + consumer_statuses
         )
+        revision_consistent = bool(all_bindings) and all(
+            item.get("revision_matches_checkout") is True for item in all_bindings
+        )
+        if all_bound and revision_consistent:
+            handoff_status = "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED"
+        elif all_bound:
+            handoff_status = "ARTIFACTS_BOUND_SOURCE_REVISION_DRIFT"
+        else:
+            handoff_status = "CONTRACT_HYPOTHESIS_WITH_UNBOUND_ARTIFACTS"
         handoffs.append({
             "provider_identity": edge.get("provider_identity"),
             "provider_repository": edge.get("provider_repository"),
+            "provider_revision": edge.get("provider_revision"),
+            "provider_envelope_sha256": edge.get("provider_envelope_sha256"),
+            "provider_manifest_path": provider.get("path"),
             "consumer_identity": edge.get("consumer_identity"),
             "consumer_repository": edge.get("consumer_repository"),
+            "consumer_revision": edge.get("consumer_revision"),
+            "consumer_envelope_sha256": edge.get("consumer_envelope_sha256"),
+            "consumer_manifest_path": consumer.get("path"),
             "schema": edge.get("schema"),
-            "status": "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED" if all_bound else "CONTRACT_HYPOTHESIS_WITH_UNBOUND_ARTIFACTS",
+            "matched_fields": edge.get("matched_fields", []),
+            "preserved_invariants": edge.get("preserved_invariants", []),
+            "status": handoff_status,
             "execution_verified": False,
+            "revision_consistent_with_checkout": revision_consistent,
             "provider_artifact_statuses": provider_statuses,
             "consumer_artifact_statuses": consumer_statuses,
         })
