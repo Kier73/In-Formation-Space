@@ -22,6 +22,7 @@ from ifs_verify.capability_inheritance import (
     seal_capability_envelope,
     validate_capability_envelope,
     validate_dependency_dag,
+    _contracts_compose,
     write_canonical_json_lf,
 )
 from ifs_verify.cdcl_rup_solver import (
@@ -233,6 +234,63 @@ class CapabilityEnvelopeProtocolTests(unittest.TestCase):
         envelope["intention"]["score"] = 0.5
         with self.assertRaises(CapabilityProtocolError):
             validate_capability_envelope(envelope)
+
+    def test_zero_input_and_void_output_contracts_are_valid(self) -> None:
+        envs = build_ifs_peer_envelopes(IFS_ROOT)
+        envelope = copy.deepcopy(envs["ifs.rup-solver.exact-q-reducer@1.0.0"])
+        envelope["input_contract"] = {
+            "schema": "demo.no-input.v1",
+            "media_type": "application/json",
+            "required_fields": [],
+            "field_types": {},
+            "required_invariants": [],
+        }
+        envelope["output_contract"] = {
+            "schema": "demo.void-output.v1",
+            "media_type": "application/json",
+            "provided_fields": [],
+            "field_types": {},
+            "guaranteed_invariants": [],
+        }
+        envelope = seal_capability_envelope(envelope)
+        validate_capability_envelope(envelope, require_verified_evidence=True)
+
+    def test_empty_contracts_do_not_create_composition_without_evidence(self) -> None:
+        provider = {
+            "schema": "vl.contract.v1",
+            "media_type": "application/json",
+            "provided_fields": [],
+            "field_types": {},
+        }
+        consumer = {
+            "schema": "vl.contract.v1",
+            "media_type": "application/json",
+            "required_fields": [],
+            "field_types": {},
+            "required_invariants": [],
+        }
+        compatible, reason = _contracts_compose(provider, consumer, set())
+        self.assertFalse(compatible)
+        self.assertIn("no required fields or invariants", reason)
+
+    def test_invariant_only_handoff_is_valid_for_zero_field_contracts(self) -> None:
+        provider = {
+            "schema": "vl.contract.v1",
+            "media_type": "application/json",
+            "provided_fields": [],
+            "field_types": {},
+        }
+        consumer = {
+            "schema": "vl.contract.v1",
+            "media_type": "application/json",
+            "required_fields": [],
+            "field_types": {},
+            "required_invariants": ["receipt_digest_verified"],
+        }
+        compatible, reason = _contracts_compose(
+            provider, consumer, {"receipt_digest_verified"}
+        )
+        self.assertTrue(compatible, reason)
 
     def test_broken_contract_composition_refused_fail_closed(self) -> None:
         hub = CapabilityExchangeHub()
