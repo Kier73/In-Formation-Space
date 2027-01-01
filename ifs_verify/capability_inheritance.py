@@ -298,6 +298,8 @@ def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
     inv_key = "required_invariants" if label == "input_contract" else "guaranteed_invariants"
     if not is_json_schema and inv_key not in contract:
         raise CapabilityProtocolError(f"{label}.{inv_key} must be a list of strings")
+    if inv_key in contract and not isinstance(contract[inv_key], list):
+        raise CapabilityProtocolError(f"{label}.{inv_key} must be a list of strings")
     view = _contract_view(
         contract,
         is_output=(field_key == "provided_fields"),
@@ -863,14 +865,14 @@ def _contract_view(
         raw_fields = contract.get("provided_fields")
         if raw_fields is None and is_json_schema:
             raw_fields = contract.get("required", [])
-        invariants = contract.get("guaranteed_invariants", [])
+        invariants = contract.get("guaranteed_invariants") or []
         field_key = "provided_fields"
         invariant_key = "guaranteed_invariants"
     else:
         raw_fields = contract.get("required_fields")
         if raw_fields is None and is_json_schema:
             raw_fields = contract.get("required", [])
-        invariants = contract.get("required_invariants", [])
+        invariants = contract.get("required_invariants") or []
         field_key = "required_fields"
         invariant_key = "required_invariants"
 
