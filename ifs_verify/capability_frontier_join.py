@@ -85,6 +85,9 @@ def _matching_execution_evidence(edge: Mapping[str, Any]) -> dict[str, Any] | No
         for record in records:
             if not isinstance(record, Mapping) or record.get("evidence_status") != "verified":
                 continue
+            evidence_id = record.get("evidence_id")
+            if not isinstance(evidence_id, str) or not evidence_id:
+                continue
             if record.get("edge_kind") != edge_kind:
                 continue
             if record.get("provider_identity") != provider_identity or record.get("consumer_identity") != consumer_identity:
