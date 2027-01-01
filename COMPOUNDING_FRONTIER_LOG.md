@@ -24,3 +24,52 @@ Append-only capability graph and build evidence.
 - Correction: the workflow now invokes the builder as `python -m ifs_verify.ecosystem_capability_graph`, preserving package context for the protocol and its sibling modules.
 - Additional correction: if the builder fails before producing a snapshot, the workflow now writes an explicit failure snapshot and appends the build outcome to this log. Unknown metrics remain null rather than being reported as zero.
 - Integrity: strict discovery remains enabled; promotion is refused on this failure.
+
+## 2027-01-01T14:26:20.213994Z — Synaptic capability graph
+- Trigger: push ()
+- Capabilities: 27
+- Directed edges: 25
+- Unresolved dependency edges: 11
+- Stale source revision bindings: 84
+- Largest weakly-connected component: 8/27 (296296 ppm)
+- Weakly-connected components: 8
+- Quarantined: 20
+- Unavailable repositories: 0
+- Evidence-complete snapshot gate (strict discovery, dependency closure, complete peer and contract scans, 0 quarantined): FAIL
+- Candidate regression refused: True
+- New direct edges: 25
+- New multi-hop pipelines: 18
+- Contract-dialect manifests: 53/56 adapted; 3 refused
+- Contract-compatible candidate edges (not execution verified): 12
+- Contract artifact bindings: 76 bound; 3 digest mismatches
+- Contract scan failures: 0
+- Graph digest: f71a8c5eff66dd4b3a069d1ac4427ec186a47b02d5e6ff42e7554ab734064136
+- Snapshot digest: c10f50c2c938b2b94765ee8574f8f503952e2cfd02c8b64559b1273aaaea8e4f
+- Failure walls:
+  - CAPABILITIES_QUARANTINED
+  - STRICT_DISCOVERY_FAILED
+  - UNRESOLVED_DEPENDENCIES
+  - CapabilityProtocolError: failed to ingest /home/runner/work/_temp/vl-peer-repositories/The-Virtual-Layer/The Virtual Layer/capabilities/vl.compounding-meta-loop.capability.json: verification_evidence.verifier must be a non-empty string
+Traceback (most recent call last):
+  File "/home/runner/work/In-Formation-Space/In-Formation-Space/ifs_verify/capability_inheritance.py", line 1006, in ingest_envelope_file
+    validated = validate_capability_envelope(
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/In-Formation-Space/In-Formation-Space/ifs_verify/capability_inheritance.py", line 419, in validate_capability_envelope
+    _require_nonempty_str(evidence.get("verifier"), "verification_evidence.verifier")
+  File "/home/runner/work/In-Formation-Space/In-Formation-Space/ifs_verify/capability_inheritance.py", line 154, in _require_nonempty_str
+    raise CapabilityProtocolError(f"{field} must be a non-empty string")
+ifs_verify.capability_inheritance.CapabilityProtocolError: verification_evidence.verifier must be a non-empty string
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/runner/work/In-Formation-Space/In-Formation-Space/ifs_verify/ecosystem_capability_graph.py", line 449, in main
+    hub.discover_from_repositories(roots, strict=True)
+  File "/home/runner/work/In-Formation-Space/In-Formation-Space/ifs_verify/capability_inheritance.py", line 1038, in discover_from_repositories
+    rec = self.ingest_envelope_file(env_path, repo_root=resolved_root, strict=strict)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/In-Formation-Space/In-Formation-Space/ifs_verify/capability_inheritance.py", line 1021, in ingest_envelope_file
+    raise CapabilityProtocolError(f"failed to ingest {envelope_path}: {exc}") from exc
+ifs_verify.capability_inheritance.CapabilityProtocolError: failed to ingest /home/runner/work/_temp/vl-peer-repositories/The-Virtual-Layer/The Virtual Layer/capabilities/vl.compounding-meta-loop.capability.json: verification_evidence.verifier must be a non-empty string
+
+  - Unresolved dependency edges: 11
