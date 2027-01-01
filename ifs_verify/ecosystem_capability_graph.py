@@ -284,7 +284,12 @@ def build_snapshot(
     # Promotion is an evidence-completeness decision, not a topology target.
     # Capability count and connectivity remain measured metrics; they are not
     # minimum-size or minimum-density requirements.
-    exit_gate_passed = strict_passed and not missing_repositories
+    contract_scan_failure_count = contract_metrics["contract_scan_failure_count"]
+    # A partial contract-dialect scan cannot support an evidence-complete
+    # ecosystem snapshot. Keep strict discovery status separate, but refuse
+    # promotion until every declared scan root was inspected successfully.
+    contract_scan_complete = contract_scan_failure_count == 0
+    exit_gate_passed = strict_passed and not missing_repositories and contract_scan_complete
     regression_reasons: list[str] = []
     if not strict_passed:
         regression_reasons.append("STRICT_DISCOVERY_FAILED")
@@ -296,6 +301,8 @@ def build_snapshot(
         regression_reasons.append("UNRESOLVED_DEPENDENCIES")
     if missing_repositories:
         regression_reasons.append("PEER_REPOSITORY_UNAVAILABLE")
+    if not contract_scan_complete:
+        regression_reasons.append("CONTRACT_SCAN_INCOMPLETE")
     # Growth is reported separately from eligibility. A valid graph snapshot
     # can improve by adding, replacing, or removing capabilities; topology
     # changes are observations for review, not automatic rejection criteria.
@@ -376,7 +383,7 @@ def append_frontier_log(path: Path, snapshot: dict[str, Any]) -> None:
         f"- Weakly-connected components: {metrics['weakly_connected_component_count']}\n",
         f"- Quarantined: {metrics['quarantined_count']}\n",
         f"- Unavailable repositories: {metrics['missing_repository_count']}\n",
-        f"- Evidence-complete snapshot gate (strict discovery, dependency closure, complete peer scan, 0 quarantined): {'PASS' if metrics['exit_gate_passed'] else 'FAIL'}\n",
+        f"- Evidence-complete snapshot gate (strict discovery, dependency closure, complete peer and contract scans, 0 quarantined): {'PASS' if metrics['exit_gate_passed'] else 'FAIL'}\n",
         f"- Candidate regression refused: {snapshot['candidate_regression_refused']}\n",
         f"- New direct edges: {metrics['new_edge_count']}\n",
         f"- New multi-hop pipelines: {metrics['new_multi_hop_pipeline_count']}\n",
