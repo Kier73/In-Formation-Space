@@ -214,11 +214,17 @@ def validate_cell_surface(root: Path, *, source_repository: str, source_revision
         if len(matches) != 1 or matches[0].get("payload") != expected_payload:
             raise CellSurfaceError(f"feed event does not bind current descriptor: {event_type}")
 
-    for edge in cells.get("edges", []):
+    cell_edges = cells.get("edges")
+    if not isinstance(cell_edges, list):
+        raise CellSurfaceError("cells graph edges must be a list")
+    architecture_links = []
+    for edge in cell_edges:
         if not isinstance(edge, Mapping):
             raise CellSurfaceError("cells graph edge must be an object")
-        if edge.get("to") == "agent_continuity_architecture" and edge.get("descriptor_digest") != architecture.get("architecture_digest"):
-            raise CellSurfaceError("cells graph does not bind the current continuity architecture")
+        if edge.get("to") == "agent_continuity_architecture":
+            architecture_links.append(edge)
+    if len(architecture_links) != 1 or architecture_links[0].get("descriptor_digest") != architecture.get("architecture_digest"):
+        raise CellSurfaceError("cells graph does not uniquely bind the current continuity architecture")
 
     runtime = atlas.get("runtime_capabilities")
     if not isinstance(runtime, Mapping):
@@ -236,6 +242,19 @@ def validate_cell_surface(root: Path, *, source_repository: str, source_revision
         raise CellSurfaceError("artifact_count does not match artifact rows")
     if int(proofs.get("proof_count", -1)) != len(proof_rows):
         raise CellSurfaceError("proof_count does not match proof rows")
+    if int(atlas.get("source_surface_count", -1)) != len(atlas.get("source_surfaces", [])):
+        raise CellSurfaceError("source_surface_count does not match source-surface rows")
+    if int(summary.get("source_surface_count", -1)) != int(atlas.get("source_surface_count", -2)):
+        raise CellSurfaceError("summary source_surface_count does not match atlas")
+    if int(summary.get("runtime_capability_count", -1)) != len(capabilities):
+        raise CellSurfaceError("summary runtime_capability_count does not match atlas")
+    if int(summary.get("artifact_count", -1)) != len(artifact_rows):
+        raise CellSurfaceError("summary artifact_count does not match artifact index")
+    if int(summary.get("proof_count", -1)) != len(proof_rows):
+        raise CellSurfaceError("summary proof_count does not match proof index")
+    architecture_edges = architecture.get("edges")
+    if not isinstance(architecture_edges, list) or int(architecture.get("edge_count", -1)) != len(architecture_edges):
+        raise CellSurfaceError("architecture edge_count does not match architecture edges")
 
     capability_candidates = []
     for row in capabilities:
