@@ -342,6 +342,41 @@ def _git_checkout_revision(root: Path) -> str | None:
         return None
 
 
+def _resolve_declared_peer_module(
+    module_suffix: str,
+    expected_sha256: str,
+    function_name: str,
+    envelope: Mapping[str, Any],
+    peer_roots: list[tuple[str, Path]] | None,
+) -> tuple[str, str] | None:
+    """Resolve a module entrypoint through a declared dependency only when its bytes match."""
+    dependencies = envelope.get("dependencies", [])
+    allowed = {
+        _repository_key(item.get("source_repository"))
+        for item in dependencies
+        if isinstance(item, Mapping) and isinstance(item.get("source_repository"), str)
+    }
+    for repository, candidate_root in peer_roots or []:
+        if _repository_key(repository) not in allowed:
+            continue
+        root = candidate_root.resolve()
+        candidate = (root / module_suffix).resolve()
+        try:
+            candidate.relative_to(root)
+            if not candidate.is_file() or candidate.stat().st_size > MAX_ARTIFACT_BYTES:
+                continue
+            raw = candidate.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != expected_sha256:
+                continue
+            source = raw.decode("utf-8")
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        if function_name not in _python_callable_names(source):
+            continue
+        return repository, candidate.relative_to(root).as_posix()
+    return None
+
+
 def audit_artifact_bindings(
     repository_root: Path,
     envelope: Mapping[str, Any],
@@ -349,6 +384,7 @@ def audit_artifact_bindings(
     *,
     manifest_repository: str | None = None,
     source_repository_checkout_revision: str | None = None,
+    peer_roots: list[tuple[str, Path]] | None = None,
 ) -> list[dict[str, Any]]:
     """Check declared artifact paths, file digests, module paths, and Python callables."""
     results = []
@@ -470,8 +506,18 @@ def audit_artifact_bindings(
                         module, function = entrypoint.split(":", 1)
                         module_suffix = module.replace(".", "/") + ".py"
                         if not resolved.as_posix().endswith(module_suffix):
-                            status = "MODULE_PATH_MISMATCH"
-                            details.append(f"entrypoint module does not match artifact path suffix {module_suffix}")
+                            peer_match = _resolve_declared_peer_module(
+                                module_suffix, expected, function, envelope, peer_roots
+                            )
+                            if peer_match is not None and function in callable_names:
+                                status = "BOUND_MODULE_CALLABLE"
+                                details.append(
+                                    "entrypoint resolves through declared dependency "
+                                    f"{peer_match[0]}:{peer_match[1]}; local artifact is digest-identical"
+                                )
+                            else:
+                                status = "MODULE_PATH_MISMATCH"
+                                details.append(f"entrypoint module does not match artifact path suffix {module_suffix}")
                         elif function in callable_names:
                             status = "BOUND_MODULE_CALLABLE"
                         else:
@@ -553,10 +599,21 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
                 source_checkout_revision = (
                     _git_checkout_revision(source_entry[1]) if source_entry is not None else None
                 )
+                dependency_keys = {
+                    _repository_key(item.get("source_repository"))
+                    for item in envelope.get("dependencies", [])
+                    if isinstance(item, Mapping) and isinstance(item.get("source_repository"), str)
+                }
+                declared_peer_roots = [
+                    (candidate_repository, candidate_root)
+                    for candidate_repository, candidate_root in roots
+                    if _repository_key(candidate_repository) in dependency_keys
+                ]
                 bindings = audit_artifact_bindings(
                     root, envelope, manifest_path=path,
                     manifest_repository=repository,
                     source_repository_checkout_revision=source_checkout_revision,
+                    peer_roots=declared_peer_roots,
                 )
                 rel = path.resolve().relative_to(root.resolve()).as_posix()
                 all_bindings.extend([{**item, "manifest_path": rel} for item in bindings])
