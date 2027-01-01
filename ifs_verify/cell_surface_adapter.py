@@ -148,20 +148,32 @@ def validate_cell_surface(root: Path, *, source_repository: str, source_revision
         if edge.get("to") == "agent_continuity_architecture" and edge.get("descriptor_digest") != architecture.get("architecture_digest"):
             raise CellSurfaceError("cells graph does not bind the current continuity architecture")
 
-    capabilities = (atlas.get("runtime_capabilities") or {}).get("capabilities", [])
+    runtime = atlas.get("runtime_capabilities")
+    if not isinstance(runtime, Mapping):
+        raise CellSurfaceError("runtime capability atlas must contain a runtime_capabilities object")
+    capabilities = runtime.get("capabilities")
+    artifact_rows = artifacts.get("artifacts")
+    proof_rows = proofs.get("proofs")
+    feed_events = feed.get("events")
     if not isinstance(capabilities, list):
         raise CellSurfaceError("runtime capability atlas must contain a capabilities list")
-    if int(atlas.get("runtime_capabilities", {}).get("capability_count", len(capabilities))) != len(capabilities):
+    if not isinstance(artifact_rows, list) or not isinstance(proof_rows, list) or not isinstance(feed_events, list):
+        raise CellSurfaceError("artifact, proof, and feed collections must be lists")
+    if int(runtime.get("capability_count", len(capabilities))) != len(capabilities):
         raise CellSurfaceError("runtime capability count does not match capability rows")
-    if int(artifacts.get("artifact_count", -1)) != len(artifacts.get("artifacts", [])):
+    if int(artifacts.get("artifact_count", -1)) != len(artifact_rows):
         raise CellSurfaceError("artifact_count does not match artifact rows")
-    if int(proofs.get("proof_count", -1)) != len(proofs.get("proofs", [])):
+    if int(proofs.get("proof_count", -1)) != len(proof_rows):
         raise CellSurfaceError("proof_count does not match proof rows")
 
     capability_candidates = []
     for row in capabilities:
         if not isinstance(row, Mapping) or not isinstance(row.get("capability_id"), str):
             raise CellSurfaceError("runtime capability row is malformed")
+        for field in ("input_keys", "proof_keys", "tags"):
+            values = row.get(field, [])
+            if not isinstance(values, list) or any(not isinstance(item, str) for item in values):
+                raise CellSurfaceError(f"runtime capability {row['capability_id']} has invalid {field}")
         payload = {
             "source_repository": source_repository,
             "source_revision": source_revision,
@@ -224,8 +236,8 @@ def validate_cell_surface(root: Path, *, source_repository: str, source_revision
         },
         "capability_candidates": capability_candidates,
         "architecture_relation_candidates": relations,
-        "artifact_rows": artifacts.get("artifacts", []),
-        "proof_rows": proofs.get("proofs", []),
+        "artifact_rows": artifact_rows,
+        "proof_rows": proof_rows,
         "admission_boundary": {
             "native_cell_surface_digests_verified": True,
             "vl_capability_envelope_exported": False,
