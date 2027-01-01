@@ -773,11 +773,7 @@ def build_declared_dependency_edges(manifests: list[Mapping[str, Any]]) -> tuple
             ranked = [( _semver_tuple(item.get("version")), item) for item in compatible]
             highest = max(version for version, _ in ranked if version is not None)
             winners = [item for version, item in ranked if version == highest]
-            winner_digests = {
-                str(item.get("envelope_sha256") or item.get("manifest_sha256") or "")
-                for item in winners
-            }
-            if len(winner_digests) != 1:
+            if len(winners) != 1:
                 unresolved.append({
                     "consumer_identity": consumer_identity,
                     "consumer_repository": consumer_repository,
