@@ -274,8 +274,8 @@ def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
     _require_nonempty_str(contract.get("schema"), f"{label}.schema")
     _require_nonempty_str(contract.get("media_type"), f"{label}.media_type")
     fields = contract.get(field_key)
-    if not isinstance(fields, list) or not fields or any(not isinstance(f, str) or not f for f in fields):
-        raise CapabilityProtocolError(f"{label}.{field_key} must be a non-empty list of strings")
+    if not isinstance(fields, list) or any(not isinstance(f, str) or not f for f in fields):
+        raise CapabilityProtocolError(f"{label}.{field_key} must be a list of strings")
     field_types = contract.get("field_types")
     if not isinstance(field_types, Mapping):
         raise CapabilityProtocolError(f"{label}.field_types must be an object")
@@ -627,6 +627,10 @@ def _contracts_compose(
         if t_in != "any" and t_out != t_in:
             return False, f"field {fname!r} type mismatch ({t_out} -> {t_in})"
     req_invs = set(next_in["required_invariants"])
+    # A zero-input, zero-invariant contract is valid, but it does not establish
+    # a provider/consumer relationship by itself. Avoid the empty-subset trap.
+    if not required and not req_invs:
+        return False, "no required fields or invariants establish a handoff"
     missing_invs = req_invs - guaranteed_invariants
     if missing_invs:
         return False, f"missing required invariants: {sorted(missing_invs)}"
