@@ -669,5 +669,54 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         self.assertEqual(edges, [])
         self.assertEqual(unresolved[0]["reason"], "provider_identity_ambiguous")
 
+
+    def test_declared_dependency_edges_select_highest_compatible_version(self):
+        provider_v1 = {
+            "repository": "Kier73/Provider",
+            "identity": "provider.capability",
+            "version": "1.0.0",
+            "envelope_sha256": "a" * 64,
+        }
+        provider_v11 = {
+            "repository": "Kier73/Provider",
+            "identity": "provider.capability",
+            "version": "1.1.0",
+            "envelope_sha256": "b" * 64,
+        }
+        consumer = {
+            "repository": "Kier73/Consumer",
+            "identity": "consumer.capability",
+            "dependencies": [{
+                "identity": "provider.capability",
+                "source_repository": "Kier73/Provider",
+                "version_constraint": ">=1.0.0,<2.0.0",
+            }],
+        }
+        edges, unresolved = build_declared_dependency_edges([provider_v1, provider_v11, consumer])
+        self.assertEqual(unresolved, [])
+        self.assertEqual(len(edges), 1)
+        self.assertEqual(edges[0]["provider_version"], "1.1.0")
+        self.assertEqual(edges[0]["dependency_resolution"], "highest_compatible_semver")
+
+    def test_declared_dependency_edges_rejects_provider_outside_version_constraint(self):
+        provider = {
+            "repository": "Kier73/Provider",
+            "identity": "provider.capability",
+            "version": "2.0.0",
+            "envelope_sha256": "a" * 64,
+        }
+        consumer = {
+            "repository": "Kier73/Consumer",
+            "identity": "consumer.capability",
+            "dependencies": [{
+                "identity": "provider.capability",
+                "source_repository": "Kier73/Provider",
+                "version_constraint": ">=1.0.0,<2.0.0",
+            }],
+        }
+        edges, unresolved = build_declared_dependency_edges([provider, consumer])
+        self.assertEqual(edges, [])
+        self.assertEqual(unresolved[0]["reason"], "no_version_satisfies_constraint")
+
 if __name__ == "__main__":
     unittest.main()
