@@ -11,7 +11,7 @@ def digest(value):
     return hashlib.sha256(raw).hexdigest()
 
 from ifs_verify.capability_contract_adapter import (
-    SCHEMA, ContractAdaptationRefused, adapt_contract, adapt_envelope, build_contract_compatibility_graph, scan_capability_manifest_roots, audit_artifact_bindings,
+    SCHEMA, ContractAdaptationRefused, adapt_contract, adapt_envelope, build_contract_compatibility_graph, scan_capability_manifest_roots, audit_artifact_bindings, build_declared_dependency_edges,
 )
 
 def envelope():
@@ -604,6 +604,62 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         source["unexpected"] = True
         with self.assertRaisesRegex(ContractAdaptationRefused, "top-level key mismatch"):
             adapt_envelope(source)
+
+
+    def test_declared_dependency_edges_resolve_unique_peer_and_keep_artifact_provenance(self):
+        provider_binding = {
+            "status": "BOUND",
+            "expected_sha256": "a" * 64,
+            "observed_sha256": "a" * 64,
+        }
+        provider = {
+            "repository": "Kier73/FileVisor",
+            "identity": "filevisor.range-bus-session",
+            "version": "1.0.0",
+            "source_revision": "b" * 40,
+            "envelope_sha256": "c" * 64,
+            "path": "capabilities/filevisor.range-bus-session.capability.json",
+            "artifact_bindings": [provider_binding],
+            "dependencies": [],
+            "verification_evidence": {},
+        }
+        consumer = {
+            "repository": "Kier73/The-Virtual-Layer",
+            "identity": "vl.intention-observer",
+            "version": "1.0.0",
+            "source_revision": "d" * 40,
+            "envelope_sha256": "e" * 64,
+            "path": "The Virtual Layer/capabilities/vl.intention-observer.capability.json",
+            "artifact_bindings": [],
+            "dependencies": [{
+                "identity": "filevisor.range-bus-session",
+                "version_constraint": ">=1.0.0,<2.0.0",
+            }],
+            "verification_evidence": {},
+        }
+
+        edges, unresolved = build_declared_dependency_edges([provider, consumer])
+
+        self.assertEqual(unresolved, [])
+        self.assertEqual(len(edges), 1)
+        edge = edges[0]
+        self.assertEqual(edge["edge_kind"], "DECLARED_DEPENDENCY")
+        self.assertEqual(edge["provider_identity"], "filevisor.range-bus-session")
+        self.assertEqual(edge["consumer_identity"], "vl.intention-observer")
+        self.assertEqual(edge["dependency_version_constraint"], ">=1.0.0,<2.0.0")
+        self.assertEqual(edge["provider_manifest"]["artifact_bindings"][0]["expected_sha256"], "a" * 64)
+
+    def test_declared_dependency_edges_refuse_ambiguous_identity(self):
+        provider_a = {"repository": "Kier73/A", "identity": "shared.capability", "version": "1.0.0"}
+        provider_b = {"repository": "Kier73/B", "identity": "shared.capability", "version": "1.0.0"}
+        consumer = {
+            "repository": "Kier73/C",
+            "identity": "consumer.capability",
+            "dependencies": [{"identity": "shared.capability"}],
+        }
+        edges, unresolved = build_declared_dependency_edges([provider_a, provider_b, consumer])
+        self.assertEqual(edges, [])
+        self.assertEqual(unresolved[0]["reason"], "provider_identity_ambiguous")
 
 if __name__ == "__main__":
     unittest.main()
