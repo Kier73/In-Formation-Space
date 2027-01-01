@@ -65,7 +65,7 @@ TEMP verifies the snapshot digest and creates deterministic proposal records. St
 
 ## Measured compatibility frontier — 2026-12-30
 
-The first post-integration synaptic graph run executed successfully, but its promotion gate correctly refused the snapshot:
+The first post-integration synaptic graph run executed successfully, but its initial promotion policy refused the snapshot:
 
 - 20 capabilities admitted;
 - 26 manifests quarantined;
@@ -133,3 +133,20 @@ Handoff proposals also retain provider/consumer manifest paths, envelope digests
 ### Derived schema identity is collision-resistant by construction
 
 When a JSON-object contract omits an explicit schema identifier, the adapter no longer assigns the shared generic identifier `vl.json-object.v1`. It derives `vl.derived-json-object.v1:<sha256-of-exact-source-contract>`. This prevents unrelated contracts with merely the same media type and superficially overlapping field names from becoming candidate-compatible by default. It is intentionally conservative: two independently authored but semantically equivalent contracts will remain disconnected until they declare a shared schema ID. A derived identifier is a temporary structural identity, not a substitute for a versioned producer-owned schema.
+
+
+## Dynamic graph promotion — 2026-12-31
+
+The original graph workflow required at least 42 admitted capabilities and a largest weakly connected component of at least 800,000 ppm before a snapshot could be promoted. These fixed topology targets have been removed. They were measurements of a particular development stage, not correctness properties of a capability graph.
+
+The promotion decision now concerns evidence completeness:
+
+- strict capability discovery and dependency closure must pass;
+- every configured peer repository must be available for the snapshot;
+- no capability may be quarantined.
+
+Capability count, edge count, component structure, and multi-hop pipeline counts remain recorded. Their changes are visible in the snapshot and frontier log, but adding a disconnected capability, replacing a capability, or changing graph topology is not automatically rejected by a fixed size/density target. Growth is reported independently from snapshot eligibility.
+
+This distinction matters: a valid snapshot can describe a structurally sparse or evolving graph. The system should expose that structure and let later composition/execution evidence improve it, rather than refuse to record it because it has not reached an arbitrary global density. Invalid envelopes, unresolved dependency closure, missing peers, and failed strict discovery remain hard evidence failures.
+
+The workflow's concurrency group now queues runs instead of cancelling an in-progress graph build when another event arrives. Repository-dispatch events are announcements rather than a durable queue, so retaining runs and relying on the scheduled reconciliation path remain important.
