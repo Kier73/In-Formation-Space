@@ -767,6 +767,28 @@ class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
         self.assertTrue(profile["network_required"])
         self.assertEqual(profile["max_bytes_transferred"], 4_096)
 
+    def test_cli_argv_and_data_artifacts_without_entrypoints_are_valid(self) -> None:
+        envelope = self._native_envelope()
+        envelope["executable_artifacts"].extend([
+            {
+                "id": "fixture_cli",
+                "kind": "cli_command",
+                "path": "python/runner.py",
+                "entrypoint": ["{python}", "{artifact_path}"],
+                "sha256": "b" * 64,
+            },
+            {
+                "id": "fixture_data",
+                "kind": "data_artifact",
+                "path": "python/runner.mjs",
+                "sha256": "c" * 64,
+            },
+        ])
+        envelope = seal_capability_envelope(envelope)
+        validated = validate_capability_envelope(envelope, require_verified_evidence=True)
+        self.assertEqual(validated["executable_artifacts"][1]["entrypoint"], ["{python}", "{artifact_path}"])
+        self.assertNotIn("entrypoint", validated["executable_artifacts"][2])
+
     def test_json_schema_contracts_and_commit_bound_provenance_are_admitted(self) -> None:
         envelope = self._native_envelope()
         envelope["input_contract"] = {
