@@ -38,6 +38,102 @@ def _callable_name(binding: Mapping[str, Any]) -> str | None:
     return None
 
 
+def _bound_artifact_digests(manifest: Mapping[str, Any]) -> set[str]:
+    bindings = manifest.get("artifact_bindings", [])
+    if not isinstance(bindings, list):
+        return set()
+    digests = set()
+    for binding in bindings:
+        if not isinstance(binding, Mapping) or binding.get("status") not in BOUND_STATUSES:
+            continue
+        expected = binding.get("expected_sha256")
+        observed = binding.get("observed_sha256")
+        if isinstance(expected, str) and expected and expected == observed:
+            digests.add(expected)
+    return digests
+
+
+def _matching_execution_evidence(edge: Mapping[str, Any]) -> dict[str, Any] | None:
+    provider = edge.get("provider_manifest")
+    consumer = edge.get("consumer_manifest")
+    if not isinstance(provider, Mapping) or not isinstance(consumer, Mapping):
+        return None
+    provider_digests = _bound_artifact_digests(provider)
+    consumer_digests = _bound_artifact_digests(consumer)
+    if not provider_digests or not consumer_digests:
+        return None
+    provider_identity = edge.get("provider_identity")
+    consumer_identity = edge.get("consumer_identity")
+    provider_repository = edge.get("provider_repository")
+    consumer_repository = edge.get("consumer_repository")
+    provider_revision = edge.get("provider_revision")
+    consumer_revision = edge.get("consumer_revision")
+    edge_kind = edge.get("edge_kind", "CONTRACT_COMPATIBILITY")
+    schema = edge.get("schema")
+    required_fields = set(edge.get("matched_fields", []))
+    required_invariants = set(edge.get("preserved_invariants", []))
+
+    for manifest in (consumer, provider):
+        verification = manifest.get("verification_evidence")
+        if not isinstance(verification, Mapping):
+            continue
+        records = verification.get("cross_repository_handoffs", [])
+        if not isinstance(records, list):
+            continue
+        for record in records:
+            if not isinstance(record, Mapping) or record.get("evidence_status") != "verified":
+                continue
+            if record.get("edge_kind") != edge_kind:
+                continue
+            if record.get("provider_identity") != provider_identity or record.get("consumer_identity") != consumer_identity:
+                continue
+            if record.get("provider_repository") != provider_repository or record.get("consumer_repository") != consumer_repository:
+                continue
+            if record.get("provider_revision") != provider_revision or record.get("consumer_revision") != consumer_revision:
+                continue
+            if record.get("schema") != schema:
+                continue
+            if record.get("provider_artifact_sha256") not in provider_digests:
+                continue
+            if record.get("consumer_artifact_sha256") not in consumer_digests:
+                continue
+            fields = record.get("matched_fields", [])
+            invariants = record.get("preserved_invariants", [])
+            if not isinstance(fields, list) or not required_fields.issubset({x for x in fields if isinstance(x, str)}):
+                continue
+            if not isinstance(invariants, list) or not required_invariants.issubset({x for x in invariants if isinstance(x, str)}):
+                continue
+            run_id = record.get("workflow_run_id")
+            run_url = record.get("workflow_run_url")
+            run_repository = record.get("workflow_run_repository")
+            if type(run_id) is not int or run_id <= 0:
+                continue
+            if record.get("workflow_run_conclusion") != "success":
+                continue
+            expected_prefix = f"https://github.com/{consumer_repository}/actions/runs/{run_id}"
+            if not isinstance(run_url, str) or not run_url.startswith(expected_prefix):
+                continue
+            if run_repository != consumer_repository:
+                continue
+            test_suite = record.get("test_suite")
+            test_case = record.get("test_case")
+            if not isinstance(test_suite, str) or not test_suite or not isinstance(test_case, str) or not test_case:
+                continue
+            return {
+                "evidence_id": record.get("evidence_id"),
+                "workflow_run_id": run_id,
+                "workflow_run_url": run_url,
+                "workflow_run_conclusion": "success",
+                "test_suite": test_suite,
+                "test_case": test_case,
+                "provider_artifact_sha256": record.get("provider_artifact_sha256"),
+                "consumer_artifact_sha256": record.get("consumer_artifact_sha256"),
+                "provider_revision": provider_revision,
+                "consumer_revision": consumer_revision,
+            }
+    return None
+
+
 def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str, Any]) -> dict[str, Any]:
     if frontier.get("schema") != FRONTIER_SCHEMA:
         raise ValueError("unsupported capability frontier snapshot schema")
@@ -46,8 +142,13 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
     findings = frontier.get("items")
     bindings = contracts.get("artifact_bindings")
     edges = contracts.get("edges")
-    if not isinstance(findings, list) or not isinstance(bindings, list) or not isinstance(edges, list):
-        raise ValueError("frontier items, artifact bindings, and contract edges must be lists")
+    dependency_edges = contracts.get("dependency_edges", [])
+    if not isinstance(findings, list) or not isinstance(bindings, list) or not isinstance(edges, list) or not isinstance(dependency_edges, list):
+        raise ValueError("frontier items, artifact bindings, contract edges, and dependency edges must be lists")
+    all_edges = [
+        {**edge, "edge_kind": edge.get("edge_kind", "CONTRACT_COMPATIBILITY")}
+        for edge in edges + dependency_edges if isinstance(edge, Mapping)
+    ]
 
     indexed: dict[tuple[str, str, str], list[Mapping[str, Any]]] = {}
     for binding in bindings:
@@ -120,7 +221,7 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
 
     # Contract edges are handoff hypotheses, never execution receipts.
     handoffs = []
-    for edge in edges:
+    for edge in all_edges:
         provider = edge.get("provider_manifest") or {}
         consumer = edge.get("consumer_manifest") or {}
         provider_bindings = provider.get("artifact_bindings", [])
@@ -137,7 +238,11 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
         source_checkout_resolved = bool(all_bindings) and all(
             item.get("source_repository_checkout_resolved") is True for item in all_bindings
         )
-        if all_bound and source_revision_matches_current_checkout:
+        execution_evidence = _matching_execution_evidence(edge)
+        execution_verified = execution_evidence is not None
+        if execution_verified:
+            handoff_status = "EXECUTION_VERIFIED_PINNED_ARTIFACTS"
+        elif all_bound and source_revision_matches_current_checkout:
             handoff_status = "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED"
         elif all_bound and source_checkout_resolved:
             handoff_status = "ARTIFACTS_BOUND_SOURCE_REVISION_NOT_CURRENT_CHECKOUT"
@@ -146,6 +251,7 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
         else:
             handoff_status = "CONTRACT_HYPOTHESIS_WITH_UNBOUND_ARTIFACTS"
         handoffs.append({
+            "edge_kind": edge.get("edge_kind", "CONTRACT_COMPATIBILITY"),
             "provider_identity": edge.get("provider_identity"),
             "provider_repository": edge.get("provider_repository"),
             "provider_revision": edge.get("provider_revision"),
@@ -160,7 +266,8 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
             "matched_fields": edge.get("matched_fields", []),
             "preserved_invariants": edge.get("preserved_invariants", []),
             "status": handoff_status,
-            "execution_verified": False,
+            "execution_verified": execution_verified,
+            "execution_evidence": execution_evidence,
             "source_revision_matches_current_checkout": source_revision_matches_current_checkout,
             "source_repository_checkout_resolved": source_checkout_resolved,
             "provider_artifact_statuses": provider_statuses,
@@ -181,7 +288,7 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
                     "repository": repository, "identity": identity,
                     "incoming_handoffs": 0, "outgoing_handoffs": 0,
                 }
-    for edge in edges:
+    for edge in all_edges:
         for side in ("provider", "consumer"):
             identity = edge.get(f"{side}_identity")
             repository = edge.get(f"{side}_repository")
@@ -204,6 +311,9 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
         "artifact_binding_count": len(bindings),
         "unbound_artifact_binding_count": sum(x.get("status") not in BOUND_STATUSES for x in bindings if isinstance(x, Mapping)),
         "candidate_handoff_count": len(handoffs),
+        "contract_edge_count": len(edges),
+        "declared_dependency_count": len(dependency_edges),
+        "execution_verified_handoff_count": sum(1 for item in handoffs if item["execution_verified"]),
         "isolated_manifest_identities": [
             {"repository": repository, "identity": identity}
             for (repository, identity), node in sorted(manifest_nodes.items())
