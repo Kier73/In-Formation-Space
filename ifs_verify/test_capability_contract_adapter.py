@@ -90,6 +90,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             "type": "object",
             "required": ["circuit_id", "certificate_digest"],
         }
+        reseal(data)
         adapted = adapt_envelope(data)
         output = adapted["output_contract"]
         self.assertEqual(
