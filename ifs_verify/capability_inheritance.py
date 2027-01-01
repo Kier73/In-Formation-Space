@@ -650,17 +650,21 @@ def verify_payload_against_contract(
         raise CapabilityProtocolError("payload must be a JSON object")
     if enforce_zero_float and contains_float(payload):
         raise CapabilityProtocolError("payload violates zero_float invariant")
-    expected_schema = contract["schema"]
+    view = _contract_view(contract, is_output=is_output, label="payload contract")
+    expected_schema = view["schema"]
     if payload.get("schema") != expected_schema:
         raise CapabilityProtocolError(
             f"payload schema mismatch: expected {expected_schema!r}, got {payload.get('schema')!r}"
         )
     field_key = "provided_fields" if is_output else "required_fields"
-    field_types = contract["field_types"]
-    for fname in contract[field_key]:
+    field_types = view["field_types"]
+    nullable_fields = set(view["nullable_fields"])
+    for fname in view[field_key]:
         if fname not in payload:
             raise CapabilityProtocolError(f"payload missing contract field {fname!r}")
         val = payload[fname]
+        if val is None and fname in nullable_fields:
+            continue
         expected_type = field_types[fname]
         if expected_type == "int":
             if type(val) is not int:
