@@ -34,7 +34,7 @@ The programme separates four objects:
 
 Exact current source revisions:
 - E-CPU: 92c5c98e32bc7db11addc2de39bc6f36826cd298
-- VL-MATH: 2c5619af4d6d7fbb7639fda333b6c36a7993117f
+- VL-MATH: 56edcafed264b1127bc5aadd744ce84e36dbc225
 - VGI: 78e8e189f83ac610e090a589bff785ec3cfcec65
 
 The source revisions above identify the current research branches, not merged
@@ -114,9 +114,10 @@ these boundaries.
 - VGI adapter: https://github.com/Kier73/Virtual-Ground-Interpreter/pull/39
 
 The VGI active interpreter test workflow passed on the adapter branch.
-VL-MATH Lean CI and its Python exact-kernel workflow passed on the formalization
-branch. E-CPU's full verification workflow is being rerun after repair of an
-existing test-collection defect in the repository's Markdown conformance
-utility; package build has passed. The broader repository conformance gate
-still reports substantial pre-existing documentation/invariant debt and is
-being kept distinct from the focused relational-scattering tests.
+The initial VL-MATH Lean CI and Python exact-kernel workflows passed; a new
+Lean build is running for the added conjugacy/fixed-point-count theorem.
+E-CPU's full verification workflow is running after repair of an existing
+test-collection defect in the repository's Markdown conformance utility;
+package build has passed. The broader repository conformance gate previously
+reported substantial pre-existing documentation/invariant debt and remains
+distinct from the focused relational-scattering tests.
