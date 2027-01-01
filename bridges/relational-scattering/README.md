@@ -1,0 +1,106 @@
+# Relational Scattering Computation
+
+**Research coordination bridge · 2027-01-01**
+
+This bridge coordinates the first Relational Scattering Computation experiment
+across E-CPU and VL-MATH. It is a research index and contract map, not a claim
+that the proposed architecture has been physically realized.
+
+## Central question
+
+Can a system discover and navigate computational capacity already present in
+a composition of information-bearing relations, then translate exact or
+bounded observations into symbolic operations without hiding the cost of
+observation, decoding, storage or verification?
+
+The programme separates four objects:
+
+1. **Ground:** the declared state space and its semantic distinctions.
+2. **Path:** an ordered set of admissible relations between states or observers.
+3. **Observation:** evidence about a path, including coverage, uncertainty and
+   provenance.
+4. **Interpreter:** the operation that turns observations into a symbolic
+   description or a next navigation decision.
+
+## Current implementation anchors
+
+| Repository | Artifact | Role |
+|---|---|---|
+| E-CPU | mailcpu/latent_path_capacity.py | Recognizes a finite affine law across opaque path realizers; full-domain verification and snapshot-scoped evidence. |
+| E-CPU | mailcpu/relational_scattering.py | Composes finite path relations; separates semantic Ground identity from path evidence; checks reversibility. |
+| E-CPU | functional_spectral_moments / decode_cycle_profile | Exact trace moments and Mobius inversion recover cycle-length counts for a finite deterministic transition map. |
+| VL-MATH | VLMath/Core/RelationalScattering.lean | Proves generic path-composition associativity, identity, injectivity and bijectivity laws. |
+| VGI | virtual_ground_interpreter/ | Candidate execution boundary for translating admitted finite transition descriptions into typed interpreter operations. |
+
+Exact current source revisions:
+- E-CPU: 3c7e209fb5bc9e4dfd0dc4bb60697209a43fee38
+- VL-MATH: 2c5619af4d6d7fbb7639fda333b6c36a7993117f
+
+The source revisions above identify the current research branches, not merged
+mainline releases. Review and CI status must be checked independently.
+
+## Spectral-to-symbolic seed
+
+For a deterministic map \(f:X\to X\) on a finite Ground, define the
+functional-graph adjacency matrix by \(A_{ij}=1\) exactly when \(f(i)=j\).
+Then
+
+\[
+\operatorname{tr}(A^k)=|\{x\in X:f^k(x)=x\}|.
+\]
+
+The trace moments are exact integers. Möbius inversion recovers the number of
+cycles of each length. This is a useful example of a spectral representation
+that can be translated into symbolic structure without floating-point
+eigenvalue estimation.
+
+The recovered cycle profile is intentionally incomplete: it does not recover
+transient trees, state labels, or the full transition table. It is an invariant
+for a particular question, not a lossless description of the whole system.
+
+## Evidence and cost discipline
+
+Every experiment should account separately for:
+
+- source acquisition and path observation;
+- calibration and uncertainty;
+- number of observations and domain coverage;
+- transformation/composition work;
+- representation and decoder complexity;
+- certificate verification;
+- memory and persistence;
+- physical propagation time versus logical navigation time.
+
+A materialized composite lookup table may amortize repeated stage evaluation,
+but its construction and storage are costs. A spectral invariant may answer a
+specific structural question with less information than the full transition
+table, but it cannot be treated as a complete program description.
+
+## Next experiments
+
+1. **Typed partial relations:** model unknown, ambiguous and refused outcomes,
+   rather than forcing every path into a total deterministic function.
+2. **Product Grounds and joins:** compose independent observer views and test
+   whether their joint information resolves distinctions neither view can
+   resolve alone.
+3. **Observer projections:** measure what each observer can distinguish and
+   formalize the information lost under quotienting.
+4. **VGI adapter:** translate only a verified finite relation into the VGI
+   transition-system contract; preserve source digest, Ground identity,
+   coverage and refusal states.
+5. **Spectral family:** test which invariants survive state relabeling,
+   representation changes and controlled perturbations; keep exact and
+   approximate evidence types separate.
+6. **Resource comparison:** compare explicit execution, cached composition,
+   symbolic navigation and partial-observation inference under equal accounting.
+
+## Claim-status rule
+
+A passing finite test suite establishes only the tested implementation
+behavior. A Lean theorem establishes only its formal statement and imported
+assumptions. A simulated path is not a physical path. A physical measurement
+is not an authorized state transition. An exact invariant is not necessarily
+a complete encoding.
+
+The objective is to discover useful computational capacity while preserving
+these boundaries.
