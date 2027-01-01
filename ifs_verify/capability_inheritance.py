@@ -501,8 +501,13 @@ def validate_capability_envelope(
     return dict(envelope)
 
 
-def validate_dependency_dag(envelopes: Mapping[str, Mapping[str, Any]]) -> list[str]:
-    """Topologically order capabilities while detecting cycles, missing deps, and pin drift."""
+def validate_dependency_dag(
+    envelopes: Mapping[str, Mapping[str, Any]],
+    *,
+    allow_missing_dependencies: bool = False,
+    unresolved_dependencies: list[dict[str, str]] | None = None,
+) -> list[str]:
+    """Topologically order capabilities; optionally retain unresolved edges for observation."""
     visiting: set[str] = set()
     visited: set[str] = set()
     order: list[str] = []
@@ -517,6 +522,10 @@ def validate_dependency_dag(envelopes: Mapping[str, Mapping[str, Any]]) -> list[
         for dep in env["dependencies"]:
             dep_id = dep["identity"]
             if dep_id not in envelopes:
+                if allow_missing_dependencies:
+                    if unresolved_dependencies is not None:
+                        unresolved_dependencies.append({"capability": cid, "dependency": dep_id})
+                    continue
                 raise CapabilityProtocolError(f"missing dependency {dep_id!r} required by {cid!r}")
             dep_env = envelopes[dep_id]
             if not satisfies_version_constraint(dep_env["version"], dep["version_constraint"]):
@@ -982,6 +991,7 @@ class CapabilityExchangeHub:
     def __init__(self) -> None:
         self._records: dict[tuple[str, str], PeerCapabilityRecord] = {}
         self.rejected: list[dict[str, str]] = []
+        self.unresolved_dependencies: list[dict[str, str]] = []
 
     def ingest_envelope_file(
         self,
@@ -996,7 +1006,7 @@ class CapabilityExchangeHub:
             validated = validate_capability_envelope(
                 doc,
                 artifact_root=repo_root.resolve(),
-                require_verified_evidence=True,
+                require_verified_evidence=strict,
             )
             rec = PeerCapabilityRecord(
                 envelope=validated,
@@ -1030,8 +1040,13 @@ class CapabilityExchangeHub:
                     discovered.append(rec)
         # Verify dependency DAG acyclicity across latest version of every ingested capability.
         latest_by_id = {rec.identity: rec.envelope for rec in self.latest_records()}
+        self.unresolved_dependencies = []
         if latest_by_id:
-            validate_dependency_dag(latest_by_id)
+            validate_dependency_dag(
+                latest_by_id,
+                allow_missing_dependencies=not strict,
+                unresolved_dependencies=self.unresolved_dependencies,
+            )
         return discovered
 
     def latest_records(self) -> list[PeerCapabilityRecord]:
@@ -1132,6 +1147,8 @@ class CapabilityExchangeHub:
             "edges": edges,
             "node_count": len(nodes),
             "nodes": nodes,
+            "unresolved_dependencies": list(self.unresolved_dependencies),
+            "unresolved_dependency_count": len(self.unresolved_dependencies),
             "schema": "ifs.capability-compatibility-graph.v1",
         }
         graph["graph_digest"] = canonical_sha256(graph)
