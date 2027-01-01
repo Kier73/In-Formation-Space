@@ -115,6 +115,8 @@ def validate_cell_surface(root: Path, *, source_repository: str, source_revision
     }
     if digest_payload(_summary_payload(summary), size=32) != summary.get("surface_digest"):
         raise CellSurfaceError("surface_digest mismatch")
+    if mcp.get("cell_id") != agent.get("cell_id"):
+        raise CellSurfaceError("MCP card cell_id does not match agent card")
 
     expected_refs = {
         "agent_descriptor_digest": agent.get("descriptor_digest"),
@@ -137,10 +139,44 @@ def validate_cell_surface(root: Path, *, source_repository: str, source_revision
         if proof_policy.get(key) != expected_refs[key]:
             raise CellSurfaceError(f"agent proof_policy cross-reference mismatch for {key}")
 
-    for index, event in enumerate(feed.get("events", [])):
+    feed_events = feed.get("events")
+    if not isinstance(feed_events, list):
+        raise CellSurfaceError("feed events must be a list")
+    observed_events: dict[str, list[Mapping[str, Any]]] = {}
+    for index, event in enumerate(feed_events):
         if not isinstance(event, Mapping):
             raise CellSurfaceError(f"feed event {index} must be an object")
         _verify_digest(event, "event_digest", size=16)
+        event_type = event.get("type")
+        if isinstance(event_type, str):
+            observed_events.setdefault(event_type, []).append(event)
+    expected_events = {
+        "cell_descriptor_generated": {
+            "cell_id": agent.get("cell_id"),
+            "descriptor_digest": agent.get("descriptor_digest"),
+        },
+        "proof_index_generated": {
+            "index_digest": proofs.get("index_digest"),
+            "proof_count": proofs.get("proof_count"),
+        },
+        "artifact_index_generated": {
+            "index_digest": artifacts.get("index_digest"),
+            "artifact_count": artifacts.get("artifact_count"),
+        },
+        "capability_atlas_generated": {
+            "atlas_digest": atlas.get("atlas_digest"),
+            "source_surface_count": atlas.get("source_surface_count"),
+        },
+        "agent_continuity_architecture_generated": {
+            "architecture_digest": architecture.get("architecture_digest"),
+            "node_count": architecture.get("node_count"),
+            "edge_count": architecture.get("edge_count"),
+        },
+    }
+    for event_type, expected_payload in expected_events.items():
+        matches = observed_events.get(event_type, [])
+        if len(matches) != 1 or matches[0].get("payload") != expected_payload:
+            raise CellSurfaceError(f"feed event does not bind current descriptor: {event_type}")
 
     for edge in cells.get("edges", []):
         if not isinstance(edge, Mapping):
@@ -154,11 +190,10 @@ def validate_cell_surface(root: Path, *, source_repository: str, source_revision
     capabilities = runtime.get("capabilities")
     artifact_rows = artifacts.get("artifacts")
     proof_rows = proofs.get("proofs")
-    feed_events = feed.get("events")
     if not isinstance(capabilities, list):
         raise CellSurfaceError("runtime capability atlas must contain a capabilities list")
-    if not isinstance(artifact_rows, list) or not isinstance(proof_rows, list) or not isinstance(feed_events, list):
-        raise CellSurfaceError("artifact, proof, and feed collections must be lists")
+    if not isinstance(artifact_rows, list) or not isinstance(proof_rows, list):
+        raise CellSurfaceError("artifact and proof collections must be lists")
     if int(runtime.get("capability_count", len(capabilities))) != len(capabilities):
         raise CellSurfaceError("runtime capability count does not match capability rows")
     if int(artifacts.get("artifact_count", -1)) != len(artifact_rows):
