@@ -337,7 +337,7 @@ def _validate_resource_requirements(resources: Mapping[str, Any]) -> None:
     if type(wall_seconds) is not int or wall_seconds <= 0:
         raise CapabilityProtocolError("resource_requirements.max_wall_seconds must be a positive int")
     network_policy = resources.get("network_policy")
-    if network_policy not in {"none", "loopback_only", "allowlisted_http_range", "allowlisted_https_range"}:
+    if not isinstance(network_policy, str) or network_policy not in {"none", "loopback_only", "allowlisted_http_range", "allowlisted_https_range"}:
         raise CapabilityProtocolError("resource_requirements.network_policy is unsupported")
     transferred = resources.get("max_bytes_transferred")
     if transferred is not None and (type(transferred) is not int or transferred <= 0):
