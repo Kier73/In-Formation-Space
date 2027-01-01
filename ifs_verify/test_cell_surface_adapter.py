@@ -45,22 +45,40 @@ def fixture(root: Path) -> None:
         "artifact_count": 1,
         "artifacts": [{"claim_class": "proof_bearing_artifact", "artifact_id": "artifact-1"}],
     }, "index_digest")
+    capability_rows = [{
+        "capability_id": "compute.byte_task_runtime",
+        "subsystem": "runtime",
+        "input_keys": ["payload"],
+        "proof_keys": ["proof"],
+        "tags": ["byte", "proof"],
+        "purpose_digest": "purpose-1",
+    }]
+    source_rows = [{"source_ref": "src/runtime.py", "file_digest": "source-digest-1"}]
     atlas_payload = {
         "schema": "intelligent_emulation.system_capability_atlas.v1",
+        "generated_at": "2026-12-31T00:00:00Z",
+        "public_safe": True,
+        "scan_summary": {"file_count": 1, "indexed_file_count": 1},
+        "subsystems": [],
         "runtime_capabilities": {
+            "status": "ok",
             "capability_count": 1,
-            "capabilities": [{
-                "capability_id": "compute.byte_task_runtime",
-                "subsystem": "runtime",
-                "input_keys": ["payload"],
-                "proof_keys": ["proof"],
-                "tags": ["byte", "proof"],
-                "purpose_digest": "purpose-1",
-            }],
+            "capabilities": capability_rows,
+            "capability_basis_digest": digest_payload(capability_rows),
         },
-        "source_surface_count": 9,
+        "source_surfaces": source_rows,
+        "source_surface_count": 1,
     }
-    atlas = sealed(atlas_payload, "atlas_digest")
+    atlas_basis = {
+        "schema": atlas_payload["schema"],
+        "generated_at": atlas_payload["generated_at"],
+        "public_safe": atlas_payload["public_safe"],
+        "scan_summary": atlas_payload["scan_summary"],
+        "subsystems": atlas_payload["subsystems"],
+        "runtime_capability_digest": atlas_payload["runtime_capabilities"]["capability_basis_digest"],
+        "source_surface_digests": ["source-digest-1"],
+    }
+    atlas = {**atlas_payload, "atlas_digest": digest_payload(atlas_basis)}
     architecture_payload = {
         "schema": "intelligent_emulation.agent_continuity_architecture.v1",
         "node_count": 2,
@@ -80,7 +98,7 @@ def fixture(root: Path) -> None:
         ("cell_descriptor_generated", {"cell_id": "cell0_test", "descriptor_digest": agent["descriptor_digest"]}),
         ("proof_index_generated", {"index_digest": proofs["index_digest"], "proof_count": 1}),
         ("artifact_index_generated", {"index_digest": artifacts["index_digest"], "artifact_count": 1}),
-        ("capability_atlas_generated", {"atlas_digest": atlas["atlas_digest"], "source_surface_count": 9}),
+        ("capability_atlas_generated", {"atlas_digest": atlas["atlas_digest"], "source_surface_count": 1}),
         ("agent_continuity_architecture_generated", {
             "architecture_digest": architecture["architecture_digest"],
             "node_count": 2,
@@ -121,7 +139,7 @@ def fixture(root: Path) -> None:
         "public_refs": {},
         "proof_count": 1,
         "artifact_count": 1,
-        "source_surface_count": 9,
+        "source_surface_count": 1,
         "runtime_capability_count": 1,
     }
     agent["proof_policy"] = {
@@ -182,7 +200,7 @@ class CellSurfaceAdapterTests(unittest.TestCase):
             path = root / "system/capability_atlas.json"
             import json
             atlas = json.loads(path.read_text(encoding="utf-8"))
-            atlas["runtime_capabilities"]["capabilities"][0]["capability_id"] = "tampered.capability"
+            atlas["source_surfaces"][0]["file_digest"] = "tampered.digest"
             path.write_text(json.dumps(atlas), encoding="utf-8")
             with self.assertRaisesRegex(CellSurfaceError, "atlas_digest mismatch"):
                 validate_cell_surface(
