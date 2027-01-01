@@ -229,9 +229,19 @@ class CellSurfaceAdapterTests(unittest.TestCase):
             payload = {key: value for key, value in agent.items() if key != "descriptor_digest"}
             agent["descriptor_digest"] = digest_payload(payload)
             path.write_text(json.dumps(agent), encoding="utf-8")
+            feed_path = root / "feed.json"
+            feed = json.loads(feed_path.read_text(encoding="utf-8"))
+            feed_event = feed["events"][0]
+            feed_event["payload"]["descriptor_digest"] = agent["descriptor_digest"]
+            event_payload = {key: value for key, value in feed_event.items() if key != "event_digest"}
+            feed_event["event_digest"] = digest_payload(event_payload, size=16)
+            feed_payload = {key: value for key, value in feed.items() if key != "feed_digest"}
+            feed["feed_digest"] = digest_payload(feed_payload)
+            feed_path.write_text(json.dumps(feed), encoding="utf-8")
             summary_path = root / "cell_surface_summary.json"
             summary = json.loads(summary_path.read_text(encoding="utf-8"))
             summary["agent_descriptor_digest"] = agent["descriptor_digest"]
+            summary["feed_digest"] = feed["feed_digest"]
             summary_payload = {key: value for key, value in summary.items() if key != "surface_digest"}
             summary["surface_digest"] = digest_payload(summary_payload)
             summary_path.write_text(json.dumps(summary), encoding="utf-8")
