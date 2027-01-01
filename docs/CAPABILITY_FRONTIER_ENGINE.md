@@ -173,3 +173,12 @@ The parallel contract graph no longer emits an edge merely because an empty set 
 Each edge records its `match_basis` and whether its schema identity is `GENERIC` (for example, `vl.contract.v1`) or `EXPLICIT_OR_DERIVED`. Generic schema IDs alone never establish compatibility. An empty-input, empty-invariant contract is a valid producer/consumer contract, but it does not create an arbitrary connection to every other capability.
 
 These edges remain hypotheses, with `execution_verified=false`. This refinement reduces false-positive connectivity while retaining meaningful invariant-only handoffs where a provider explicitly guarantees the invariant a consumer requires.
+
+
+## Zero-input and void-output capability contracts
+
+Strict typed contracts now permit an explicitly declared empty `required_fields` list or empty `provided_fields` list. This represents a genuine zero-input operation or a void/side-effect operation; schema identity, media type, field-type mapping, top-level invariants, provenance, artifact binding, and verification evidence remain required.
+
+An empty required-field set is not evidence of a handoff. The strict composition checker now requires at least one required field or required invariant before connecting a provider to a consumer. The parallel contract adapter applies the same rule. Invariant-only handoffs remain possible when the provider explicitly guarantees every invariant the consumer requires.
+
+This removes an arbitrary non-empty-field restriction without reintroducing the empty-subset false-positive problem.
