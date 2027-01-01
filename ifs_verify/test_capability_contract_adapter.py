@@ -345,6 +345,51 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         self.assertFalse(edge["execution_verified"])
 
 
+    def test_contract_graph_rejects_empty_subset_edges_with_generic_schema(self):
+        provider = envelope()
+        provider["identity"] = "demo.provider"
+        provider["output_contract"]["schema"] = "vl.contract.v1"
+        provider["provenance"].pop("envelope_sha256")
+        provider["provenance"]["envelope_sha256"] = digest(provider)
+        consumer = envelope()
+        consumer["identity"] = "demo.consumer"
+        consumer["input_contract"] = {
+            "schema": "vl.contract.v1",
+            "type": "object",
+            "properties": {"optional": {"type": "string"}},
+            "required": [],
+        }
+        consumer["provenance"].pop("envelope_sha256")
+        consumer["provenance"]["envelope_sha256"] = digest(consumer)
+        graph = build_contract_compatibility_graph([provider, consumer])
+        self.assertEqual(graph["candidate_edge_count"], 0)
+
+    def test_contract_graph_can_match_explicit_invariants_without_required_fields(self):
+        provider = envelope()
+        provider["identity"] = "demo.provider"
+        provider["output_contract"]["schema"] = "vl.contract.v1"
+        provider["output_contract"]["guaranteed_invariants"] = ["exact_result"]
+        provider["provenance"].pop("envelope_sha256")
+        provider["provenance"]["envelope_sha256"] = digest(provider)
+        consumer = envelope()
+        consumer["identity"] = "demo.consumer"
+        consumer["input_contract"] = {
+            "schema": "vl.contract.v1",
+            "type": "object",
+            "properties": {"optional": {"type": "string"}},
+            "required": [],
+            "required_invariants": ["exact_result"],
+        }
+        consumer["provenance"].pop("envelope_sha256")
+        consumer["provenance"]["envelope_sha256"] = digest(consumer)
+        graph = build_contract_compatibility_graph([provider, consumer])
+        self.assertEqual(graph["candidate_edge_count"], 1)
+        edge = graph["edges"][0]
+        self.assertEqual(edge["match_basis"], ["required_invariants"])
+        self.assertEqual(edge["schema_identity_quality"], "GENERIC")
+        self.assertEqual(edge["matched_fields"], [])
+        self.assertFalse(edge["execution_verified"])
+
     def test_contract_graph_does_not_infer_output_guarantees_from_envelope_invariants(self):
         provider = envelope()
         provider["identity"] = "demo.provider"
