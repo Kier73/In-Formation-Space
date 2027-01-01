@@ -810,12 +810,12 @@ class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
             },
             "required": ["result", "note"],
         }
-        envelope["source_repository"] = "Kier73/R-CPU"
+        envelope["source_repository"] = "Structural-Vision-main"
         envelope["source_revision"] = "c" * 40
         envelope["provenance"] = {
-            "author": "R-CPU",
+            "publisher": "Structural-Vision-main",
             "digest_algorithm": "sha256",
-            "source_repository": "Kier73/R-CPU",
+            "source_repository": "Structural-Vision-main",
             "source_revision": "c" * 40,
         }
         envelope = seal_capability_envelope(envelope)
