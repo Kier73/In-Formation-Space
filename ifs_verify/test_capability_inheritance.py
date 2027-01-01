@@ -833,6 +833,7 @@ class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("may be null", reason)
 
+        nullable_consumer = copy.deepcopy(nonnullable_consumer)
         nullable_consumer["properties"]["note"]["type"] = ["string", "null"]
         ok, reason = _contracts_compose(provider, nullable_consumer, {"zero_float"})
         self.assertTrue(ok, reason)
