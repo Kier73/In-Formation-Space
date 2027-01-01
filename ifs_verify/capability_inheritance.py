@@ -1692,7 +1692,7 @@ class CapabilityExchangeHub:
         proof_bytes_total = 0
         for idx, rec in enumerate(plan.stages):
             env = rec.envelope
-            zero_float = "zero_float" in env["invariants"] or bool(env["compatibility"].get("zero_float_wire"))
+            zero_float = "zero_float" in _invariant_ids(env["invariants"]) or bool(env["compatibility"].get("zero_float_wire"))
             verify_payload_against_contract(
                 current,
                 env["input_contract"],
