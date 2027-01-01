@@ -27,6 +27,8 @@ from ifs_verify.capability_inheritance import (
     _normalized_resource_requirements,
     validate_dependency_dag,
     _contracts_compose,
+    _contract_view,
+    verify_payload_against_contract,
     write_canonical_json_lf,
 )
 from ifs_verify.cdcl_rup_solver import (
@@ -764,6 +766,89 @@ class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
         self.assertEqual(profile["max_time_ms"], 2_000)
         self.assertTrue(profile["network_required"])
         self.assertEqual(profile["max_bytes_transferred"], 4_096)
+
+    def test_json_schema_contracts_and_commit_bound_provenance_are_admitted(self) -> None:
+        envelope = self._native_envelope()
+        envelope["input_contract"] = {
+            "schema": "vl.contract.v1",
+            "type": "object",
+            "properties": {
+                "input": {"type": "integer"},
+                "optional_note": {"type": ["string", "null"]},
+            },
+            "required": ["input"],
+        }
+        envelope["output_contract"] = {
+            "schema": "vl.contract.v1",
+            "type": "object",
+            "properties": {
+                "result": {"type": "integer"},
+                "note": {"type": ["string", "null"]},
+            },
+            "required": ["result", "note"],
+        }
+        envelope["provenance"] = {
+            "author": "R-CPU",
+            "digest_algorithm": "sha256",
+            "source_repository": "Kier73/R-CPU",
+            "source_revision": "c" * 40,
+        }
+        envelope = seal_capability_envelope(envelope)
+        validated = validate_capability_envelope(envelope, require_verified_evidence=True)
+        self.assertEqual(validated, envelope)
+
+        input_view = _contract_view(envelope["input_contract"], is_output=False)
+        output_view = _contract_view(envelope["output_contract"], is_output=True)
+        self.assertEqual(input_view["media_type"], "application/json")
+        self.assertEqual(input_view["required_fields"], ["input"])
+        self.assertEqual(input_view["field_types"]["input"], "int")
+        self.assertIn("optional_note", input_view["nullable_fields"])
+        self.assertIn("note", output_view["nullable_fields"])
+
+        verify_payload_against_contract(
+            {"schema": "vl.contract.v1", "input": 7},
+            envelope["input_contract"],
+            is_output=False,
+        )
+        verify_payload_against_contract(
+            {"schema": "vl.contract.v1", "result": 9, "note": None},
+            envelope["output_contract"],
+            is_output=True,
+        )
+
+    def test_json_schema_handoff_rejects_nullable_provider_for_nonnullable_consumer(self) -> None:
+        provider = {
+            "schema": "vl.contract.v1",
+            "type": "object",
+            "properties": {"result": {"type": "integer"}, "note": {"type": ["string", "null"]}},
+            "required": ["result", "note"],
+        }
+        nonnullable_consumer = {
+            "schema": "vl.contract.v1",
+            "type": "object",
+            "properties": {"result": {"type": "integer"}, "note": {"type": "string"}},
+            "required": ["result", "note"],
+        }
+        ok, reason = _contracts_compose(provider, nonnullable_consumer, {"zero_float"})
+        self.assertFalse(ok)
+        self.assertIn("may be null", reason)
+
+        nullable_consumer["properties"]["note"]["type"] = ["string", "null"]
+        ok, reason = _contracts_compose(provider, nullable_consumer, {"zero_float"})
+        self.assertTrue(ok, reason)
+
+    def test_json_schema_number_type_is_rejected_under_zero_float_contracts(self) -> None:
+        envelope = self._native_envelope()
+        envelope["input_contract"] = {
+            "schema": "vl.contract.v1",
+            "type": "object",
+            "properties": {"measurement": {"type": "number"}},
+            "required": ["measurement"],
+        }
+        envelope["provenance"].pop("envelope_sha256", None)
+        envelope = seal_capability_envelope(envelope)
+        with self.assertRaisesRegex(CapabilityProtocolError, "number"):
+            validate_capability_envelope(envelope, require_verified_evidence=True)
 
     def test_native_vl_evidence_rejects_failed_or_incomplete_suites(self) -> None:
         envelope = self._native_envelope()
