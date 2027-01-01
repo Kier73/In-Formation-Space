@@ -1121,7 +1121,13 @@ def _execute_envelope_directly(
 
 
 def _check_runtime_invariants(envelope: Mapping[str, Any], output: Mapping[str, Any]) -> None:
-    invariants = set(envelope["invariants"]) | set(_contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"])
+    declarations = envelope["invariants"]
+    invariants = _invariant_ids(declarations) | set(
+        _contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"]
+    )
+    for declaration in declarations:
+        if isinstance(declaration, Mapping):
+            _evaluate_structured_invariant(declaration, output)
     if "zero_float" in invariants and contains_float(output):
         raise CapabilityProtocolError("runtime invariant violated: zero_float")
     if "independent_vl64_verified" in invariants and (
