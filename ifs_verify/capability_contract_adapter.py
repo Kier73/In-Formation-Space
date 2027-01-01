@@ -256,15 +256,27 @@ def build_contract_compatibility_graph(envelopes: list[Mapping[str, Any]]) -> di
             if out["schema"] != inp["schema"] or out["media_type"] != inp["media_type"]:
                 continue
             required = set(inp["required_fields"])
-            if not required.issubset(provided):
+            required_invariants = set(inp["required_invariants"])
+            # Empty-subset compatibility is mathematically true but semantically
+            # useless: a generic JSON contract with no required fields or
+            # invariants must not connect every peer to every other peer.
+            if not required and not required_invariants:
                 continue
-            if not set(inp["required_invariants"]).issubset(guaranteed):
+            if not provided or not required.issubset(provided):
+                continue
+            if not required_invariants.issubset(guaranteed):
                 continue
             if any(
                 inp["field_types"].get(name) not in {"any", out["field_types"].get(name)}
                 for name in required
             ):
                 continue
+            match_basis = []
+            if required:
+                match_basis.append("required_fields")
+            if required_invariants:
+                match_basis.append("required_invariants")
+            generic_schemas = {"vl.contract.v1", "json-schema", "application/json"}
             edge = {
                 "provider_identity": provider["identity"],
                 "provider_repository": provider["source_repository"],
@@ -275,8 +287,10 @@ def build_contract_compatibility_graph(envelopes: list[Mapping[str, Any]]) -> di
                 "consumer_revision": consumer["source_revision"],
                 "consumer_envelope_sha256": consumer["source_envelope_sha256"],
                 "schema": out["schema"],
+                "schema_identity_quality": "GENERIC" if out["schema"] in generic_schemas else "EXPLICIT_OR_DERIVED",
+                "match_basis": match_basis,
                 "matched_fields": sorted(required),
-                "preserved_invariants": sorted(set(inp["required_invariants"])),
+                "preserved_invariants": sorted(required_invariants),
                 "status": "CONTRACT_COMPATIBLE_ONLY",
                 "execution_verified": False,
             }
