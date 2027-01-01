@@ -866,6 +866,8 @@ def _contracts_compose(
     guaranteed_invariants: set[str],
 ) -> tuple[bool, str]:
     """Check exact typed contract and invariant compatibility `prev_out -> next_in`."""
+    prev_out = _contract_view(prev_out, is_output=True, label="provider output contract")
+    next_in = _contract_view(next_in, is_output=False, label="consumer input contract")
     if prev_out["schema"] != next_in["schema"]:
         return False, f"schema mismatch ({prev_out['schema']} != {next_in['schema']})"
     if prev_out["media_type"] != next_in["media_type"]:
@@ -877,11 +879,15 @@ def _contracts_compose(
         return False, f"missing required fields: {sorted(missing)}"
     prev_types = prev_out["field_types"]
     next_types = next_in["field_types"]
+    prev_nullable = set(prev_out["nullable_fields"])
+    next_nullable = set(next_in["nullable_fields"])
     for fname in sorted(required):
         t_out = prev_types.get(fname)
         t_in = next_types.get(fname)
         if t_in != "any" and t_out != t_in:
             return False, f"field {fname!r} type mismatch ({t_out} -> {t_in})"
+        if fname in prev_nullable and fname not in next_nullable:
+            return False, f"field {fname!r} may be null but consumer requires a non-null value"
     req_invs = set(next_in["required_invariants"])
     # A zero-input, zero-invariant contract is valid, but it does not establish
     # a provider/consumer relationship by itself. Avoid the empty-subset trap.
