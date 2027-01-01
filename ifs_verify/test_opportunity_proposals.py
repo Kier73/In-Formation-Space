@@ -90,5 +90,27 @@ class OpportunityProposalTests(unittest.TestCase):
         self.assertFalse(any(item["kind"] == "SOURCE_EVIDENCE_BINDING_BACKLOG" for item in result["proposals"]))
 
 
+
+    def test_execution_verified_handoff_is_not_reissued_as_candidate(self):
+        audit = self.fixture()
+        handoff = audit["candidate_handoffs"][0]
+        handoff["edge_kind"] = "DECLARED_DEPENDENCY"
+        handoff["status"] = "EXECUTION_VERIFIED_PINNED_ARTIFACTS"
+        handoff["execution_verified"] = True
+        handoff["execution_evidence"] = {
+            "workflow_run_id": 12345,
+            "workflow_run_url": "https://github.com/Kier73/B/actions/runs/12345",
+            "test_suite": "tests/test_bridge.py",
+            "test_case": "test_provider_to_consumer",
+        }
+        result = propose_opportunities(audit)
+        proposal = next(item for item in result["proposals"] if item["kind"] == "CONTRACT_HANDOFF_EVALUATION")
+        self.assertEqual(proposal["state"], "EXECUTION_VERIFIED")
+        self.assertEqual(proposal["priority"], "P0")
+        self.assertTrue(proposal["evidence"]["execution_verified"])
+        self.assertEqual(proposal["evidence"]["edge_kind"], "DECLARED_DEPENDENCY")
+        self.assertEqual(proposal["evidence"]["execution_evidence"]["workflow_run_id"], 12345)
+        self.assertEqual(proposal["required_next_evidence"], [])
+
 if __name__ == "__main__":
     unittest.main()
