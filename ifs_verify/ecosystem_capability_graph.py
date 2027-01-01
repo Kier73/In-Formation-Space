@@ -460,13 +460,41 @@ def main() -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(snapshot, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     append_frontier_log(args.log, snapshot)
+    artifact_binding_failures = [
+        {
+            "repository": item.get("repository"),
+            "identity": item.get("identity"),
+            "manifest_path": item.get("manifest_path"),
+            "path": item.get("path"),
+            "entrypoint": item.get("entrypoint"),
+            "status": item.get("status"),
+            "details": item.get("details", []),
+            "expected_sha256": item.get("expected_sha256"),
+            "observed_sha256": item.get("observed_sha256"),
+        }
+        for item in contract_graph.get("artifact_bindings", [])
+        if item.get("status") not in {"BOUND", "BOUND_MODULE_CALLABLE", "BOUND_SUPPORT_ARTIFACT"}
+    ]
+    refusal_details = [
+        {
+            "identity": item.get("identity"),
+            "reason": item.get("reason"),
+            "repository": (item.get("manifest") or {}).get("repository"),
+            "manifest_path": (item.get("manifest") or {}).get("path"),
+        }
+        for item in contract_graph.get("refused", [])
+    ]
     print(json.dumps({
         "metrics": snapshot["metrics"],
+        "strict_discovery": snapshot["strict_discovery"],
+        "quarantined": snapshot["quarantined"],
         "contract_graph": {
             "adapted_count": contract_graph.get("adapted_count", 0),
             "refused_count": contract_graph.get("refused_count", 0),
+            "refused": refusal_details,
             "candidate_edge_count": contract_graph.get("candidate_edge_count", 0),
             "artifact_binding_counts": contract_graph.get("artifact_binding_counts", {}),
+            "artifact_binding_failures": artifact_binding_failures,
         },
         "commit_eligible": snapshot["commit_eligible"],
         "snapshot_digest": snapshot["snapshot_digest"],
