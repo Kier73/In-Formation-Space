@@ -848,7 +848,7 @@ class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
         }
         envelope["provenance"].pop("envelope_sha256", None)
         envelope = seal_capability_envelope(envelope)
-        with self.assertRaisesRegex(CapabilityProtocolError, "number"):
+        with self.assertRaisesRegex(CapabilityProtocolError, "floating-point wire type"):
             validate_capability_envelope(envelope, require_verified_evidence=True)
 
     def test_native_vl_evidence_rejects_failed_or_incomplete_suites(self) -> None:
