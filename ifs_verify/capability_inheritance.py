@@ -475,8 +475,8 @@ def validate_capability_envelope(
     if not isinstance(evidence, Mapping):
         raise CapabilityProtocolError("verification_evidence must be an object")
     status = _require_nonempty_str(evidence.get("status"), "verification_evidence.status")
-    if "verifier" in evidence or "evidence_digest" in evidence:
-        # Native IFS evidence dialect.
+    if "verifier" in evidence or "evidence_digest" in evidence or "passed" not in evidence:
+        # Native IFS evidence dialect, including incomplete legacy IFS receipts.
         if require_verified_evidence and status.upper() != "VERIFIED":
             raise CapabilityProtocolError(f"verification_evidence.status must denote VERIFIED, got {status!r}")
         if require_verified_evidence:
