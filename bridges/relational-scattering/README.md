@@ -28,14 +28,17 @@ The programme separates four objects:
 |---|---|---|
 | E-CPU | mailcpu/latent_path_capacity.py | Recognizes a finite affine law across opaque path realizers; full-domain verification and snapshot-scoped evidence. |
 | E-CPU | mailcpu/relational_scattering.py | Composes finite path relations; separates semantic Ground identity from path evidence; checks reversibility. |
+| E-CPU | mailcpu/relational_observation.py | Joins finite observer partitions, measures exact distinguishability, and selects a minimum observer family with an explicit search receipt. |
 | E-CPU | functional_spectral_moments / decode_cycle_profile | Exact trace moments and Mobius inversion recover cycle-length counts for a finite deterministic transition map. |
-| VL-MATH | VLMath/Core/RelationalScattering.lean | Proves generic path-composition associativity, identity, injectivity and bijectivity laws. |
-| VGI | virtual_ground_interpreter/ | Candidate execution boundary for translating admitted finite transition descriptions into typed interpreter operations. |
+| VL-MATH | VLMath/Core/RelationalScattering.lean | Formalizes path composition, fixed-point invariance under relabeling, and joint-observer separation properties. |
+| VGI | virtual_ground_interpreter/vgi/relational_observation.py | Executes state-preserving observer actions and exports/imports the shared finite-observation manifest. |
 
 Exact current source revisions:
-- E-CPU: 92c5c98e32bc7db11addc2de39bc6f36826cd298
-- VL-MATH: 56edcafed264b1127bc5aadd744ce84e36dbc225
-- VGI: 78e8e189f83ac610e090a589bff785ec3cfcec65
+- E-CPU REL-SCATTER-001 branch: cb87a13d2282414c6d79e2ba4df0b3892c6955ca
+- E-CPU REL-OBS-001 branch: cdf05bada5d404241a5b3df78c9ee3f71e44d0e0
+- VL-MATH formalization branch: 242a313740adbeb5dab1b51741e15f86ef2654cc
+- VGI state-preserving observer adapter on main: dc33e245d56026a79f0ccfae69cbf236a0a9333d
+- VGI shared-interchange proposal: 8d740462f0bc3d154335888c588eb30c3e57cb29
 
 The source revisions above identify the current research branches, not merged
 mainline releases. Review and CI status must be checked independently.
@@ -86,8 +89,8 @@ table, but it cannot be treated as a complete program description.
    resolve alone.
 3. **Observer projections:** measure what each observer can distinguish and
    formalize the information lost under quotienting.
-4. **VGI adapter:** translate only a verified finite relation into the VGI
-   transition-system contract; preserve source digest, Ground identity,
+4. **VGI interchange:** extend the merged state-preserving observer adapter
+   with the shared manifest contract; preserve source digest, Ground identity,
    coverage and refusal states.
 5. **Spectral family:** test which invariants survive state relabeling,
    representation changes and controlled perturbations; keep exact and
@@ -113,14 +116,15 @@ these boundaries.
 - VL-MATH formalization: https://github.com/Kier73/VL-Math/pull/26
 - VGI adapter: https://github.com/Kier73/Virtual-Ground-Interpreter/pull/39
 
-The VGI active interpreter test workflow passed on the adapter branch.
-The initial VL-MATH Lean CI and Python exact-kernel workflows passed; a new
-Lean build is running for the added conjugacy/fixed-point-count theorem.
-E-CPU's full verification workflow is running after repair of an existing
-test-collection defect in the repository's Markdown conformance utility;
-package build has passed. The broader repository conformance gate previously
-reported substantial pre-existing documentation/invariant debt and remains
-distinct from the focused relational-scattering tests.
+The VGI active interpreter test workflow passed on the adapter branch and its
+finite path adapter was merged. The latest VL-MATH Lean build is queued after
+repairing the finite fixed-point subtype construction; the Python exact-kernel
+workflow passed. E-CPU's package build passed on the earlier run; the refreshed
+multi-version verification matrix is queued after aligning receiver-side
+Virtual Layer intent validation with the v2 producer. Earlier full-suite runs
+showed widespread v1/v2 schema mismatch failures, now addressed at the
+classifier boundary; the refreshed run must confirm the repair. Broader
+repository conformance findings remain separate from the focused tests.
 
 
 ## Relational observation joins (REL-OBS-001)
@@ -165,3 +169,59 @@ VL-MATH adds the generic pair-observation map and proves:
 This gives us a formal base for scaling from pairs of observers to networks,
 then measuring how much each additional communication path refines the
 current partition.
+
+
+## Minimum observer-family selection
+
+The E-CPU observation module now includes an exact minimum-cardinality
+observer-family search. Each observer contributes a bit mask over unordered
+state pairs that it distinguishes. The search is a finite set-cover problem:
+it enumerates candidate subsets by increasing cardinality and returns the
+first subset covering every pair.
+
+The result includes the number of combinations examined and an evidence
+digest. The search has explicit Ground, observer-count and combination-budget
+limits. Exhausting the budget raises a refusal; it never masquerades as proof
+that no distinguishing family exists. This turns the conceptual question
+"which communication paths should be combined?" into a concrete, measurable
+selection problem.
+
+
+
+## State-preserving VGI observer execution
+
+VGI's state-preserving observer adapter (PR #40) is now merged to main. It
+turns each finite symbolic observer into an action that emits a base-8 code
+while returning to the same Ground state. A sequence of such actions
+accumulates a joint observation trace without allowing the first observer to
+collapse the state space before later observers run.
+
+The merged adapter preserves codebooks and source digests in Ground metadata
+and marks physical realization as unclaimed. Its main-branch tests compare
+direct interpretation with the compiled Signal8 IR execution path.
+
+This establishes a useful separation:
+- E-CPU computes the join and searches for a minimum observer family.
+- VL-MATH proves the separation and redundancy properties.
+- VGI executes observer actions while preserving the underlying state.
+
+
+## Shared observer interchange contract
+
+E-CPU and VGI now implement the same strict manifest schema:
+mailcpu.finite-observation.v1. A manifest contains the observer identifier,
+the complete ordered symbolic label vector, and a SHA-256 digest over the
+canonical schema/identity/labels tuple.
+
+Both repositories pin the same known-answer digest in their tests and reject
+tampered label vectors. E-CPU can therefore select a minimum observer family,
+serialize its observer maps, and hand them to VGI for state-preserving
+execution without a repository-specific in-memory dependency.
+
+Current proposal links:
+- E-CPU observer join and minimum-family search: https://github.com/Kier73/E-CPU/pull/285
+- VGI manifest interoperability: https://github.com/Kier73/Virtual-Ground-Interpreter/pull/42
+- VL-MATH composition and joint-separation proofs: https://github.com/Kier73/VL-Math/pull/26
+
+These are independent PRs with separate CI status; a cross-repository contract
+is not considered validated until both implementations pass their own tests.
