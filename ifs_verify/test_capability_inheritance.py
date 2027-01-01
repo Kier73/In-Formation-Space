@@ -822,6 +822,21 @@ class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
         with self.assertRaisesRegex(CapabilityProtocolError, "unsupported"):
             validate_capability_envelope(envelope, require_verified_evidence=True)
 
+        duplicate = self._native_envelope()
+        duplicate["invariants"] = [
+            "inv.duplicate",
+            {
+                "id": "inv.duplicate",
+                "description": "Duplicate identity",
+                "field": "result",
+                "op": "eq",
+                "value": "ok",
+            },
+        ]
+        duplicate = seal_capability_envelope(duplicate)
+        with self.assertRaisesRegex(CapabilityProtocolError, "duplicate identity"):
+            validate_capability_envelope(duplicate, require_verified_evidence=True)
+
     def test_cli_argv_and_data_artifacts_without_entrypoints_are_valid(self) -> None:
         envelope = self._native_envelope()
         envelope["executable_artifacts"].extend([
