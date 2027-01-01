@@ -1,0 +1,130 @@
+name: Virtual Layer cross-repository PR coordinator
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [vl-pr-automerge]
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: vl-cross-repository-pr-coordinator
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reconcile and merge open pull requests across owned repositories
+        uses: actions/github-script@v7
+        env:
+          VL_AUTOMERGE_TOKEN: ${{ secrets.VL_SYNAPSE_TOKEN }}
+        with:
+          github-token: ${{ secrets.VL_SYNAPSE_TOKEN }}
+          script: |
+            if (!process.env.VL_AUTOMERGE_TOKEN) {
+              core.setFailed("VL_SYNAPSE_TOKEN is not configured in In-Formation-Space. Add a fine-grained token with Contents: read and Pull requests: read/write access to the owned Virtual Layer repositories.");
+              return;
+            }
+
+            const owner = context.repo.owner;
+            const repos = await github.paginate(github.rest.repos.listForUser, {
+              username: owner,
+              type: "owner",
+              per_page: 100
+            });
+
+            let merged = 0;
+            let blocked = 0;
+            let failed = 0;
+
+            for (const repository of repos) {
+              if (repository.archived || repository.fork || repository.disabled) continue;
+              const repo = repository.name;
+              let pulls;
+              try {
+                pulls = await github.paginate(github.rest.pulls.list, {
+                  owner, repo, state: "open", per_page: 100
+                });
+              } catch (error) {
+                core.warning(`Cannot enumerate ${owner}/${repo}: ${error.message}`);
+                failed++;
+                continue;
+              }
+
+              for (let pr of pulls) {
+                try {
+                  if (pr.draft) {
+                    await github.graphql(
+                      `mutation($id: ID!) {
+                        markPullRequestReadyForReview(input: {pullRequestId: $id}) {
+                          pullRequest { id isDraft }
+                        }
+                      }`,
+                      { id: pr.node_id }
+                    );
+                    core.info(`Marked ${owner}/${repo}#${pr.number} ready for review.`);
+                  }
+
+                  // Bring the PR branch up to date before attempting a merge.
+                  // GitHub refuses this operation when conflicts require human/code-level resolution.
+                  try {
+                    await github.rest.pulls.updateBranch({
+                      owner, repo, pull_number: pr.number,
+                      expected_head_sha: pr.head.sha
+                    });
+                  } catch (error) {
+                    if (error.status === 422 || error.status === 409) {
+                      core.warning(`Conflict blocks ${owner}/${repo}#${pr.number}: ${error.message}`);
+                      blocked++;
+                      continue;
+                    }
+                    if (error.status !== 202 && error.status !== 422) throw error;
+                  }
+
+                  pr = await github.rest.pulls.get({
+                    owner, repo, pull_number: pr.number
+                  }).then(response => response.data);
+
+                  if (pr.state !== "open" || pr.merged) continue;
+                  if (pr.mergeable === false) {
+                    core.warning(`GitHub reports unresolved conflicts for ${owner}/${repo}#${pr.number}.`);
+                    blocked++;
+                    continue;
+                  }
+
+                  // The merge API still enforces repository rulesets and required checks.
+                  // The expected head SHA prevents merging a branch that moved during this sweep.
+                  const result = await github.rest.pulls.merge({
+                    owner, repo, pull_number: pr.number,
+                    merge_method: "squash",
+                    sha: pr.head.sha
+                  });
+                  if (result.data.merged) {
+                    merged++;
+                    core.info(`Merged ${owner}/${repo}#${pr.number} at ${result.data.sha}.`);
+                  } else {
+                    blocked++;
+                    core.warning(`Merge not completed for ${owner}/${repo}#${pr.number}: ${result.data.message}`);
+                  }
+                } catch (error) {
+                  failed++;
+                  core.warning(`Could not merge ${owner}/${repo}#${pr.number}: ${error.message}`);
+                }
+              }
+            }
+
+            core.summary
+              .addHeading("Cross-repository PR sweep")
+              .addTable([
+                [{data:"Outcome",header:true},{data:"Count",header:true}],
+                ["Merged", String(merged)],
+                ["Blocked by conflicts or policy", String(blocked)],
+                ["Errors", String(failed)]
+              ])
+              .write();
+            core.info(`Sweep complete: ${merged} merged, ${blocked} blocked, ${failed} errors.`);
