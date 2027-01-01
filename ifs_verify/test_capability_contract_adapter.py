@@ -135,6 +135,21 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ContractAdaptationRefused, "zero-float"):
             adapt_envelope(source)
 
+    def test_integer_millisecond_timeout_contract_is_admitted_exactly(self):
+        source = envelope()
+        source["input_contract"]["properties"]["rpc_timeout_milliseconds"] = {
+            "type": "integer",
+            "minimum": 50,
+            "maximum": 10_000,
+            "unit": "milliseconds",
+        }
+        reseal(source)
+        adapted = adapt_envelope(source)
+        self.assertEqual(
+            adapted["input_contract"]["field_types"]["rpc_timeout_milliseconds"],
+            "int",
+        )
+
     def test_ambiguous_json_number_is_refused(self):
         with self.assertRaisesRegex(ContractAdaptationRefused, "floating-point"):
             adapt_contract({"type": "object", "properties": {"ratio": {"type": "number"}}},
