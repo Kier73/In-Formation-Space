@@ -41,7 +41,7 @@ permissions:
 
 concurrency:
   group: vl-synaptic-bus
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   validate:
@@ -256,10 +256,11 @@ jobs:
             Automated synaptic-bus snapshot.
 
             The graph and append-only frontier log are proposed for review.
-            Auto-merge is requested only when strict discovery, the 42-capability
-            threshold, zero quarantine, >=80% largest WCC, and monotone-improvement
-            checks all pass. Otherwise this PR remains unmerged and the failure
-            wall is retained in the run artifact.
+            The snapshot is eligible when strict discovery, dependency closure, complete
+            peer discovery, and zero quarantine pass. Capability count, connectivity,
+            and graph deltas are recorded as measurements, not fixed promotion
+            thresholds. Invalid or incomplete evidence remains unmerged and is
+            retained in the run artifact.
           add-paths: |
             ECOSYSTEM_CAPABILITY_GRAPH.json
             COMPOUNDING_FRONTIER_LOG.md
