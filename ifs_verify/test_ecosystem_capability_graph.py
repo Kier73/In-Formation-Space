@@ -27,8 +27,17 @@ class EcosystemGraphAdmissionTests(unittest.TestCase):
             missing_repositories=[],
             previous=None,
             trigger={"event": "test"},
+            contract_graph={
+                "artifact_bindings": [
+                    {
+                        "source_repository_checkout_resolved": True,
+                        "revision_matches_checkout": False,
+                    }
+                ]
+            },
         )
         self.assertEqual(snapshot["metrics"]["unresolved_dependency_count"], 1)
+        self.assertEqual(snapshot["metrics"]["source_revision_mismatch_count"], 1)
         self.assertFalse(snapshot["strict_discovery"]["passed"])
         self.assertFalse(snapshot["commit_eligible"])
         self.assertIn("UNRESOLVED_DEPENDENCIES", snapshot["regression_reasons"])
