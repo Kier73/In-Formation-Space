@@ -328,6 +328,12 @@ def _validate_resource_requirements(resources: Mapping[str, Any]) -> None:
         ext_pkgs = resources.get("external_packages")
         if not isinstance(ext_pkgs, list) or any(not isinstance(p, str) for p in ext_pkgs):
             raise CapabilityProtocolError("resource_requirements.external_packages must be a list of strings")
+        exact_memory = resources.get("max_memory_bytes")
+        if exact_memory is not None and (type(exact_memory) is not int or exact_memory <= 0):
+            raise CapabilityProtocolError("resource_requirements.max_memory_bytes must be a positive int when supplied")
+        transferred = resources.get("max_bytes_transferred")
+        if transferred is not None and (type(transferred) is not int or transferred <= 0):
+            raise CapabilityProtocolError("resource_requirements.max_bytes_transferred must be a positive int when supplied")
         return
 
     memory_bytes = resources.get("max_memory_bytes")
@@ -352,11 +358,11 @@ def _normalized_resource_requirements(resources: Mapping[str, Any]) -> dict[str,
     _validate_resource_requirements(resources)
     if "max_memory_mb" in resources:
         return {
-            "max_memory_bytes": int(resources["max_memory_mb"]) * 1024 * 1024,
+            "max_memory_bytes": int(resources.get("max_memory_bytes", int(resources["max_memory_mb"]) * 1024 * 1024)),
             "max_time_ms": int(resources["max_time_ms"]),
             "network_required": bool(resources["network_required"]),
             "external_packages": list(resources["external_packages"]),
-            "max_bytes_transferred": None,
+            "max_bytes_transferred": resources.get("max_bytes_transferred"),
         }
     return {
         "max_memory_bytes": int(resources["max_memory_bytes"]),
