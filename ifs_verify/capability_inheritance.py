@@ -1087,7 +1087,7 @@ def _execute_envelope_directly(
     payload: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Validate artifact SHA-256, invoke primary entrypoint, and check contracts/invariants."""
-    zero_float = "zero_float" in envelope["invariants"] or bool(envelope["compatibility"].get("zero_float_wire"))
+    zero_float = "zero_float" in _invariant_ids(envelope["invariants"]) or bool(envelope["compatibility"].get("zero_float_wire"))
     verify_payload_against_contract(payload, envelope["input_contract"], is_output=False, enforce_zero_float=zero_float)
     primary = envelope["executable_artifacts"][0]
     art_path = _require_safe_relative_path(primary["path"], artifact_root, "artifact.path")
@@ -1446,7 +1446,7 @@ class CapabilityExchangeHub:
                 "envelope_sha256": rec.envelope_sha256,
                 "identity": rec.identity,
                 "input_schema": env["input_contract"]["schema"],
-                "invariants": list(env["invariants"]),
+                "invariants": sorted(_invariant_ids(env["invariants"])),
                 "lineage_kind": _envelope_lineage_kind(env),
                 "node_id": f"{rec.identity}@{rec.version}",
                 "output_schema": env["output_contract"]["schema"],
@@ -1456,7 +1456,7 @@ class CapabilityExchangeHub:
 
         edges: list[dict[str, Any]] = []
         for src in pool:
-            src_invs = set(src.envelope["invariants"]) | set(
+            src_invs = _invariant_ids(src.envelope["invariants"]) | set(
                 _contract_view(src.envelope["output_contract"], is_output=True)["guaranteed_invariants"]
             )
             for dst in pool:
@@ -1527,7 +1527,7 @@ class CapabilityExchangeHub:
                 continue
             if env["output_contract"]["schema"] != output_schema:
                 continue
-            guar = set(env["invariants"]) | set(_contract_view(env["output_contract"], is_output=True)["guaranteed_invariants"])
+            guar = _invariant_ids(env["invariants"]) | set(_contract_view(env["output_contract"], is_output=True)["guaranteed_invariants"])
             if req_inv_set <= guar:
                 return True
         return False
@@ -1561,7 +1561,7 @@ class CapabilityExchangeHub:
         queue: deque[tuple[tuple[PeerCapabilityRecord, ...], frozenset[str]]] = deque()
         for rec in sorted_pool:
             if rec.envelope["input_contract"]["schema"] == input_schema:
-                invs = frozenset(rec.envelope["invariants"]) | frozenset(
+                invs = frozenset(_invariant_ids(rec.envelope["invariants"])) | frozenset(
                     _contract_view(rec.envelope["output_contract"], is_output=True)["guaranteed_invariants"]
                 )
                 queue.append(((rec,), invs))
@@ -1577,7 +1577,7 @@ class CapabilityExchangeHub:
                 global_kept = set(end_to_end_invs)
                 domain_acc: set[str] = set()
                 for st in chain:
-                    st_all = set(st.envelope["invariants"]) | set(
+                    st_all = _invariant_ids(st.envelope["invariants"]) | set(
                         _contract_view(st.envelope["output_contract"], is_output=True)["guaranteed_invariants"]
                     )
                     global_kept &= st_all
@@ -1611,7 +1611,7 @@ class CapabilityExchangeHub:
                 )
                 if not ok:
                     continue
-                nxt_invs = acc_invs | frozenset(nxt.envelope["invariants"]) | frozenset(
+                nxt_invs = acc_invs | frozenset(_invariant_ids(nxt.envelope["invariants"])) | frozenset(
                     _contract_view(nxt.envelope["output_contract"], is_output=True)["guaranteed_invariants"]
                 )
                 queue.append(((*chain, nxt), nxt_invs))
@@ -2070,7 +2070,7 @@ class CapabilityExchangeHub:
         invariants_set = set(plan.preserved_invariants) | {"monotone_lineage"}
         # Propagate stage-specific verified invariants (e.g. lrat_hint_indexed_proof from Peer 2 v1.1.0).
         for st in plan.stages:
-            if "lrat_hint_indexed_proof" in st.envelope["invariants"]:
+            if "lrat_hint_indexed_proof" in _invariant_ids(st.envelope["invariants"]):
                 invariants_set.add("lrat_hint_indexed_proof")
 
         output_contract = _contract_view(
@@ -2319,8 +2319,8 @@ def evaluate_challenge(
         )
 
     # 2. Monotone invariant preservation (inherited invariants can NEVER be dropped).
-    base_invs = set(base_envelope["invariants"])
-    prop_invs = set(prop_env["invariants"])
+    base_invs = _invariant_ids(base_envelope["invariants"])
+    prop_invs = _invariant_ids(prop_env["invariants"])
     dropped_invs = sorted(base_invs - prop_invs)
     if dropped_invs:
         return _reject(
