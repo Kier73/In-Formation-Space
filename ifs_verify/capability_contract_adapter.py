@@ -677,7 +677,7 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
 def _semver_tuple(value: Any) -> tuple[int, int, int] | None:
     if not isinstance(value, str):
         return None
-    match = re.fullmatch(r"v?(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+][0-9A-Za-z.-]+)?", value.strip())
+    match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?", value.strip())
     if match is None:
         return None
     return tuple(int(part) for part in match.groups())
@@ -693,7 +693,7 @@ def _version_satisfies(version: Any, constraint: Any) -> bool:
     if not terms:
         return False
     for term in terms:
-        match = re.fullmatch(r"(>=|<=|>|<|==|=)\\s*v?(\\d+)\\.(\\d+)\\.(\\d+)", term)
+        match = re.fullmatch(r"(>=|<=|>|<|==|=)\s*v?(\d+)\.(\d+)\.(\d+)", term)
         if match is None:
             return False
         operator = match.group(1)
