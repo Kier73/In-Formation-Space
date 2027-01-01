@@ -568,11 +568,29 @@ def validate_capability_envelope(
             if not _is_hex64(parent.get("envelope_sha256")):
                 raise CapabilityProtocolError(f"parent_capabilities[{idx}].envelope_sha256 must be 64-char hex")
     else:
-        _require_nonempty_str(prov.get("author"), "provenance.author")
-        _require_nonempty_str(prov.get("producer"), "provenance.producer")
-        created_at = _require_nonempty_str(prov.get("created_at"), "provenance.created_at")
-        if not created_at.endswith("Z") or "T" not in created_at:
-            raise CapabilityProtocolError("provenance.created_at must be an ISO-8601 UTC timestamp")
+        author = prov.get("author")
+        producer = prov.get("producer")
+        if author is not None:
+            _require_nonempty_str(author, "provenance.author")
+        if producer is not None:
+            _require_nonempty_str(producer, "provenance.producer")
+        if author is None and producer is None:
+            raise CapabilityProtocolError("native provenance requires author or producer")
+        created_at = prov.get("created_at")
+        if created_at is not None:
+            created_at = _require_nonempty_str(created_at, "provenance.created_at")
+            if not created_at.endswith("Z") or "T" not in created_at:
+                raise CapabilityProtocolError("provenance.created_at must be an ISO-8601 UTC timestamp")
+        source_repository = prov.get("source_repository")
+        source_revision = prov.get("source_revision")
+        if source_repository is not None or source_revision is not None:
+            _require_nonempty_str(source_repository, "provenance.source_repository")
+            if not isinstance(source_revision, str) or not re.fullmatch(r"[0-9a-f]{40,64}", source_revision):
+                raise CapabilityProtocolError("provenance.source_revision must be 40-64 char lowercase hex")
+        elif created_at is None:
+            raise CapabilityProtocolError(
+                "native provenance requires created_at or a source_repository/source_revision pair"
+            )
         if prov.get("digest_algorithm") != "sha256":
             raise CapabilityProtocolError("provenance.digest_algorithm must be sha256")
         parents = prov.get("parent_capabilities", [])
