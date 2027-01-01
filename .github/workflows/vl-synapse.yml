@@ -86,6 +86,8 @@ jobs:
         env:
           VL64_SRC_DIR: ${{ github.workspace }}/VL-64-main/src
         run: python -m unittest ifs_verify.test_capability_inheritance.CapabilityEnvelopeProtocolTests -v
+      - name: Test native Virtual Layer envelope dialect admission
+        run: python -m unittest ifs_verify.test_capability_inheritance.NativeVirtualLayerEnvelopeDialectTests -v
       - name: Test proof-emitter and independent VL-64 verifier handoff
         env:
           VL64_SRC_DIR: ${{ github.workspace }}/VL-64-main/src

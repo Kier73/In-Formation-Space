@@ -316,6 +316,72 @@ def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
         raise CapabilityProtocolError(f"{label}.{inv_key} must be a list of strings")
 
 
+def _validate_resource_requirements(resources: Mapping[str, Any]) -> None:
+    """Validate either the IFS resource profile or the native Virtual Layer byte/time profile."""
+    if "max_memory_mb" in resources or "max_time_ms" in resources:
+        for int_field in ("max_memory_mb", "max_time_ms"):
+            val = resources.get(int_field)
+            if type(val) is not int or val <= 0:
+                raise CapabilityProtocolError(f"resource_requirements.{int_field} must be a positive int")
+        if type(resources.get("network_required")) is not bool:
+            raise CapabilityProtocolError("resource_requirements.network_required must be bool")
+        ext_pkgs = resources.get("external_packages")
+        if not isinstance(ext_pkgs, list) or any(not isinstance(p, str) for p in ext_pkgs):
+            raise CapabilityProtocolError("resource_requirements.external_packages must be a list of strings")
+        exact_memory = resources.get("max_memory_bytes")
+        if exact_memory is not None and (type(exact_memory) is not int or exact_memory <= 0):
+            raise CapabilityProtocolError("resource_requirements.max_memory_bytes must be a positive int when supplied")
+        transferred = resources.get("max_bytes_transferred")
+        if transferred is not None and (type(transferred) is not int or transferred <= 0):
+            raise CapabilityProtocolError("resource_requirements.max_bytes_transferred must be a positive int when supplied")
+        return
+
+    memory_bytes = resources.get("max_memory_bytes")
+    wall_seconds = resources.get("max_wall_seconds")
+    if type(memory_bytes) is not int or memory_bytes <= 0:
+        raise CapabilityProtocolError("resource_requirements.max_memory_bytes must be a positive int")
+    if type(wall_seconds) is not int or wall_seconds <= 0:
+        raise CapabilityProtocolError("resource_requirements.max_wall_seconds must be a positive int")
+    network_policy = resources.get("network_policy")
+    if not isinstance(network_policy, str) or network_policy not in {"none", "loopback_only", "allowlisted_http_range", "allowlisted_https_range"}:
+        raise CapabilityProtocolError("resource_requirements.network_policy is unsupported")
+    transferred = resources.get("max_bytes_transferred")
+    if transferred is not None and (type(transferred) is not int or transferred <= 0):
+        raise CapabilityProtocolError("resource_requirements.max_bytes_transferred must be a positive int when supplied")
+    for flag in ("deterministic", "requires_native_rust"):
+        if flag in resources and type(resources[flag]) is not bool:
+            raise CapabilityProtocolError(f"resource_requirements.{flag} must be bool")
+
+
+def _normalized_resource_requirements(resources: Mapping[str, Any]) -> dict[str, Any]:
+    """Return conservative common limits without weakening the source's declared bounds."""
+    _validate_resource_requirements(resources)
+    if "max_memory_mb" in resources:
+        return {
+            "max_memory_bytes": int(resources.get("max_memory_bytes", int(resources["max_memory_mb"]) * 1024 * 1024)),
+            "max_time_ms": int(resources["max_time_ms"]),
+            "network_required": bool(resources["network_required"]),
+            "external_packages": list(resources["external_packages"]),
+            "max_bytes_transferred": resources.get("max_bytes_transferred"),
+        }
+    return {
+        "max_memory_bytes": int(resources["max_memory_bytes"]),
+        "max_time_ms": int(resources["max_wall_seconds"]) * 1000,
+        "network_required": resources["network_policy"] != "none",
+        "external_packages": [],
+        "max_bytes_transferred": resources.get("max_bytes_transferred"),
+    }
+
+
+def _envelope_lineage_kind(envelope: Mapping[str, Any]) -> str:
+    """Read explicit IFS lineage or conservatively infer the native VL parent relation."""
+    provenance = envelope["provenance"]
+    explicit = provenance.get("lineage_kind")
+    if isinstance(explicit, str) and explicit:
+        return explicit
+    return "composed_emergent" if provenance.get("parent_capabilities") else "atomic_peer"
+
+
 def validate_capability_envelope(
     envelope: Mapping[str, Any],
     *,
@@ -409,83 +475,112 @@ def validate_capability_envelope(
     if not isinstance(evidence, Mapping):
         raise CapabilityProtocolError("verification_evidence must be an object")
     status = _require_nonempty_str(evidence.get("status"), "verification_evidence.status")
-    # Evidence status is a case-insensitive enum token in peer manifests.
-    # Preserve the source spelling in the sealed envelope; normalize only for
-    # the admission comparison so legacy lowercase VERIFIED does not quarantine
-    # otherwise identical evidence or require rewriting its provenance digest.
-    if require_verified_evidence and status.upper() != "VERIFIED":
-        raise CapabilityProtocolError(f"verification_evidence.status must denote VERIFIED, got {status!r}")
-    if require_verified_evidence:
-        _require_nonempty_str(evidence.get("verifier"), "verification_evidence.verifier")
-        if not _is_hex64(evidence.get("evidence_digest")):
-            raise CapabilityProtocolError("verification_evidence.evidence_digest must be 64-char hex")
-        checks_passed = evidence.get("checks_passed")
-        if type(checks_passed) is not int or checks_passed < 1:
-            raise CapabilityProtocolError("verification_evidence.checks_passed must be >= 1")
-        vectors = evidence.get("test_vectors")
-        if not isinstance(vectors, list) or not vectors:
-            raise CapabilityProtocolError("verification_evidence.test_vectors must be a non-empty list")
+    if "verifier" in evidence or "evidence_digest" in evidence or "passed" not in evidence:
+        # Native IFS evidence dialect, including incomplete legacy IFS receipts.
+        if require_verified_evidence and status.upper() != "VERIFIED":
+            raise CapabilityProtocolError(f"verification_evidence.status must denote VERIFIED, got {status!r}")
+        if require_verified_evidence:
+            _require_nonempty_str(evidence.get("verifier"), "verification_evidence.verifier")
+            if not _is_hex64(evidence.get("evidence_digest")):
+                raise CapabilityProtocolError("verification_evidence.evidence_digest must be 64-char hex")
+            checks_passed = evidence.get("checks_passed")
+            if type(checks_passed) is not int or checks_passed < 1:
+                raise CapabilityProtocolError("verification_evidence.checks_passed must be >= 1")
+            vectors = evidence.get("test_vectors")
+            if not isinstance(vectors, list) or not vectors:
+                raise CapabilityProtocolError("verification_evidence.test_vectors must be a non-empty list")
+        else:
+            verifier = evidence.get("verifier")
+            if verifier is not None and (not isinstance(verifier, str) or not verifier.strip()):
+                raise CapabilityProtocolError("verification_evidence.verifier must be a non-empty string when supplied")
+            evidence_digest = evidence.get("evidence_digest")
+            if evidence_digest is not None and not _is_hex64(evidence_digest):
+                raise CapabilityProtocolError("verification_evidence.evidence_digest must be 64-char hex when supplied")
+            checks_passed = evidence.get("checks_passed")
+            if checks_passed is not None and (type(checks_passed) is not int or checks_passed < 0):
+                raise CapabilityProtocolError("verification_evidence.checks_passed must be a non-negative int when supplied")
+            vectors = evidence.get("test_vectors")
+            if vectors is not None and not isinstance(vectors, list):
+                raise CapabilityProtocolError("verification_evidence.test_vectors must be a list when supplied")
     else:
-        # Lenient discovery may retain incomplete legacy evidence as a graph
-        # candidate. It never upgrades that evidence: strict admission still
-        # requires the complete verifier, digest, checks, and test vectors.
-        verifier = evidence.get("verifier")
-        if verifier is not None and (not isinstance(verifier, str) or not verifier.strip()):
-            raise CapabilityProtocolError("verification_evidence.verifier must be a non-empty string when supplied")
-        evidence_digest = evidence.get("evidence_digest")
-        if evidence_digest is not None and not _is_hex64(evidence_digest):
-            raise CapabilityProtocolError("verification_evidence.evidence_digest must be 64-char hex when supplied")
-        checks_passed = evidence.get("checks_passed")
-        if checks_passed is not None and (type(checks_passed) is not int or checks_passed < 0):
-            raise CapabilityProtocolError("verification_evidence.checks_passed must be a non-negative int when supplied")
-        vectors = evidence.get("test_vectors")
-        if vectors is not None and not isinstance(vectors, list):
-            raise CapabilityProtocolError("verification_evidence.test_vectors must be a list when supplied")
+        # Native Virtual Layer evidence is a CI suite result, not an IFS verifier
+        # receipt. Validate its own claims without fabricating verifier fields.
+        passed = evidence.get("passed")
+        failed_count = evidence.get("failed_count")
+        protocol = evidence.get("protocol")
+        suite = evidence.get("suite")
+        if require_verified_evidence:
+            if status.lower() != "verified" or passed is not True:
+                raise CapabilityProtocolError("native verification evidence must have status=verified and passed=true")
+            if type(failed_count) is not int or failed_count != 0:
+                raise CapabilityProtocolError("native verification evidence failed_count must be exactly zero")
+            _require_nonempty_str(protocol, "verification_evidence.protocol")
+            _require_nonempty_str(suite, "verification_evidence.suite")
+        else:
+            if passed is not None and type(passed) is not bool:
+                raise CapabilityProtocolError("verification_evidence.passed must be bool when supplied")
+            if failed_count is not None and (type(failed_count) is not int or failed_count < 0):
+                raise CapabilityProtocolError("verification_evidence.failed_count must be a non-negative int when supplied")
+            for key in ("protocol", "suite"):
+                value = evidence.get(key)
+                if value is not None and (not isinstance(value, str) or not value.strip()):
+                    raise CapabilityProtocolError(f"verification_evidence.{key} must be non-empty when supplied")
 
     resources = envelope["resource_requirements"]
     if not isinstance(resources, Mapping):
         raise CapabilityProtocolError("resource_requirements must be an object")
-    for int_field in ("max_memory_mb", "max_time_ms"):
-        val = resources.get(int_field)
-        if type(val) is not int or val <= 0:
-            raise CapabilityProtocolError(f"resource_requirements.{int_field} must be a positive int")
-    if type(resources.get("network_required")) is not bool:
-        raise CapabilityProtocolError("resource_requirements.network_required must be bool")
-    ext_pkgs = resources.get("external_packages")
-    if not isinstance(ext_pkgs, list) or any(not isinstance(p, str) for p in ext_pkgs):
-        raise CapabilityProtocolError("resource_requirements.external_packages must be a list of strings")
+    _validate_resource_requirements(resources)
 
     compat = envelope["compatibility"]
     if not isinstance(compat, Mapping):
         raise CapabilityProtocolError("compatibility must be an object")
-    _require_nonempty_str(compat.get("python_min"), "compatibility.python_min")
     platforms = compat.get("platforms")
     if not isinstance(platforms, list) or not platforms or any(not isinstance(p, str) or not p for p in platforms):
         raise CapabilityProtocolError("compatibility.platforms must be a non-empty list of strings")
-    if type(compat.get("zero_float_wire")) is not bool:
-        raise CapabilityProtocolError("compatibility.zero_float_wire must be bool")
-    if compat.get("protocol_version") != CAPABILITY_ENVELOPE_SCHEMA:
-        raise CapabilityProtocolError("compatibility.protocol_version must match vl.capability-envelope.v1")
+    if "python_min" in compat:
+        _require_nonempty_str(compat.get("python_min"), "compatibility.python_min")
+        if type(compat.get("zero_float_wire")) is not bool:
+            raise CapabilityProtocolError("compatibility.zero_float_wire must be bool")
+        if compat.get("protocol_version") != CAPABILITY_ENVELOPE_SCHEMA:
+            raise CapabilityProtocolError("compatibility.protocol_version must match vl.capability-envelope.v1")
+    else:
+        _require_nonempty_str(compat.get("python"), "compatibility.python")
+        if compat.get("envelope_schema") != CAPABILITY_ENVELOPE_SCHEMA:
+            raise CapabilityProtocolError("compatibility.envelope_schema must match vl.capability-envelope.v1")
+        # Zero-float is independently enforced above by contains_float and by
+        # the input/output contract wire-type validators.
 
     prov = envelope["provenance"]
     if not isinstance(prov, Mapping):
         raise CapabilityProtocolError("provenance must be an object")
-    _require_nonempty_str(prov.get("created_by"), "provenance.created_by")
-    lineage_kind = _require_nonempty_str(prov.get("lineage_kind"), "provenance.lineage_kind")
-    if lineage_kind not in {"atomic_peer", "composed_emergent", "refined_challenge_upgrade"}:
-        raise CapabilityProtocolError(f"unsupported provenance.lineage_kind: {lineage_kind!r}")
-    parents = prov.get("parent_capabilities")
-    if not isinstance(parents, list):
-        raise CapabilityProtocolError("provenance.parent_capabilities must be a list")
-    for idx, parent in enumerate(parents):
-        if not isinstance(parent, Mapping):
-            raise CapabilityProtocolError(f"provenance.parent_capabilities[{idx}] must be an object")
-        _require_nonempty_str(parent.get("identity"), f"parent_capabilities[{idx}].identity")
-        parse_semver(parent.get("version", ""))
-        _require_nonempty_str(parent.get("source_repository"), f"parent_capabilities[{idx}].source_repository")
-        _require_nonempty_str(parent.get("source_revision"), f"parent_capabilities[{idx}].source_revision")
-        if not _is_hex64(parent.get("envelope_sha256")):
-            raise CapabilityProtocolError(f"parent_capabilities[{idx}].envelope_sha256 must be 64-char hex")
+    if "created_by" in prov or "lineage_kind" in prov:
+        _require_nonempty_str(prov.get("created_by"), "provenance.created_by")
+        lineage_kind = _require_nonempty_str(prov.get("lineage_kind"), "provenance.lineage_kind")
+        if lineage_kind not in {"atomic_peer", "composed_emergent", "refined_challenge_upgrade"}:
+            raise CapabilityProtocolError(f"unsupported provenance.lineage_kind: {lineage_kind!r}")
+        parents = prov.get("parent_capabilities")
+        if not isinstance(parents, list):
+            raise CapabilityProtocolError("provenance.parent_capabilities must be a list")
+        for idx, parent in enumerate(parents):
+            if not isinstance(parent, Mapping):
+                raise CapabilityProtocolError(f"provenance.parent_capabilities[{idx}] must be an object")
+            _require_nonempty_str(parent.get("identity"), f"parent_capabilities[{idx}].identity")
+            parse_semver(parent.get("version", ""))
+            _require_nonempty_str(parent.get("source_repository"), f"parent_capabilities[{idx}].source_repository")
+            _require_nonempty_str(parent.get("source_revision"), f"parent_capabilities[{idx}].source_revision")
+            if not _is_hex64(parent.get("envelope_sha256")):
+                raise CapabilityProtocolError(f"parent_capabilities[{idx}].envelope_sha256 must be 64-char hex")
+    else:
+        _require_nonempty_str(prov.get("author"), "provenance.author")
+        _require_nonempty_str(prov.get("producer"), "provenance.producer")
+        created_at = _require_nonempty_str(prov.get("created_at"), "provenance.created_at")
+        if not created_at.endswith("Z") or "T" not in created_at:
+            raise CapabilityProtocolError("provenance.created_at must be an ISO-8601 UTC timestamp")
+        if prov.get("digest_algorithm") != "sha256":
+            raise CapabilityProtocolError("provenance.digest_algorithm must be sha256")
+        parents = prov.get("parent_capabilities", [])
+        if not isinstance(parents, list) or any(not isinstance(parent, str) or not parent.strip() for parent in parents):
+            raise CapabilityProtocolError("native provenance.parent_capabilities must be a list of non-empty identities")
     supersedes = prov.get("supersedes")
     if supersedes is not None and not _is_hex64(supersedes):
         raise CapabilityProtocolError("provenance.supersedes must be null or 64-char hex")
@@ -1103,7 +1198,7 @@ class CapabilityExchangeHub:
                 "identity": rec.identity,
                 "input_schema": env["input_contract"]["schema"],
                 "invariants": list(env["invariants"]),
-                "lineage_kind": env["provenance"]["lineage_kind"],
+                "lineage_kind": _envelope_lineage_kind(env),
                 "node_id": f"{rec.identity}@{rec.version}",
                 "output_schema": env["output_contract"]["schema"],
                 "source_repository": env["source_repository"],
@@ -1509,7 +1604,7 @@ class CapabilityExchangeHub:
             primary = rec.envelope["executable_artifacts"][0]
             src_file = _require_safe_relative_path(primary["path"], rec.repo_root, "stage.artifact")
             is_nested_emergent = (
-                rec.envelope["provenance"]["lineage_kind"] in {"composed_emergent", "refined_challenge_upgrade"}
+                _envelope_lineage_kind(rec.envelope) in {"composed_emergent", "refined_challenge_upgrade"}
                 and primary["path"].startswith("artifacts/")
                 and len(rec.envelope["executable_artifacts"]) > 1
             )
@@ -1698,14 +1793,28 @@ class CapabilityExchangeHub:
                 "envelope_sha256": rec.envelope_sha256,
             })
 
-        # Combine resource requirements conservatively.
-        max_mem = sum(int(r.envelope["resource_requirements"]["max_memory_mb"]) for r in plan.stages)
-        max_ms = sum(int(r.envelope["resource_requirements"]["max_time_ms"]) for r in plan.stages)
-        ext_pkgs = sorted({
-            pkg
-            for r in plan.stages
-            for pkg in r.envelope["resource_requirements"]["external_packages"]
-        })
+        # Combine native IFS and Virtual Layer resource dialects in exact units.
+        profiles = [_normalized_resource_requirements(r.envelope["resource_requirements"]) for r in plan.stages]
+        total_memory_bytes = sum(profile["max_memory_bytes"] for profile in profiles)
+        max_mem = (total_memory_bytes + (1024 * 1024 - 1)) // (1024 * 1024)
+        max_ms = sum(profile["max_time_ms"] for profile in profiles)
+        ext_pkgs = sorted({pkg for profile in profiles for pkg in profile["external_packages"]})
+        network_required = any(profile["network_required"] for profile in profiles)
+        transfer_caps = [profile["max_bytes_transferred"] for profile in profiles]
+        max_bytes_transferred = (
+            sum(int(value) for value in transfer_caps)
+            if all(value is not None for value in transfer_caps)
+            else None
+        )
+        combined_resources = {
+            "max_memory_mb": max_mem,
+            "max_memory_bytes": total_memory_bytes,
+            "max_time_ms": max_ms,
+            "network_required": network_required,
+            "external_packages": ext_pkgs,
+        }
+        if max_bytes_transferred is not None:
+            combined_resources["max_bytes_transferred"] = max_bytes_transferred
 
         # Compute invariants: preserved intersection + stage guaranteed invariants + monotone_lineage.
         final_stage = plan.stages[-1]
@@ -1744,14 +1853,7 @@ class CapabilityExchangeHub:
                 "checks_passed": len(vector_summaries),
                 "test_vectors": vector_summaries,
             },
-            "resource_requirements": {
-                "max_memory_mb": max_mem,
-                "max_time_ms": max_ms,
-                "network_required": any(
-                    bool(r.envelope["resource_requirements"]["network_required"]) for r in plan.stages
-                ),
-                "external_packages": ext_pkgs,
-            },
+            "resource_requirements": combined_resources,
             "compatibility": {
                 "python_min": "3.10",
                 "platforms": ["linux", "macos", "windows"],

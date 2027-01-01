@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from ifs_verify.capability_inheritance import (
     CAPABILITY_ENVELOPE_SCHEMA,
@@ -22,6 +23,8 @@ from ifs_verify.capability_inheritance import (
     materialize_capability,
     seal_capability_envelope,
     validate_capability_envelope,
+    _envelope_lineage_kind,
+    _normalized_resource_requirements,
     validate_dependency_dag,
     _contracts_compose,
     write_canonical_json_lf,
@@ -688,6 +691,94 @@ class ExperimentCEndToEndAndChallengeTests(unittest.TestCase):
             b = p.read_bytes()
             self.assertEqual(b.count(b"\r\n"), 0)
             self.assertTrue(b.endswith(b"\n"))
+
+
+
+class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
+    def _native_envelope(self) -> dict[str, Any]:
+        envelope = {
+            "schema": CAPABILITY_ENVELOPE_SCHEMA,
+            "identity": "vl.native-envelope-test",
+            "version": "1.0.0",
+            "source_repository": "Kier73/The-Virtual-Layer",
+            "source_revision": "a" * 40,
+            "intention": "exercise native Virtual Layer envelope interoperability",
+            "input_contract": {
+                "schema": "vl.contract.v1",
+                "media_type": "application/json",
+                "required_fields": ["input"],
+                "field_types": {"input": "int"},
+                "required_invariants": ["zero_float"],
+            },
+            "output_contract": {
+                "schema": "vl.contract.v1",
+                "media_type": "application/json",
+                "provided_fields": ["result"],
+                "field_types": {"result": "int"},
+                "guaranteed_invariants": ["zero_float"],
+            },
+            "invariants": ["zero_float", "deterministic"],
+            "dependencies": [],
+            "executable_artifacts": [{
+                "kind": "python_callable",
+                "path": "python/example.py",
+                "entrypoint": "example:run",
+                "sha256": "b" * 64,
+            }],
+            "verification_evidence": {
+                "failed_count": 0,
+                "passed": True,
+                "protocol": "native-vl-test-protocol",
+                "status": "verified",
+                "suite": "tests/test_native_capability.py",
+            },
+            "resource_requirements": {
+                "deterministic": True,
+                "max_bytes_transferred": 4096,
+                "max_memory_bytes": 1_500_000,
+                "max_wall_seconds": 2,
+                "network_policy": "loopback_only",
+            },
+            "compatibility": {
+                "envelope_schema": CAPABILITY_ENVELOPE_SCHEMA,
+                "platforms": ["linux", "windows"],
+                "python": ">=3.11",
+            },
+            "provenance": {
+                "author": "The Virtual Layer",
+                "created_at": "2027-01-01T00:00:00Z",
+                "digest_algorithm": "sha256",
+                "parent_capabilities": ["vl.parent-capability"],
+                "producer": "native-vl-test",
+            },
+        }
+        return seal_capability_envelope(envelope)
+
+    def test_native_vl_envelope_is_admitted_without_rewriting_source_evidence(self) -> None:
+        envelope = self._native_envelope()
+        validated = validate_capability_envelope(envelope, require_verified_evidence=True)
+        self.assertEqual(validated, envelope)
+        self.assertEqual(_envelope_lineage_kind(validated), "composed_emergent")
+        profile = _normalized_resource_requirements(validated["resource_requirements"])
+        self.assertEqual(profile["max_memory_bytes"], 1_500_000)
+        self.assertEqual(profile["max_time_ms"], 2_000)
+        self.assertTrue(profile["network_required"])
+        self.assertEqual(profile["max_bytes_transferred"], 4_096)
+
+    def test_native_vl_evidence_rejects_failed_or_incomplete_suites(self) -> None:
+        envelope = self._native_envelope()
+        envelope["verification_evidence"]["passed"] = False
+        envelope["provenance"].pop("envelope_sha256", None)
+        envelope = seal_capability_envelope(envelope)
+        with self.assertRaisesRegex(CapabilityProtocolError, "passed=true"):
+            validate_capability_envelope(envelope, require_verified_evidence=True)
+
+        envelope = self._native_envelope()
+        envelope["verification_evidence"]["failed_count"] = 1
+        envelope["provenance"].pop("envelope_sha256", None)
+        envelope = seal_capability_envelope(envelope)
+        with self.assertRaisesRegex(CapabilityProtocolError, "failed_count"):
+            validate_capability_envelope(envelope, require_verified_evidence=True)
 
 
 if __name__ == "__main__":
