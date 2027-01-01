@@ -836,6 +836,7 @@ def _contract_view(
             "boolean": "bool",
             "object": "dict",
             "array": "list",
+            "any": "any",
         }
         for field_name, property_schema in properties.items():
             if not isinstance(field_name, str) or not isinstance(property_schema, Mapping):
