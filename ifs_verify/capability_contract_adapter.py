@@ -632,10 +632,21 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
                     "repository": repository,
                     "path": rel,
                     "manifest_sha256": hashlib.sha256(raw).hexdigest(),
+                    "envelope_sha256": _sha(envelope),
                     "identity": envelope.get("identity"),
+                    "version": envelope.get("version"),
+                    "source_revision": envelope.get("source_revision"),
+                    "dependencies": copy.deepcopy(envelope.get("dependencies", [])),
+                    "verification_evidence": copy.deepcopy(envelope.get("verification_evidence", {})),
                     "artifact_bindings": bindings,
                 })
     graph = build_contract_compatibility_graph(envelopes)
+    refused_indexes = {
+        item.get("index") for item in graph["refused"]
+        if type(item.get("index")) is int
+    }
+    for index, item in enumerate(metadata):
+        item["contract_admitted"] = index not in refused_indexes
     for refusal in graph["refused"]:
         index = refusal.get("index")
         if type(index) is int and 0 <= index < len(metadata):
@@ -649,6 +660,10 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
     for edge in graph["edges"]:
         edge["provider_manifest"] = by_digest.get(edge["provider_envelope_sha256"])
         edge["consumer_manifest"] = by_digest.get(edge["consumer_envelope_sha256"])
+    dependency_edges, unresolved_dependency_edges = build_declared_dependency_edges(metadata)
+    graph["dependency_edges"] = dependency_edges
+    graph["unresolved_dependency_edges"] = unresolved_dependency_edges
+    graph["dependency_edge_count"] = len(dependency_edges)
     graph["scan_failures"] = scan_failures
     graph["manifests"] = metadata
     graph["artifact_bindings"] = all_bindings
@@ -657,6 +672,82 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
     graph["scan_root_count"] = len(roots)
     graph["graph_sha256"] = _sha({key: value for key, value in graph.items() if key != "graph_sha256"})
     return graph
+
+def build_declared_dependency_edges(manifests: list[Mapping[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Resolve explicit dependency declarations to unique manifest providers."""
+    by_identity: dict[str, list[Mapping[str, Any]]] = {}
+    for manifest in manifests:
+        identity = manifest.get("identity")
+        if isinstance(identity, str) and identity:
+            by_identity.setdefault(identity, []).append(manifest)
+
+    edges: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    for consumer in manifests:
+        consumer_identity = consumer.get("identity")
+        consumer_repository = consumer.get("repository")
+        dependencies = consumer.get("dependencies", [])
+        if not isinstance(dependencies, list):
+            continue
+        for dependency in dependencies:
+            if not isinstance(dependency, Mapping):
+                continue
+            provider_identity = dependency.get("identity")
+            if not isinstance(provider_identity, str) or not provider_identity:
+                continue
+            candidates = by_identity.get(provider_identity, [])
+            source_repository = dependency.get("source_repository")
+            if isinstance(source_repository, str) and source_repository:
+                candidates = [
+                    item for item in candidates
+                    if _repository_key(str(item.get("repository") or "")) == _repository_key(source_repository)
+                ]
+            if len(candidates) != 1:
+                unresolved.append({
+                    "consumer_identity": consumer_identity,
+                    "consumer_repository": consumer_repository,
+                    "provider_identity": provider_identity,
+                    "source_repository": source_repository,
+                    "reason": "provider_not_found" if not candidates else "provider_identity_ambiguous",
+                })
+                continue
+            provider = candidates[0]
+            edges.append({
+                "edge_kind": "DECLARED_DEPENDENCY",
+                "provider_identity": provider_identity,
+                "provider_repository": provider.get("repository"),
+                "provider_revision": provider.get("source_revision"),
+                "provider_version": provider.get("version"),
+                "provider_envelope_sha256": provider.get("envelope_sha256"),
+                "provider_manifest_path": provider.get("path"),
+                "provider_manifest": provider,
+                "consumer_identity": consumer_identity,
+                "consumer_repository": consumer_repository,
+                "consumer_revision": consumer.get("source_revision"),
+                "consumer_version": consumer.get("version"),
+                "consumer_envelope_sha256": consumer.get("envelope_sha256"),
+                "consumer_manifest_path": consumer.get("path"),
+                "consumer_manifest": consumer,
+                "schema": "vl.dependency.v1",
+                "matched_fields": [],
+                "preserved_invariants": [],
+                "dependency_version_constraint": dependency.get("version_constraint"),
+                "dependency_optional": dependency.get("optional") is True,
+                "dependency_source_repository": source_repository,
+            })
+    edges.sort(key=lambda item: (
+        str(item.get("provider_repository") or ""),
+        str(item.get("provider_identity") or ""),
+        str(item.get("consumer_repository") or ""),
+        str(item.get("consumer_identity") or ""),
+    ))
+    unresolved.sort(key=lambda item: (
+        str(item.get("consumer_repository") or ""),
+        str(item.get("consumer_identity") or ""),
+        str(item.get("provider_identity") or ""),
+    ))
+    return edges, unresolved
+
 
 def _parse_root(value: str) -> tuple[str, Path]:
     if "=" not in value:

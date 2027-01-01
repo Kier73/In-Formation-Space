@@ -40,6 +40,7 @@ def propose_opportunities(audit: Mapping[str, Any]) -> dict[str, Any]:
         if not isinstance(provider, str) or not isinstance(consumer, str):
             continue
         evidence = {
+            "edge_kind": handoff.get("edge_kind", "CONTRACT_COMPATIBILITY"),
             "provider_repository": handoff.get("provider_repository"),
             "consumer_repository": handoff.get("consumer_repository"),
             "schema": handoff.get("schema"),
@@ -55,17 +56,19 @@ def propose_opportunities(audit: Mapping[str, Any]) -> dict[str, Any]:
             "source_repository_checkout_resolved": handoff.get("source_repository_checkout_resolved") is True,
             "provider_artifact_statuses": sorted(handoff.get("provider_artifact_statuses", [])),
             "consumer_artifact_statuses": sorted(handoff.get("consumer_artifact_statuses", [])),
-            "execution_verified": False,
+            "execution_verified": handoff.get("execution_verified") is True,
+            "execution_evidence": handoff.get("execution_evidence"),
         }
+        execution_verified = handoff.get("execution_verified") is True
         proposals.append({
             "proposal_id": _digest(["handoff", provider, consumer, evidence]),
             "kind": "CONTRACT_HANDOFF_EVALUATION",
             "provider_identity": provider,
             "consumer_identity": consumer,
             "evidence": evidence,
-            "priority": "P1" if handoff.get("status") == "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED" and handoff.get("source_revision_matches_current_checkout") is True else "P2",
-            "state": "CANDIDATE_ONLY",
-            "required_next_evidence": [
+            "priority": "P0" if execution_verified else ("P1" if handoff.get("status") == "ARTIFACTS_BOUND_BUT_EXECUTION_UNVERIFIED" and handoff.get("source_revision_matches_current_checkout") is True else "P2"),
+            "state": "EXECUTION_VERIFIED" if execution_verified else "CANDIDATE_ONLY",
+            "required_next_evidence": [] if execution_verified else [
                 "resolve exact provider and consumer entrypoints",
                 "define an executable cross-boundary integration test",
                 "verify schema and invariant preservation independently",
@@ -134,7 +137,7 @@ def propose_opportunities(audit: Mapping[str, Any]) -> dict[str, Any]:
             for kind in sorted({item["kind"] for item in proposals})
         },
         "proposals": proposals,
-        "promotion_boundary": "Every proposal is discovery-only. No proposal establishes execution, correctness, compatibility, or authority.",
+        "promotion_boundary": "Candidate proposals remain discovery-only. EXECUTION_VERIFIED handoffs attest only to the exact pinned artifacts and successful referenced CI test; they do not establish general correctness, universal compatibility, or authority.",
     }
     result["proposal_set_sha256"] = _digest(result)
     return result
