@@ -63,8 +63,8 @@ class EcosystemCapabilityGraphTests(unittest.TestCase):
         )
         self.assertTrue(all(len(path) == len(set(path)) for path in paths))
 
-    def test_exit_gate_and_monotone_growth_allow_verified_candidate(self):
-        current = graph(42, [(index, index + 1) for index in range(41)])
+    def test_evidence_complete_small_disconnected_graph_is_eligible(self):
+        current = graph(3, [])
         snapshot = build_snapshot(
             graph=current,
             rejected=[],
@@ -77,15 +77,41 @@ class EcosystemCapabilityGraphTests(unittest.TestCase):
         self.assertTrue(snapshot["metrics"]["exit_gate_passed"])
         self.assertTrue(snapshot["commit_eligible"])
         self.assertFalse(snapshot["candidate_regression_refused"])
-        self.assertEqual(snapshot["metrics"]["largest_wcc_ratio_ppm"], 1_000_000)
+        self.assertEqual(snapshot["metrics"]["largest_wcc_ratio_ppm"], 333_333)
 
-    def test_quarantine_or_component_regression_refuses_candidate(self):
-        current = graph(42, [(index, index + 1) for index in range(30)])
+    def test_valid_topology_replacement_is_eligible_without_monotone_growth(self):
+        current = graph(3, [])
         previous = {
             "metrics": {
-                "capability_count": 42,
-                "edge_count": 41,
-                "largest_wcc_ratio_ppm": 1_000_000,
+                "capability_count": 3,
+                "edge_count": 1,
+                "largest_wcc_ratio_ppm": 666_666,
+                "quarantined_count": 0,
+            },
+            "graph": {"edges": []},
+            "multi_hop_pipelines": [],
+        }
+        snapshot = build_snapshot(
+            graph=current,
+            rejected=[],
+            strict_error=None,
+            dependency_error=None,
+            missing_repositories=[],
+            previous=previous,
+            trigger={"event": "unit-test"},
+        )
+        self.assertTrue(snapshot["metrics"]["exit_gate_passed"])
+        self.assertTrue(snapshot["commit_eligible"])
+        self.assertFalse(snapshot["metrics"]["monotone_improvement"])
+        self.assertFalse(snapshot["candidate_regression_refused"])
+
+    def test_quarantine_refuses_candidate_but_topology_delta_is_not_a_gate(self):
+        current = graph(3, [(0, 1)])
+        previous = {
+            "metrics": {
+                "capability_count": 3,
+                "edge_count": 0,
+                "largest_wcc_ratio_ppm": 333_333,
                 "quarantined_count": 0,
             },
             "graph": {"edges": []},

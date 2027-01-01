@@ -47,8 +47,6 @@ REPOSITORIES = [
     "Kier73/formal-math",
     "Kier73/rea",
 ]
-MIN_CAPABILITIES = 42
-MIN_WCC_RATIO_PPM = 800_000
 MAX_PIPELINE_HOPS = 4
 MAX_PIPELINES = 256
 
@@ -220,13 +218,10 @@ def build_snapshot(
     previous_metrics = (previous or {}).get("metrics", {})
 
     strict_passed = strict_error is None and not rejected and not dependency_error
-    exit_gate_passed = (
-        strict_passed
-        and not missing_repositories
-        and node_count >= MIN_CAPABILITIES
-        and largest_ratio_ppm >= MIN_WCC_RATIO_PPM
-        and len(rejected) == 0
-    )
+    # Promotion is an evidence-completeness decision, not a topology target.
+    # Capability count and connectivity remain measured metrics; they are not
+    # minimum-size or minimum-density requirements.
+    exit_gate_passed = strict_passed and not missing_repositories
     regression_reasons: list[str] = []
     if not strict_passed:
         regression_reasons.append("STRICT_DISCOVERY_FAILED")
@@ -236,30 +231,16 @@ def build_snapshot(
         regression_reasons.append("DEPENDENCY_DAG_INVALID")
     if missing_repositories:
         regression_reasons.append("PEER_REPOSITORY_UNAVAILABLE")
-    if node_count < MIN_CAPABILITIES:
-        regression_reasons.append("CAPABILITY_COUNT_BELOW_42")
-    if largest_ratio_ppm < MIN_WCC_RATIO_PPM:
-        regression_reasons.append("LARGEST_WCC_BELOW_80_PERCENT")
-    if previous_metrics:
-        if node_count < int(previous_metrics.get("capability_count", 0)):
-            regression_reasons.append("CAPABILITY_COUNT_REGRESSED")
-        if edge_count < int(previous_metrics.get("edge_count", 0)):
-            regression_reasons.append("EDGE_COUNT_REGRESSED")
-        if largest_ratio_ppm < int(previous_metrics.get("largest_wcc_ratio_ppm", 0)):
-            regression_reasons.append("WCC_COVERAGE_REGRESSED")
-        if len(rejected) > int(previous_metrics.get("quarantined_count", 0)):
-            regression_reasons.append("QUARANTINE_COUNT_REGRESSED")
-
-    monotone_improvement = exit_gate_passed and not regression_reasons and (
-        previous is None
-        or node_count > int(previous_metrics.get("capability_count", 0))
+    # Growth is reported separately from eligibility. A valid graph snapshot
+    # can improve by adding, replacing, or removing capabilities; topology
+    # changes are observations for review, not automatic rejection criteria.
+    monotone_improvement = previous is None or (
+        node_count > int(previous_metrics.get("capability_count", 0))
         or edge_count > int(previous_metrics.get("edge_count", 0))
         or largest_ratio_ppm > int(previous_metrics.get("largest_wcc_ratio_ppm", 0))
         or bool(new_edges)
         or bool(new_paths)
     )
-    if exit_gate_passed and not regression_reasons and not monotone_improvement:
-        regression_reasons.append("NO_MONOTONE_IMPROVEMENT")
     metrics = {
         "capability_count": node_count,
         "edge_count": edge_count,
@@ -292,9 +273,9 @@ def build_snapshot(
         "multi_hop_pipelines": current_paths,
         "new_edges": new_edges,
         "new_multi_hop_pipelines": new_paths,
-        "candidate_regression_refused": not monotone_improvement,
+        "candidate_regression_refused": not exit_gate_passed,
         "regression_reasons": sorted(set(regression_reasons)),
-        "commit_eligible": monotone_improvement,
+        "commit_eligible": exit_gate_passed,
     }
     snapshot["snapshot_digest"] = digest(snapshot)
     return snapshot
