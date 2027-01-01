@@ -25,7 +25,7 @@
     {
       "envelope_sha256": "a34f4da0cda2b21de2834400dbd9f3156775ccaba9da94a881fbc94835f22af4",
       "identity": "vl64.unsat-proof.independent-verifier",
-      "source_repository": "Kier73/VL-64",
+      "source_repository": "Kier73/In-Formation-Space",
       "version_constraint": ">=1.0.0,<2.0.0"
     }
   ],
@@ -177,7 +177,7 @@
   },
   "provenance": {
     "created_by": "ifs_verify.capability_inheritance.CapabilityExchangeHub",
-    "envelope_sha256": "3c1bf6bfc6f97180a4dc1fd7fe2c52f4d5e11760334853ce41fb5ce0e5277158",
+    "envelope_sha256": "881e6d7c9ee43f5fde2bc18a2ebd8ef3e7cc0efe7673c9fbddd3510b4ac0fdc0",
     "lineage_kind": "refined_challenge_upgrade",
     "parent_capabilities": [
       {
