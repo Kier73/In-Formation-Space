@@ -264,7 +264,14 @@ def build_snapshot(
     new_paths = [path for path in current_paths if tuple(path) not in previous_paths]
     previous_metrics = (previous or {}).get("metrics", {})
 
-    strict_passed = strict_error is None and not rejected and not dependency_error
+    unresolved_dependencies = list(graph.get("unresolved_dependencies", []))
+    unresolved_dependency_count = len(unresolved_dependencies)
+    strict_passed = (
+        strict_error is None
+        and not rejected
+        and not dependency_error
+        and unresolved_dependency_count == 0
+    )
     # Promotion is an evidence-completeness decision, not a topology target.
     # Capability count and connectivity remain measured metrics; they are not
     # minimum-size or minimum-density requirements.
@@ -276,6 +283,8 @@ def build_snapshot(
         regression_reasons.append("CAPABILITIES_QUARANTINED")
     if dependency_error:
         regression_reasons.append("DEPENDENCY_DAG_INVALID")
+    if unresolved_dependency_count:
+        regression_reasons.append("UNRESOLVED_DEPENDENCIES")
     if missing_repositories:
         regression_reasons.append("PEER_REPOSITORY_UNAVAILABLE")
     # Growth is reported separately from eligibility. A valid graph snapshot
@@ -295,6 +304,7 @@ def build_snapshot(
         "largest_wcc_ratio_ppm": largest_ratio_ppm,
         "weakly_connected_component_count": len(components),
         "quarantined_count": len(rejected),
+        "unresolved_dependency_count": unresolved_dependency_count,
         "missing_repository_count": len(missing_repositories),
         "new_edge_count": len(new_edges),
         "new_multi_hop_pipeline_count": len(new_paths),
@@ -314,6 +324,7 @@ def build_snapshot(
             "dependency_error": dependency_error,
         },
         "quarantined": rejected,
+        "unresolved_dependencies": unresolved_dependencies,
         "missing_repositories": missing_repositories,
         "graph": graph,
         "contract_compatibility": contract_graph,
@@ -341,6 +352,8 @@ def append_frontier_log(path: Path, snapshot: dict[str, Any]) -> None:
         walls = list(walls) + [snapshot["strict_discovery"]["error"]]
     if snapshot["strict_discovery"].get("dependency_error"):
         walls = list(walls) + [snapshot["strict_discovery"]["dependency_error"]]
+    if snapshot.get("unresolved_dependencies"):
+        walls = list(walls) + [f"Unresolved dependency edges: {len(snapshot['unresolved_dependencies'])}"]
     if snapshot["missing_repositories"]:
         walls = list(walls) + [f"Unavailable peers: {len(snapshot['missing_repositories'])}"]
     lines = [
