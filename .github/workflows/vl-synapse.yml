@@ -93,10 +93,10 @@ jobs:
         run: python -m unittest ifs_verify.test_cell_surface_adapter -v
       - name: Validate and project the pinned Cell-0 public surface
         run: |
-          python -m ifs_verify.cell_surface_adapter \\
-            --surface-root Intelligent-Emulation-main/A_Infra/distribution/cell_surface/public \\
-            --source-repository Kier73/Intelligent-Emulation \\
-            --source-revision 5c4c8414b03658db037cdfb16c78c81328cfaf3b \\
+          python -m ifs_verify.cell_surface_adapter \
+            --surface-root Intelligent-Emulation-main/A_Infra/distribution/cell_surface/public \
+            --source-repository Kier73/Intelligent-Emulation \
+            --source-revision 5c4c8414b03658db037cdfb16c78c81328cfaf3b \
             --output CELL0_INTEROP_CANDIDATES.json
       - name: Retain Cell-0 interop candidate snapshot
         uses: actions/upload-artifact@v4
