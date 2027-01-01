@@ -268,7 +268,29 @@ def _validate_artifact_entrypoint(artifact: Mapping[str, Any], index: int) -> No
     _require_nonempty_str(entrypoint, f"executable_artifacts[{index}].entrypoint")
 
 
+def _reject_float_wire_types(value: Any, label: str, path: str = "$") -> None:
+    """Reject JSON-Schema number/float declarations at the wire boundary."""
+    if isinstance(value, Mapping):
+        raw_type = value.get("type")
+        if raw_type == "number" or (
+            isinstance(raw_type, list) and "number" in raw_type
+        ):
+            raise CapabilityProtocolError(
+                f"{label} declares floating-point wire type at {path}"
+            )
+        if value.get("format") in {"float", "double"}:
+            raise CapabilityProtocolError(
+                f"{label} declares floating-point wire format at {path}"
+            )
+        for key, child in value.items():
+            _reject_float_wire_types(child, label, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            _reject_float_wire_types(child, label, f"{path}[{index}]")
+
+
 def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
+    _reject_float_wire_types(contract, label)
     if not isinstance(contract, Mapping):
         raise CapabilityProtocolError(f"{label} must be an object")
     _require_nonempty_str(contract.get("schema"), f"{label}.schema")
@@ -279,10 +301,12 @@ def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
     field_types = contract.get("field_types")
     if not isinstance(field_types, Mapping):
         raise CapabilityProtocolError(f"{label}.field_types must be an object")
-    for fname in fields:
-        ftype = field_types.get(fname)
+    for fname, ftype in field_types.items():
         if ftype not in _FIELD_TYPE_MAP:
             raise CapabilityProtocolError(f"{label}.field_types[{fname!r}] has unsupported type {ftype!r}")
+    for fname in fields:
+        if fname not in field_types:
+            raise CapabilityProtocolError(f"{label}.field_types[{fname!r}] is missing")
     inv_key = "required_invariants" if label == "input_contract" else "guaranteed_invariants"
     invs = contract.get(inv_key)
     if not isinstance(invs, list) or any(not isinstance(item, str) or not item for item in invs):
