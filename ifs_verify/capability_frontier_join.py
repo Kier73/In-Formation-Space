@@ -66,8 +66,8 @@ def _matching_execution_evidence(edge: Mapping[str, Any]) -> dict[str, Any] | No
         return None
     provider_identity = edge.get("provider_identity")
     consumer_identity = edge.get("consumer_identity")
-    provider_repository = edge.get("provider_repository")
-    consumer_repository = edge.get("consumer_repository")
+    provider_repository = provider.get("repository") or edge.get("provider_repository")
+    consumer_repository = consumer.get("repository") or edge.get("consumer_repository")
     provider_revision = edge.get("provider_revision")
     consumer_revision = edge.get("consumer_revision")
     edge_kind = edge.get("edge_kind", "CONTRACT_COMPATIBILITY")
@@ -229,6 +229,8 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
     for edge in all_edges:
         provider = edge.get("provider_manifest") or {}
         consumer = edge.get("consumer_manifest") or {}
+        provider_repository = provider.get("repository") or edge.get("provider_repository")
+        consumer_repository = consumer.get("repository") or edge.get("consumer_repository")
         provider_bindings = provider.get("artifact_bindings", [])
         consumer_bindings = consumer.get("artifact_bindings", [])
         provider_statuses = [x.get("status") for x in provider_bindings]
@@ -258,16 +260,21 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
         handoffs.append({
             "edge_kind": edge.get("edge_kind", "CONTRACT_COMPATIBILITY"),
             "provider_identity": edge.get("provider_identity"),
-            "provider_repository": edge.get("provider_repository"),
+            "provider_repository": provider_repository,
             "provider_revision": edge.get("provider_revision"),
+            "provider_version": edge.get("provider_version"),
             "provider_envelope_sha256": edge.get("provider_envelope_sha256"),
             "provider_manifest_path": provider.get("path"),
             "consumer_identity": edge.get("consumer_identity"),
-            "consumer_repository": edge.get("consumer_repository"),
+            "consumer_repository": consumer_repository,
             "consumer_revision": edge.get("consumer_revision"),
+            "consumer_version": edge.get("consumer_version"),
             "consumer_envelope_sha256": edge.get("consumer_envelope_sha256"),
             "consumer_manifest_path": consumer.get("path"),
             "schema": edge.get("schema"),
+            "dependency_version_constraint": edge.get("dependency_version_constraint"),
+            "dependency_optional": edge.get("dependency_optional"),
+            "dependency_resolution": edge.get("dependency_resolution"),
             "matched_fields": edge.get("matched_fields", []),
             "preserved_invariants": edge.get("preserved_invariants", []),
             "status": handoff_status,
@@ -296,7 +303,8 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
     for edge in all_edges:
         for side in ("provider", "consumer"):
             identity = edge.get(f"{side}_identity")
-            repository = edge.get(f"{side}_repository")
+            manifest = edge.get(f"{side}_manifest") or {}
+            repository = manifest.get("repository") or edge.get(f"{side}_repository")
             if not isinstance(identity, str) or not isinstance(repository, str):
                 continue
             node = manifest_nodes.setdefault((repository, identity), {
@@ -328,7 +336,7 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
         "findings": joined,
         "unmatched_findings": unmatched,
         "candidate_handoffs": handoffs,
-        "promotion_boundary": "Static source and artifact binding is not runtime execution or independent verification.",
+        "promotion_boundary": "Static source and artifact binding alone is not runtime execution. EXECUTION_VERIFIED_PINNED_ARTIFACTS requires a matching successful CI receipt for the exact bound provider and consumer artifacts.",
     }
     result["audit_sha256"] = _digest(result)
     return result
