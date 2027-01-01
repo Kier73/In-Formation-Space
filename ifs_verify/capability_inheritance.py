@@ -756,6 +756,110 @@ class ChallengeOutcome:
     challenge_digest: str
 
 
+def _contract_view(
+    contract: Mapping[str, Any],
+    *,
+    is_output: bool,
+    label: str = "contract",
+) -> dict[str, Any]:
+    """Return a non-mutating canonical view of IFS and JSON-Schema-style contracts."""
+    if not isinstance(contract, Mapping):
+        raise CapabilityProtocolError(f"{label} must be an object")
+    schema = _require_nonempty_str(contract.get("schema"), f"{label}.schema")
+    properties = contract.get("properties")
+    is_json_schema = "properties" in contract or "required" in contract or "type" in contract
+    if is_json_schema:
+        if contract.get("type") != "object" or not isinstance(properties, Mapping):
+            raise CapabilityProtocolError(f"{label} JSON Schema form requires type=object and properties")
+    media_type = contract.get("media_type")
+    if media_type is None and is_json_schema and schema == "vl.contract.v1":
+        media_type = "application/json"
+    media_type = _require_nonempty_str(media_type, f"{label}.media_type")
+
+    raw_field_types = contract.get("field_types")
+    nullable_fields = contract.get("nullable_fields", [])
+    if not isinstance(nullable_fields, list) or any(not isinstance(x, str) for x in nullable_fields):
+        raise CapabilityProtocolError(f"{label}.nullable_fields must be a list of strings")
+    nullable = set(nullable_fields)
+
+    if raw_field_types is not None:
+        if not isinstance(raw_field_types, Mapping):
+            raise CapabilityProtocolError(f"{label}.field_types must be an object")
+        field_types = dict(raw_field_types)
+    else:
+        if not is_json_schema:
+            raise CapabilityProtocolError(f"{label}.field_types must be an object")
+        field_types = {}
+
+    if is_json_schema:
+        type_map = {
+            "integer": "int",
+            "string": "str",
+            "boolean": "bool",
+            "object": "dict",
+            "array": "list",
+        }
+        for field_name, property_schema in properties.items():
+            if not isinstance(field_name, str) or not isinstance(property_schema, Mapping):
+                raise CapabilityProtocolError(f"{label}.properties entries must be named schema objects")
+            property_type = property_schema.get("type")
+            if isinstance(property_type, list):
+                non_null_types = [item for item in property_type if item != "null"]
+                if len(non_null_types) != 1 or len(property_type) != len(non_null_types) + 1:
+                    raise CapabilityProtocolError(f"{label}.properties.{field_name} has an unsupported union type")
+                nullable.add(field_name)
+                property_type = non_null_types[0]
+            if property_type == "number":
+                raise CapabilityProtocolError(
+                    f"{label}.properties.{field_name} uses JSON Schema number; zero-float contracts require integer scaling"
+                )
+            mapped_type = type_map.get(property_type)
+            if mapped_type is None:
+                raise CapabilityProtocolError(
+                    f"{label}.properties.{field_name} has unsupported JSON Schema type {property_type!r}"
+                )
+            if field_name in field_types and field_types[field_name] != mapped_type:
+                raise CapabilityProtocolError(f"{label}.field_types disagrees with properties for {field_name!r}")
+            field_types[field_name] = mapped_type
+
+    if is_output:
+        raw_fields = contract.get("provided_fields")
+        if raw_fields is None and is_json_schema:
+            raw_fields = contract.get("required", [])
+        invariants = contract.get("guaranteed_invariants", [] if is_json_schema else None)
+        field_key = "provided_fields"
+        invariant_key = "guaranteed_invariants"
+    else:
+        raw_fields = contract.get("required_fields")
+        if raw_fields is None and is_json_schema:
+            raw_fields = contract.get("required", [])
+        invariants = contract.get("required_invariants", [] if is_json_schema else None)
+        field_key = "required_fields"
+        invariant_key = "required_invariants"
+
+    if not isinstance(raw_fields, list) or any(not isinstance(x, str) for x in raw_fields):
+        raise CapabilityProtocolError(f"{label}.{field_key} must be a list of strings")
+    if not isinstance(invariants, list) or any(not isinstance(x, str) for x in invariants):
+        raise CapabilityProtocolError(f"{label}.{invariant_key} must be a list of strings")
+    for field_name, field_type in field_types.items():
+        if not isinstance(field_name, str) or not isinstance(field_type, str) or not field_type:
+            raise CapabilityProtocolError(f"{label}.field_types must map names to non-empty type strings")
+    missing_types = sorted(set(raw_fields) - set(field_types))
+    if missing_types:
+        raise CapabilityProtocolError(f"{label}.field_types missing fields: {missing_types}")
+    if not nullable <= set(field_types):
+        raise CapabilityProtocolError(f"{label}.nullable_fields references unknown fields")
+
+    return {
+        "schema": schema,
+        "media_type": media_type,
+        "required_fields" if not is_output else "provided_fields": list(raw_fields),
+        "field_types": field_types,
+        "required_invariants" if not is_output else "guaranteed_invariants": list(invariants),
+        "nullable_fields": sorted(nullable),
+    }
+
+
 def _contracts_compose(
     prev_out: Mapping[str, Any],
     next_in: Mapping[str, Any],
