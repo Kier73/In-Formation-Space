@@ -301,10 +301,12 @@ def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
     field_types = contract.get("field_types")
     if not isinstance(field_types, Mapping):
         raise CapabilityProtocolError(f"{label}.field_types must be an object")
-    for fname in fields:
-        ftype = field_types.get(fname)
+    for fname, ftype in field_types.items():
         if ftype not in _FIELD_TYPE_MAP:
             raise CapabilityProtocolError(f"{label}.field_types[{fname!r}] has unsupported type {ftype!r}")
+    for fname in fields:
+        if fname not in field_types:
+            raise CapabilityProtocolError(f"{label}.field_types[{fname!r}] is missing")
     inv_key = "required_invariants" if label == "input_contract" else "guaranteed_invariants"
     invs = contract.get(inv_key)
     if not isinstance(invs, list) or any(not isinstance(item, str) or not item for item in invs):
