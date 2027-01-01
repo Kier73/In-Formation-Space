@@ -36,6 +36,8 @@ on:
       - "docs/CAPABILITY_FRONTIER_ENGINE.md"
       - "ifs_verify/ecosystem_capability_graph.py"
       - "ifs_verify/capability_inheritance.py"
+      - "ifs_verify/test_capability_inheritance.py"
+      - "ifs_verify/test_ecosystem_capability_graph.py"
       - "ifs_verify/capability_frontier.py"
       - "ifs_verify/capability_contract_adapter.py"
       - "ifs_verify/test_capability_frontier.py"
