@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ifs_verify.ecosystem_capability_graph import (
     _capability_roots,
+    _contract_scan_roots,
     _manifest_artifact_paths,
     build_snapshot,
     enumerate_multi_hop_pipelines,
@@ -104,6 +105,50 @@ class EcosystemCapabilityGraphTests(unittest.TestCase):
         self.assertTrue(snapshot["commit_eligible"])
         self.assertFalse(snapshot["metrics"]["monotone_improvement"])
         self.assertFalse(snapshot["candidate_regression_refused"])
+
+    def test_parallel_contract_candidates_are_visible_but_never_promoted(self):
+        candidate = {
+            "schema": "vl.capability-contract-compatibility-graph.v1",
+            "manifest_count": 2,
+            "adapted_count": 2,
+            "refused_count": 0,
+            "candidate_edge_count": 1,
+            "refused": [],
+            "edges": [{
+                "provider_identity": "demo.provider",
+                "consumer_identity": "demo.consumer",
+                "status": "CONTRACT_COMPATIBLE_ONLY",
+                "execution_verified": False,
+            }],
+            "scan_failures": [],
+            "artifact_binding_counts": {"BOUND": 2},
+        }
+        snapshot = build_snapshot(
+            graph=graph(0, []),
+            rejected=[{"path": "capabilities/source.capability.json", "reason": "canonical contract admission pending"}],
+            strict_error="strict registry requires canonical contract dialect",
+            dependency_error=None,
+            missing_repositories=[],
+            previous=None,
+            trigger={"event": "unit-test"},
+            contract_graph=candidate,
+        )
+        self.assertEqual(snapshot["metrics"]["contract_candidate_edge_count"], 1)
+        self.assertEqual(snapshot["metrics"]["contract_artifact_bound_count"], 2)
+        self.assertEqual(snapshot["contract_compatibility"]["edges"][0]["status"], "CONTRACT_COMPATIBLE_ONLY")
+        self.assertFalse(snapshot["contract_compatibility"]["edges"][0]["execution_verified"])
+        self.assertEqual(snapshot["graph"]["edge_count"], 0)
+        self.assertFalse(snapshot["commit_eligible"])
+
+    def test_contract_scan_roots_keep_nested_project_and_repository_identity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            peer_root = Path(temporary)
+            nested = peer_root / "The-Virtual-Layer" / "The Virtual Layer"
+            nested.mkdir(parents=True)
+            labelled = _contract_scan_roots([Path.cwd(), nested], peer_root)
+        self.assertEqual(labelled[0][0], "Kier73/In-Formation-Space")
+        self.assertEqual(labelled[1][0], "Kier73/The-Virtual-Layer")
+        self.assertEqual(labelled[1][1], nested.resolve())
 
     def test_quarantine_refuses_candidate_but_topology_delta_is_not_a_gate(self):
         current = graph(3, [(0, 1)])

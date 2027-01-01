@@ -89,7 +89,7 @@ These are not reasons to weaken validation. The next build is a versioned, lossl
 
 The separate ifs_verify/capability_contract_adapter.py module now creates a lossless derived execution view for capability manifests that use different nested contract dialects. It preserves the exact source envelope and verifies its provenance digest before adaptation. It supports canonical typed contracts and conservative JSON-Schema object contracts, separates callable, CLI, and data artifacts, and maps intention.description to the derived goal field when a goal is absent.
 
-Structured invariant records are retained by stable ID, and data/support-module artifacts are kept distinct from callable entrypoints. Neither envelope-wide invariants nor module names are promoted to execution guarantees. It refuses any floating-point value, JSON Schema number type, missing source digest, ambiguous artifact role, unsupported type, or top-level key drift. The original 15-key envelope is never rewritten. This adapter is not yet wired into the graph's promotion path; integration remains gated on independent tests of contract composition and execution semantics.
+Structured invariant records are retained by stable ID, and data/support-module artifacts are kept distinct from callable entrypoints. Neither envelope-wide invariants nor module names are promoted to execution guarantees. It refuses any floating-point value, JSON Schema number type, missing source digest, ambiguous artifact role, unsupported type, or top-level key drift. The original 15-key envelope is never rewritten. The adapter is now wired into the Synaptic graph as a parallel, non-authoritative discovery layer. It does not bypass strict admission, satisfy dependency closure, or promote a candidate into the executable capability graph. Contract-compatible edges remain hypotheses until a canonical envelope and independent execution evidence are admitted.
 
 The adapter also exposes build_contract_compatibility_graph. It forms directed hypotheses only when normalized output/input schema IDs and media types match, all consumer-required fields are provided with compatible types, and required invariants are preserved. Every edge is labelled CONTRACT_COMPATIBLE_ONLY with execution_verified=false. Required invariants are matched only against invariants explicitly declared by the provider's output contract; envelope-wide invariants are not silently promoted to output guarantees. Refused envelopes remain in an explicit refusal register. This is a candidate-composition map, not a replacement for the strict ecosystem graph or an execution attestation.
 
@@ -107,7 +107,7 @@ The cross-repository discovery workflow now runs both source-text discovery and 
 
 ## First strict-envelope normalization pass
 
-A source-preserving repair pass updated 22 capability manifests across 13 peer repositories: 19 missing input `media_type` declarations and their corresponding output `media_type` declarations were set to `application/json`; five missing input schema identifiers and their corresponding output schema identifiers were set to `vl.contract.v1`; two missing intention goals were copied from their existing descriptions; and one data-artifact entrypoint was set to its declared artifact path. No top-level envelope keys were added or removed, and no floating-point fields were rewritten. The next synaptic run measures whether the strict quarantine set contracts to the four remaining zero-float refusals.
+A source-preserving repair pass updated 22 capability manifests across 13 peer repositories: 19 missing input `media_type` declarations and their corresponding output `media_type` declarations were set to `application/json`; five missing input schema identifiers and their corresponding output schema identifiers were set to `vl.contract.v1`; two missing intention goals were copied from their existing descriptions; and one data-artifact entrypoint was set to its declared artifact path. No top-level envelope keys were added or removed, and no floating-point fields were rewritten. The 2027-01-01 live graph still reports 21 strictly admitted capabilities and 25 quarantined manifests. The parallel adapter scan now makes alternate contract dialects, refusal reasons, candidate edges, and artifact-binding outcomes visible without weakening the strict registry.
 
 ## Next integration
 
@@ -150,3 +150,17 @@ Capability count, edge count, component structure, and multi-hop pipeline counts
 This distinction matters: a valid snapshot can describe a structurally sparse or evolving graph. The system should expose that structure and let later composition/execution evidence improve it, rather than refuse to record it because it has not reached an arbitrary global density. Invalid envelopes, unresolved dependency closure, missing peers, and failed strict discovery remain hard evidence failures.
 
 The workflow's concurrency group now queues runs instead of cancelling an in-progress graph build when another event arrives. Repository-dispatch events are announcements rather than a durable queue, so retaining runs and relying on the scheduled reconciliation path remain important.
+
+
+## Parallel contract-dialect discovery
+
+The Synaptic graph now runs two deliberately separate views over the same pinned peer roots:
+
+1. **Strict capability admission** remains authoritative for executable graph nodes, dependency closure, composition, and promotion. The exact 15-key source envelope, zero-float rule, canonical typed contract, artifact SHA-256, and verified evidence requirements remain unchanged.
+2. **Contract-dialect discovery** uses `scan_capability_manifest_roots` and the lossless adapter to inspect the exact source envelope, verify its source digest, normalize supported JSON-Schema-style object contracts into a derived typed view, and bind declared artifacts to exact paths, bytes, and callable identities.
+
+The snapshot now contains a separate `contract_compatibility` graph with adapted/refused counts, candidate edges, source manifest references, and artifact-binding outcomes. The frontier log reports these measurements independently from strict capability count and graph edges.
+
+This is intentionally not a promotion shortcut. A contract-compatible edge is labelled `CONTRACT_COMPATIBLE_ONLY` and `execution_verified=false`. It cannot satisfy a missing dependency in the strict DAG, cannot be materialized as an executable capability, and cannot pass the promotion gate. Floating-point contracts, ambiguous numeric types, source digest drift, unsupported artifact roles, and unknown contract semantics remain explicit refusals.
+
+The purpose is to make the latent communication structure observable while giving the network a concrete repair queue: canonicalize a producer's source contract where possible, add an explicit schema identity where needed, preserve zero-float semantics, and independently test the resulting provider/consumer handoff. The original source manifest is never rewritten by the adapter.
