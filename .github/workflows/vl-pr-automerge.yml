@@ -8,7 +8,7 @@ on:
     - cron: "*/15 * * * *"
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
 
 concurrency:
@@ -27,7 +27,7 @@ jobs:
           github-token: ${{ secrets.VL_SYNAPSE_TOKEN }}
           script: |
             if (!process.env.VL_AUTOMERGE_TOKEN) {
-              core.setFailed("VL_SYNAPSE_TOKEN is not configured in In-Formation-Space. Add a fine-grained token with Contents: read and Pull requests: read/write access to the owned Virtual Layer repositories.");
+              core.setFailed("VL_SYNAPSE_TOKEN is not configured in In-Formation-Space. Add a fine-grained token with Contents: read/write and Pull requests: read/write access to the owned Virtual Layer repositories.");
               return;
             }
 
