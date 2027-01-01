@@ -787,6 +787,8 @@ class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
             },
             "required": ["result", "note"],
         }
+        envelope["source_repository"] = "Kier73/R-CPU"
+        envelope["source_revision"] = "c" * 40
         envelope["provenance"] = {
             "author": "R-CPU",
             "digest_algorithm": "sha256",
