@@ -155,6 +155,95 @@ def _require_nonempty_str(value: Any, field: str) -> str:
     return value
 
 
+_STRUCTURED_INVARIANT_OPS = {
+    "eq", "lt", "le", "gt", "ge",
+    "field_lt_field", "field_le_field", "field_gt_field",
+    "sha256_hex",
+}
+
+
+def _validate_invariant_declarations(invariants: Any) -> set[str]:
+    """Validate symbolic and field-predicate invariants; return stable invariant IDs."""
+    if not isinstance(invariants, list) or not invariants:
+        raise CapabilityProtocolError("invariants must be a non-empty list")
+    identifiers: set[str] = set()
+    for index, item in enumerate(invariants):
+        label = f"invariants[{index}]"
+        if isinstance(item, str):
+            identifier = _require_nonempty_str(item, label)
+        elif isinstance(item, Mapping):
+            identifier = _require_nonempty_str(item.get("id"), f"{label}.id")
+            _require_nonempty_str(item.get("description"), f"{label}.description")
+            _require_nonempty_str(item.get("field"), f"{label}.field")
+            op = _require_nonempty_str(item.get("op"), f"{label}.op")
+            if op not in _STRUCTURED_INVARIANT_OPS:
+                raise CapabilityProtocolError(f"{label}.op is unsupported: {op!r}")
+            if op in {"eq", "lt", "le", "gt", "ge"}:
+                if "value" not in item or type(item["value"]) not in (str, int, bool):
+                    raise CapabilityProtocolError(f"{label}.value must be a string, integer, or boolean")
+                if op != "eq" and type(item["value"]) is not int:
+                    raise CapabilityProtocolError(f"{label}.value must be an integer for {op}")
+            elif op in {"field_lt_field", "field_le_field", "field_gt_field"}:
+                _require_nonempty_str(item.get("other_field"), f"{label}.other_field")
+            elif op == "sha256_hex":
+                pass
+        else:
+            raise CapabilityProtocolError(f"{label} must be a string or structured invariant object")
+        if identifier in identifiers:
+            raise CapabilityProtocolError(f"invariants contains duplicate identity {identifier!r}")
+        identifiers.add(identifier)
+    return identifiers
+
+
+def _invariant_ids(invariants: Sequence[Any]) -> set[str]:
+    """Return stable IDs for both legacy string and structured invariant declarations."""
+    return {
+        item if isinstance(item, str) else item["id"]
+        for item in invariants
+    }
+
+
+def _evaluate_structured_invariant(invariant: Mapping[str, Any], output: Mapping[str, Any]) -> None:
+    identifier = invariant["id"]
+    field = invariant["field"]
+    op = invariant["op"]
+    if field not in output:
+        raise CapabilityProtocolError(f"runtime invariant violated: {identifier} (missing field {field})")
+    actual = output[field]
+    if op == "eq":
+        expected = invariant["value"]
+        valid = type(actual) is type(expected) and actual == expected
+    elif op in {"lt", "le", "gt", "ge"}:
+        expected = invariant["value"]
+        if type(actual) is not int:
+            valid = False
+        elif op == "lt":
+            valid = actual < expected
+        elif op == "le":
+            valid = actual <= expected
+        elif op == "gt":
+            valid = actual > expected
+        else:
+            valid = actual >= expected
+    elif op in {"field_lt_field", "field_le_field", "field_gt_field"}:
+        other_field = invariant["other_field"]
+        other = output.get(other_field)
+        if type(actual) is not int or type(other) is not int:
+            valid = False
+        elif op == "field_lt_field":
+            valid = actual < other
+        elif op == "field_le_field":
+            valid = actual <= other
+        else:
+            valid = actual > other
+    elif op == "sha256_hex":
+        valid = _is_hex64(actual)
+    else:
+        valid = False
+    if not valid:
+        raise CapabilityProtocolError(f"runtime invariant violated: {identifier}")
+
+
 def parse_semver(version: str) -> tuple[int, int, int]:
     """Parse strict `MAJOR.MINOR.PATCH` semantic version."""
     if not isinstance(version, str) or _SEMVER_RE.fullmatch(version) is None:
@@ -265,6 +354,10 @@ def _validate_artifact_entrypoint(artifact: Mapping[str, Any], index: int) -> No
                 f"executable_artifacts[{index}].entrypoint must be a non-empty argv string list for cli_command"
             )
         return
+    if kind == "data_artifact":
+        if entrypoint is not None:
+            _require_nonempty_str(entrypoint, f"executable_artifacts[{index}].entrypoint")
+        return
     _require_nonempty_str(entrypoint, f"executable_artifacts[{index}].entrypoint")
 
 
@@ -294,14 +387,19 @@ def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
     _reject_float_wire_types(contract, label)
     if not isinstance(contract, Mapping):
         raise CapabilityProtocolError(f"{label} must be an object")
-    _require_nonempty_str(contract.get("schema"), f"{label}.schema")
-    _require_nonempty_str(contract.get("media_type"), f"{label}.media_type")
-    fields = contract.get(field_key)
-    if not isinstance(fields, list) or any(not isinstance(f, str) or not f for f in fields):
-        raise CapabilityProtocolError(f"{label}.{field_key} must be a list of strings")
-    field_types = contract.get("field_types")
-    if not isinstance(field_types, Mapping):
-        raise CapabilityProtocolError(f"{label}.field_types must be an object")
+    is_json_schema = "properties" in contract or "required" in contract or "type" in contract
+    inv_key = "required_invariants" if label == "input_contract" else "guaranteed_invariants"
+    if not is_json_schema and inv_key not in contract:
+        raise CapabilityProtocolError(f"{label}.{inv_key} must be a list of strings")
+    if inv_key in contract and not isinstance(contract[inv_key], list):
+        raise CapabilityProtocolError(f"{label}.{inv_key} must be a list of strings")
+    view = _contract_view(
+        contract,
+        is_output=(field_key == "provided_fields"),
+        label=label,
+    )
+    fields = view[field_key]
+    field_types = view["field_types"]
     for fname, ftype in field_types.items():
         if not isinstance(fname, str) or not fname:
             raise CapabilityProtocolError(f"{label}.field_types keys must be non-empty strings")
@@ -311,7 +409,7 @@ def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
         if fname not in field_types:
             raise CapabilityProtocolError(f"{label}.field_types[{fname!r}] is missing")
     inv_key = "required_invariants" if label == "input_contract" else "guaranteed_invariants"
-    invs = contract.get(inv_key)
+    invs = view[inv_key]
     if not isinstance(invs, list) or any(not isinstance(item, str) or not item for item in invs):
         raise CapabilityProtocolError(f"{label}.{inv_key} must be a list of strings")
 
@@ -416,10 +514,7 @@ def validate_capability_envelope(
     _validate_contract(envelope["output_contract"], field_key="provided_fields", label="output_contract")
 
     invariants = envelope["invariants"]
-    if not isinstance(invariants, list) or not invariants or any(not isinstance(i, str) or not i for i in invariants):
-        raise CapabilityProtocolError("invariants must be a non-empty list of strings")
-    if len(set(invariants)) != len(invariants):
-        raise CapabilityProtocolError("invariants must not contain duplicates")
+    _validate_invariant_declarations(invariants)
 
     dependencies = envelope["dependencies"]
     if not isinstance(dependencies, list):
@@ -571,11 +666,32 @@ def validate_capability_envelope(
             if not _is_hex64(parent.get("envelope_sha256")):
                 raise CapabilityProtocolError(f"parent_capabilities[{idx}].envelope_sha256 must be 64-char hex")
     else:
-        _require_nonempty_str(prov.get("author"), "provenance.author")
-        _require_nonempty_str(prov.get("producer"), "provenance.producer")
-        created_at = _require_nonempty_str(prov.get("created_at"), "provenance.created_at")
-        if not created_at.endswith("Z") or "T" not in created_at:
-            raise CapabilityProtocolError("provenance.created_at must be an ISO-8601 UTC timestamp")
+        author = prov.get("author")
+        producer = prov.get("producer")
+        publisher = prov.get("publisher")
+        if author is not None:
+            _require_nonempty_str(author, "provenance.author")
+        if producer is not None:
+            _require_nonempty_str(producer, "provenance.producer")
+        if publisher is not None:
+            _require_nonempty_str(publisher, "provenance.publisher")
+        if author is None and producer is None and publisher is None:
+            raise CapabilityProtocolError("native provenance requires author, producer, or publisher")
+        created_at = prov.get("created_at")
+        if created_at is not None:
+            created_at = _require_nonempty_str(created_at, "provenance.created_at")
+            if not created_at.endswith("Z") or "T" not in created_at:
+                raise CapabilityProtocolError("provenance.created_at must be an ISO-8601 UTC timestamp")
+        source_repository = prov.get("source_repository")
+        source_revision = prov.get("source_revision")
+        if source_repository is not None or source_revision is not None:
+            _require_nonempty_str(source_repository, "provenance.source_repository")
+            if not isinstance(source_revision, str) or not re.fullmatch(r"[0-9a-f]{40,64}", source_revision):
+                raise CapabilityProtocolError("provenance.source_revision must be 40-64 char lowercase hex")
+        elif created_at is None:
+            raise CapabilityProtocolError(
+                "native provenance requires created_at or a source_repository/source_revision pair"
+            )
         if prov.get("digest_algorithm") != "sha256":
             raise CapabilityProtocolError("provenance.digest_algorithm must be sha256")
         parents = prov.get("parent_capabilities", [])
@@ -653,17 +769,24 @@ def verify_payload_against_contract(
         raise CapabilityProtocolError("payload must be a JSON object")
     if enforce_zero_float and contains_float(payload):
         raise CapabilityProtocolError("payload violates zero_float invariant")
-    expected_schema = contract["schema"]
+    view = _contract_view(contract, is_output=is_output, label="payload contract")
+    expected_schema = view["schema"]
     if payload.get("schema") != expected_schema:
         raise CapabilityProtocolError(
             f"payload schema mismatch: expected {expected_schema!r}, got {payload.get('schema')!r}"
         )
     field_key = "provided_fields" if is_output else "required_fields"
-    field_types = contract["field_types"]
-    for fname in contract[field_key]:
-        if fname not in payload:
-            raise CapabilityProtocolError(f"payload missing contract field {fname!r}")
+    required_fields = set(view[field_key])
+    field_types = view["field_types"]
+    nullable_fields = set(view["nullable_fields"])
+    missing = sorted(required_fields - set(payload))
+    if missing:
+        raise CapabilityProtocolError(f"payload missing contract fields: {missing}")
+    # Validate optional properties too whenever they are present in the payload.
+    for fname in sorted(set(field_types) & set(payload)):
         val = payload[fname]
+        if val is None and fname in nullable_fields:
+            continue
         expected_type = field_types[fname]
         if expected_type == "int":
             if type(val) is not int:
@@ -756,12 +879,128 @@ class ChallengeOutcome:
     challenge_digest: str
 
 
+def _contract_view(
+    contract: Mapping[str, Any],
+    *,
+    is_output: bool,
+    label: str = "contract",
+) -> dict[str, Any]:
+    """Return a non-mutating canonical view of IFS and JSON-Schema-style contracts."""
+    if not isinstance(contract, Mapping):
+        raise CapabilityProtocolError(f"{label} must be an object")
+    schema = _require_nonempty_str(contract.get("schema"), f"{label}.schema")
+    properties = contract.get("properties")
+    is_json_schema = "properties" in contract or "required" in contract or "type" in contract
+    if is_json_schema:
+        if contract.get("type") != "object" or not isinstance(properties, Mapping):
+            raise CapabilityProtocolError(f"{label} JSON Schema form requires type=object and properties")
+    media_type = contract.get("media_type")
+    if media_type is None and is_json_schema and schema == "vl.contract.v1":
+        media_type = "application/json"
+    media_type = _require_nonempty_str(media_type, f"{label}.media_type")
+
+    raw_field_types = contract.get("field_types")
+    nullable_fields = contract.get("nullable_fields", [])
+    if not isinstance(nullable_fields, list) or any(not isinstance(x, str) for x in nullable_fields):
+        raise CapabilityProtocolError(f"{label}.nullable_fields must be a list of strings")
+    explicit_nullable = set(nullable_fields)
+    nullable = set(explicit_nullable)
+    derived_nullable: set[str] = set()
+
+    if raw_field_types is not None:
+        if not isinstance(raw_field_types, Mapping):
+            raise CapabilityProtocolError(f"{label}.field_types must be an object")
+        field_types = dict(raw_field_types)
+        if is_json_schema and set(field_types) - set(properties):
+            raise CapabilityProtocolError(f"{label}.field_types contains names absent from properties")
+    else:
+        if not is_json_schema:
+            raise CapabilityProtocolError(f"{label}.field_types must be an object")
+        field_types = {}
+
+    if is_json_schema:
+        type_map = {
+            "integer": "int",
+            "string": "str",
+            "boolean": "bool",
+            "object": "dict",
+            "array": "list",
+            "any": "any",
+        }
+        for field_name, property_schema in properties.items():
+            if not isinstance(field_name, str) or not isinstance(property_schema, Mapping):
+                raise CapabilityProtocolError(f"{label}.properties entries must be named schema objects")
+            property_type = property_schema.get("type")
+            if isinstance(property_type, list):
+                non_null_types = [item for item in property_type if item != "null"]
+                if len(non_null_types) != 1 or len(property_type) != len(non_null_types) + 1:
+                    raise CapabilityProtocolError(f"{label}.properties.{field_name} has an unsupported union type")
+                nullable.add(field_name)
+                derived_nullable.add(field_name)
+                property_type = non_null_types[0]
+            if property_type == "number":
+                raise CapabilityProtocolError(
+                    f"{label}.properties.{field_name} uses JSON Schema number; zero-float contracts require integer scaling"
+                )
+            mapped_type = type_map.get(property_type)
+            if mapped_type is None:
+                raise CapabilityProtocolError(
+                    f"{label}.properties.{field_name} has unsupported JSON Schema type {property_type!r}"
+                )
+            if field_name in field_types and field_types[field_name] != mapped_type:
+                raise CapabilityProtocolError(f"{label}.field_types disagrees with properties for {field_name!r}")
+            field_types[field_name] = mapped_type
+        if is_json_schema and explicit_nullable - derived_nullable:
+            raise CapabilityProtocolError(
+                f"{label}.nullable_fields disagrees with JSON Schema nullability: {sorted(explicit_nullable - derived_nullable)}"
+            )
+
+    if is_output:
+        raw_fields = contract.get("provided_fields")
+        if raw_fields is None and is_json_schema:
+            raw_fields = contract.get("required", [])
+        invariants = contract.get("guaranteed_invariants") or []
+        field_key = "provided_fields"
+        invariant_key = "guaranteed_invariants"
+    else:
+        raw_fields = contract.get("required_fields")
+        if raw_fields is None and is_json_schema:
+            raw_fields = contract.get("required", [])
+        invariants = contract.get("required_invariants") or []
+        field_key = "required_fields"
+        invariant_key = "required_invariants"
+
+    if not isinstance(raw_fields, list) or any(not isinstance(x, str) for x in raw_fields):
+        raise CapabilityProtocolError(f"{label}.{field_key} must be a list of strings")
+    if not isinstance(invariants, list) or any(not isinstance(x, str) for x in invariants):
+        raise CapabilityProtocolError(f"{label}.{invariant_key} must be a list of strings")
+    for field_name, field_type in field_types.items():
+        if not isinstance(field_name, str) or not isinstance(field_type, str) or not field_type:
+            raise CapabilityProtocolError(f"{label}.field_types must map names to non-empty type strings")
+    missing_types = sorted(set(raw_fields) - set(field_types))
+    if missing_types:
+        raise CapabilityProtocolError(f"{label}.field_types missing fields: {missing_types}")
+    if not nullable <= set(field_types):
+        raise CapabilityProtocolError(f"{label}.nullable_fields references unknown fields")
+
+    return {
+        "schema": schema,
+        "media_type": media_type,
+        "required_fields" if not is_output else "provided_fields": list(raw_fields),
+        "field_types": field_types,
+        "required_invariants" if not is_output else "guaranteed_invariants": list(invariants),
+        "nullable_fields": sorted(nullable),
+    }
+
+
 def _contracts_compose(
     prev_out: Mapping[str, Any],
     next_in: Mapping[str, Any],
     guaranteed_invariants: set[str],
 ) -> tuple[bool, str]:
     """Check exact typed contract and invariant compatibility `prev_out -> next_in`."""
+    prev_out = _contract_view(prev_out, is_output=True, label="provider output contract")
+    next_in = _contract_view(next_in, is_output=False, label="consumer input contract")
     if prev_out["schema"] != next_in["schema"]:
         return False, f"schema mismatch ({prev_out['schema']} != {next_in['schema']})"
     if prev_out["media_type"] != next_in["media_type"]:
@@ -773,11 +1012,15 @@ def _contracts_compose(
         return False, f"missing required fields: {sorted(missing)}"
     prev_types = prev_out["field_types"]
     next_types = next_in["field_types"]
+    prev_nullable = set(prev_out["nullable_fields"])
+    next_nullable = set(next_in["nullable_fields"])
     for fname in sorted(required):
         t_out = prev_types.get(fname)
         t_in = next_types.get(fname)
         if t_in != "any" and t_out != t_in:
             return False, f"field {fname!r} type mismatch ({t_out} -> {t_in})"
+        if fname in prev_nullable and fname not in next_nullable:
+            return False, f"field {fname!r} may be null but consumer requires a non-null value"
     req_invs = set(next_in["required_invariants"])
     # A zero-input, zero-invariant contract is valid, but it does not establish
     # a provider/consumer relationship by itself. Avoid the empty-subset trap.
@@ -844,7 +1087,7 @@ def _execute_envelope_directly(
     payload: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Validate artifact SHA-256, invoke primary entrypoint, and check contracts/invariants."""
-    zero_float = "zero_float" in envelope["invariants"] or bool(envelope["compatibility"].get("zero_float_wire"))
+    zero_float = "zero_float" in _invariant_ids(envelope["invariants"]) or bool(envelope["compatibility"].get("zero_float_wire"))
     verify_payload_against_contract(payload, envelope["input_contract"], is_output=False, enforce_zero_float=zero_float)
     primary = envelope["executable_artifacts"][0]
     art_path = _require_safe_relative_path(primary["path"], artifact_root, "artifact.path")
@@ -878,7 +1121,13 @@ def _execute_envelope_directly(
 
 
 def _check_runtime_invariants(envelope: Mapping[str, Any], output: Mapping[str, Any]) -> None:
-    invariants = set(envelope["invariants"]) | set(envelope["output_contract"]["guaranteed_invariants"])
+    declarations = envelope["invariants"]
+    invariants = _invariant_ids(declarations) | set(
+        _contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"]
+    )
+    for declaration in declarations:
+        if isinstance(declaration, Mapping):
+            _evaluate_structured_invariant(declaration, output)
     if "zero_float" in invariants and contains_float(output):
         raise CapabilityProtocolError("runtime invariant violated: zero_float")
     if "independent_vl64_verified" in invariants and (
@@ -1197,7 +1446,7 @@ class CapabilityExchangeHub:
                 "envelope_sha256": rec.envelope_sha256,
                 "identity": rec.identity,
                 "input_schema": env["input_contract"]["schema"],
-                "invariants": list(env["invariants"]),
+                "invariants": sorted(_invariant_ids(env["invariants"])),
                 "lineage_kind": _envelope_lineage_kind(env),
                 "node_id": f"{rec.identity}@{rec.version}",
                 "output_schema": env["output_contract"]["schema"],
@@ -1207,8 +1456,8 @@ class CapabilityExchangeHub:
 
         edges: list[dict[str, Any]] = []
         for src in pool:
-            src_invs = set(src.envelope["invariants"]) | set(
-                src.envelope["output_contract"]["guaranteed_invariants"]
+            src_invs = _invariant_ids(src.envelope["invariants"]) | set(
+                _contract_view(src.envelope["output_contract"], is_output=True)["guaranteed_invariants"]
             )
             for dst in pool:
                 if src.identity == dst.identity:
@@ -1278,7 +1527,7 @@ class CapabilityExchangeHub:
                 continue
             if env["output_contract"]["schema"] != output_schema:
                 continue
-            guar = set(env["invariants"]) | set(env["output_contract"]["guaranteed_invariants"])
+            guar = _invariant_ids(env["invariants"]) | set(_contract_view(env["output_contract"], is_output=True)["guaranteed_invariants"])
             if req_inv_set <= guar:
                 return True
         return False
@@ -1312,8 +1561,8 @@ class CapabilityExchangeHub:
         queue: deque[tuple[tuple[PeerCapabilityRecord, ...], frozenset[str]]] = deque()
         for rec in sorted_pool:
             if rec.envelope["input_contract"]["schema"] == input_schema:
-                invs = frozenset(rec.envelope["invariants"]) | frozenset(
-                    rec.envelope["output_contract"]["guaranteed_invariants"]
+                invs = frozenset(_invariant_ids(rec.envelope["invariants"])) | frozenset(
+                    _contract_view(rec.envelope["output_contract"], is_output=True)["guaranteed_invariants"]
                 )
                 queue.append(((rec,), invs))
 
@@ -1328,8 +1577,8 @@ class CapabilityExchangeHub:
                 global_kept = set(end_to_end_invs)
                 domain_acc: set[str] = set()
                 for st in chain:
-                    st_all = set(st.envelope["invariants"]) | set(
-                        st.envelope["output_contract"]["guaranteed_invariants"]
+                    st_all = _invariant_ids(st.envelope["invariants"]) | set(
+                        _contract_view(st.envelope["output_contract"], is_output=True)["guaranteed_invariants"]
                     )
                     global_kept &= st_all
                     domain_acc |= st_all - end_to_end_invs
@@ -1362,8 +1611,8 @@ class CapabilityExchangeHub:
                 )
                 if not ok:
                     continue
-                nxt_invs = acc_invs | frozenset(nxt.envelope["invariants"]) | frozenset(
-                    nxt.envelope["output_contract"]["guaranteed_invariants"]
+                nxt_invs = acc_invs | frozenset(_invariant_ids(nxt.envelope["invariants"])) | frozenset(
+                    _contract_view(nxt.envelope["output_contract"], is_output=True)["guaranteed_invariants"]
                 )
                 queue.append(((*chain, nxt), nxt_invs))
 
@@ -1443,7 +1692,7 @@ class CapabilityExchangeHub:
         proof_bytes_total = 0
         for idx, rec in enumerate(plan.stages):
             env = rec.envelope
-            zero_float = "zero_float" in env["invariants"] or bool(env["compatibility"].get("zero_float_wire"))
+            zero_float = "zero_float" in _invariant_ids(env["invariants"]) or bool(env["compatibility"].get("zero_float_wire"))
             verify_payload_against_contract(
                 current,
                 env["input_contract"],
@@ -1821,11 +2070,13 @@ class CapabilityExchangeHub:
         invariants_set = set(plan.preserved_invariants) | {"monotone_lineage"}
         # Propagate stage-specific verified invariants (e.g. lrat_hint_indexed_proof from Peer 2 v1.1.0).
         for st in plan.stages:
-            if "lrat_hint_indexed_proof" in st.envelope["invariants"]:
+            if "lrat_hint_indexed_proof" in _invariant_ids(st.envelope["invariants"]):
                 invariants_set.add("lrat_hint_indexed_proof")
 
-        output_contract = json.loads(
-            canonical_envelope_bytes(final_stage.envelope["output_contract"]).decode("utf-8")
+        output_contract = _contract_view(
+            final_stage.envelope["output_contract"],
+            is_output=True,
+            label="final stage output contract",
         )
         output_contract["guaranteed_invariants"] = sorted(
             set(output_contract["guaranteed_invariants"]) | invariants_set
@@ -1839,8 +2090,10 @@ class CapabilityExchangeHub:
             "source_repository": source_repository,
             "source_revision": rev,
             "intention": plan.target_intention,
-            "input_contract": json.loads(
-                canonical_envelope_bytes(plan.stages[0].envelope["input_contract"]).decode("utf-8")
+            "input_contract": _contract_view(
+                plan.stages[0].envelope["input_contract"],
+                is_output=False,
+                label="composed input contract",
             ),
             "output_contract": output_contract,
             "invariants": sorted(invariants_set),
@@ -2066,8 +2319,8 @@ def evaluate_challenge(
         )
 
     # 2. Monotone invariant preservation (inherited invariants can NEVER be dropped).
-    base_invs = set(base_envelope["invariants"])
-    prop_invs = set(prop_env["invariants"])
+    base_invs = _invariant_ids(base_envelope["invariants"])
+    prop_invs = _invariant_ids(prop_env["invariants"])
     dropped_invs = sorted(base_invs - prop_invs)
     if dropped_invs:
         return _reject(
@@ -2075,8 +2328,8 @@ def evaluate_challenge(
             f"candidate dropped inherited invariants: {dropped_invs}",
             prop_ver,
         )
-    base_guar = set(base_envelope["output_contract"]["guaranteed_invariants"])
-    prop_guar = set(prop_env["output_contract"]["guaranteed_invariants"])
+    base_guar = set(_contract_view(base_envelope["output_contract"], is_output=True)["guaranteed_invariants"])
+    prop_guar = set(_contract_view(prop_env["output_contract"], is_output=True)["guaranteed_invariants"])
     dropped_guar = sorted(base_guar - prop_guar)
     if dropped_guar:
         return _reject(
@@ -2091,9 +2344,9 @@ def evaluate_challenge(
         or prop_env["output_contract"]["schema"] != base_envelope["output_contract"]["schema"]
     ):
         return _reject("CONTRACT_INCOMPATIBLE", "input or output schema broke backward compatibility", prop_ver)
-    if not (set(prop_env["input_contract"]["required_fields"]) <= set(base_envelope["input_contract"]["required_fields"])):
+    if not (set(_contract_view(prop_env["input_contract"], is_output=False)["required_fields"]) <= set(_contract_view(base_envelope["input_contract"], is_output=False)["required_fields"])):
         return _reject("CONTRACT_INCOMPATIBLE", "candidate added stricter required input fields", prop_ver)
-    if not (set(base_envelope["output_contract"]["provided_fields"]) <= set(prop_env["output_contract"]["provided_fields"])):
+    if not (set(_contract_view(base_envelope["output_contract"], is_output=True)["provided_fields"]) <= set(_contract_view(prop_env["output_contract"], is_output=True)["provided_fields"])):
         return _reject("CONTRACT_INCOMPATIBLE", "candidate removed guaranteed output fields", prop_ver)
 
     # 4. Independent execution across reference_inputs + counterexample_inputs.

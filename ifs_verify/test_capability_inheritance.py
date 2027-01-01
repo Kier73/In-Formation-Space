@@ -27,6 +27,9 @@ from ifs_verify.capability_inheritance import (
     _normalized_resource_requirements,
     validate_dependency_dag,
     _contracts_compose,
+    _contract_view,
+    _check_runtime_invariants,
+    verify_payload_against_contract,
     write_canonical_json_lf,
 )
 from ifs_verify.cdcl_rup_solver import (
@@ -764,6 +767,197 @@ class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
         self.assertEqual(profile["max_time_ms"], 2_000)
         self.assertTrue(profile["network_required"])
         self.assertEqual(profile["max_bytes_transferred"], 4_096)
+
+    def test_structured_invariants_are_checked_against_runtime_output(self) -> None:
+        envelope = self._native_envelope()
+        envelope["invariants"] = [
+            {
+                "id": "inv.status_verified",
+                "description": "Output status is verified",
+                "field": "status",
+                "op": "eq",
+                "value": "verified",
+            },
+            {
+                "id": "inv.observed_bytes_bounded",
+                "description": "Observed bytes do not exceed total bytes",
+                "field": "observed_bytes",
+                "op": "field_le_field",
+                "other_field": "total_bytes",
+            },
+            {
+                "id": "inv.receipt_sha256",
+                "description": "Receipt digest is a SHA-256 value",
+                "field": "receipt_sha256",
+                "op": "sha256_hex",
+            },
+            "legacy-symbolic-invariant",
+        ]
+        envelope = seal_capability_envelope(envelope)
+        validate_capability_envelope(envelope, require_verified_evidence=True)
+        valid_output = {
+            "status": "verified",
+            "observed_bytes": 5,
+            "total_bytes": 10,
+            "receipt_sha256": "a" * 64,
+        }
+        _check_runtime_invariants(envelope, valid_output)
+        with self.assertRaisesRegex(CapabilityProtocolError, "inv.observed_bytes_bounded"):
+            _check_runtime_invariants(envelope, {**valid_output, "observed_bytes": 11})
+        with self.assertRaisesRegex(CapabilityProtocolError, "inv.receipt_sha256"):
+            _check_runtime_invariants(envelope, {**valid_output, "receipt_sha256": "not-a-digest"})
+
+    def test_structured_invariants_reject_unknown_operations_and_duplicate_ids(self) -> None:
+        envelope = self._native_envelope()
+        envelope["invariants"] = [
+            {
+                "id": "inv.unknown",
+                "description": "Unsupported operation",
+                "field": "result",
+                "op": "approximately_equal",
+                "value": 1,
+            }
+        ]
+        envelope = seal_capability_envelope(envelope)
+        with self.assertRaisesRegex(CapabilityProtocolError, "unsupported"):
+            validate_capability_envelope(envelope, require_verified_evidence=True)
+
+        duplicate = self._native_envelope()
+        duplicate["invariants"] = [
+            "inv.duplicate",
+            {
+                "id": "inv.duplicate",
+                "description": "Duplicate identity",
+                "field": "result",
+                "op": "eq",
+                "value": "ok",
+            },
+        ]
+        duplicate = seal_capability_envelope(duplicate)
+        with self.assertRaisesRegex(CapabilityProtocolError, "duplicate identity"):
+            validate_capability_envelope(duplicate, require_verified_evidence=True)
+
+    def test_cli_argv_and_data_artifacts_without_entrypoints_are_valid(self) -> None:
+        envelope = self._native_envelope()
+        envelope["executable_artifacts"].extend([
+            {
+                "id": "fixture_cli",
+                "kind": "cli_command",
+                "path": "python/runner.py",
+                "entrypoint": ["{python}", "{artifact_path}"],
+                "sha256": "b" * 64,
+            },
+            {
+                "id": "fixture_data",
+                "kind": "data_artifact",
+                "path": "python/runner.mjs",
+                "sha256": "c" * 64,
+            },
+        ])
+        envelope = seal_capability_envelope(envelope)
+        validated = validate_capability_envelope(envelope, require_verified_evidence=True)
+        self.assertEqual(validated["executable_artifacts"][1]["entrypoint"], ["{python}", "{artifact_path}"])
+        self.assertNotIn("entrypoint", validated["executable_artifacts"][2])
+
+    def test_json_schema_contracts_and_commit_bound_provenance_are_admitted(self) -> None:
+        envelope = self._native_envelope()
+        envelope["input_contract"] = {
+            "schema": "vl.contract.v1",
+            "type": "object",
+            "properties": {
+                "input": {"type": "integer"},
+                "optional_note": {"type": ["string", "null"]},
+                "data": {"type": "any"},
+            },
+            "required": ["input"],
+        }
+        envelope["output_contract"] = {
+            "schema": "vl.contract.v1",
+            "type": "object",
+            "properties": {
+                "result": {"type": "integer"},
+                "note": {"type": ["string", "null"]},
+            },
+            "required": ["result", "note"],
+        }
+        envelope["source_repository"] = "Structural-Vision-main"
+        envelope["source_revision"] = "c" * 40
+        envelope["provenance"] = {
+            "publisher": "Structural-Vision-main",
+            "digest_algorithm": "sha256",
+            "source_repository": "Structural-Vision-main",
+            "source_revision": "c" * 40,
+        }
+        envelope = seal_capability_envelope(envelope)
+        validated = validate_capability_envelope(envelope, require_verified_evidence=True)
+        self.assertEqual(validated, envelope)
+
+        input_view = _contract_view(envelope["input_contract"], is_output=False)
+        output_view = _contract_view(envelope["output_contract"], is_output=True)
+        self.assertEqual(input_view["media_type"], "application/json")
+        self.assertEqual(input_view["required_fields"], ["input"])
+        self.assertEqual(input_view["field_types"]["input"], "int")
+        self.assertEqual(input_view["field_types"]["data"], "any")
+        self.assertIn("optional_note", input_view["nullable_fields"])
+        self.assertIn("note", output_view["nullable_fields"])
+
+        verify_payload_against_contract(
+            {"schema": "vl.contract.v1", "input": 7, "data": {"tokens": [1, 2, 3]}},
+            envelope["input_contract"],
+            is_output=False,
+        )
+        with self.assertRaisesRegex(CapabilityProtocolError, "optional_note"):
+            verify_payload_against_contract(
+                {"schema": "vl.contract.v1", "input": 7, "optional_note": 9},
+                envelope["input_contract"],
+                is_output=False,
+            )
+        with self.assertRaisesRegex(CapabilityProtocolError, "zero_float"):
+            verify_payload_against_contract(
+                {"schema": "vl.contract.v1", "input": 7, "data": {"value": 1.5}},
+                envelope["input_contract"],
+                is_output=False,
+            )
+        verify_payload_against_contract(
+            {"schema": "vl.contract.v1", "result": 9, "note": None},
+            envelope["output_contract"],
+            is_output=True,
+        )
+
+    def test_json_schema_handoff_rejects_nullable_provider_for_nonnullable_consumer(self) -> None:
+        provider = {
+            "schema": "vl.contract.v1",
+            "type": "object",
+            "properties": {"result": {"type": "integer"}, "note": {"type": ["string", "null"]}},
+            "required": ["result", "note"],
+        }
+        nonnullable_consumer = {
+            "schema": "vl.contract.v1",
+            "type": "object",
+            "properties": {"result": {"type": "integer"}, "note": {"type": "string"}},
+            "required": ["result", "note"],
+        }
+        ok, reason = _contracts_compose(provider, nonnullable_consumer, {"zero_float"})
+        self.assertFalse(ok)
+        self.assertIn("may be null", reason)
+
+        nullable_consumer = copy.deepcopy(nonnullable_consumer)
+        nullable_consumer["properties"]["note"]["type"] = ["string", "null"]
+        ok, reason = _contracts_compose(provider, nullable_consumer, {"zero_float"})
+        self.assertTrue(ok, reason)
+
+    def test_json_schema_number_type_is_rejected_under_zero_float_contracts(self) -> None:
+        envelope = self._native_envelope()
+        envelope["input_contract"] = {
+            "schema": "vl.contract.v1",
+            "type": "object",
+            "properties": {"measurement": {"type": "number"}},
+            "required": ["measurement"],
+        }
+        envelope["provenance"].pop("envelope_sha256", None)
+        envelope = seal_capability_envelope(envelope)
+        with self.assertRaisesRegex(CapabilityProtocolError, "floating-point wire type"):
+            validate_capability_envelope(envelope, require_verified_evidence=True)
 
     def test_native_vl_evidence_rejects_failed_or_incomplete_suites(self) -> None:
         envelope = self._native_envelope()
