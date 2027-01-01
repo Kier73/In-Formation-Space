@@ -28,15 +28,17 @@ The programme separates four objects:
 |---|---|---|
 | E-CPU | mailcpu/latent_path_capacity.py | Recognizes a finite affine law across opaque path realizers; full-domain verification and snapshot-scoped evidence. |
 | E-CPU | mailcpu/relational_scattering.py | Composes finite path relations; separates semantic Ground identity from path evidence; checks reversibility. |
+| E-CPU | mailcpu/relational_observation.py | Joins finite observer partitions, measures exact distinguishability, and selects a minimum observer family with an explicit search receipt. |
 | E-CPU | functional_spectral_moments / decode_cycle_profile | Exact trace moments and Mobius inversion recover cycle-length counts for a finite deterministic transition map. |
-| VL-MATH | VLMath/Core/RelationalScattering.lean | Proves generic path-composition associativity, identity, injectivity and bijectivity laws. |
-| VGI | virtual_ground_interpreter/ | Candidate execution boundary for translating admitted finite transition descriptions into typed interpreter operations. |
+| VL-MATH | VLMath/Core/RelationalScattering.lean | Formalizes path composition, fixed-point invariance under relabeling, and joint-observer separation properties. |
+| VGI | virtual_ground_interpreter/vgi/relational_observation.py | Executes state-preserving observer actions and exports/imports the shared finite-observation manifest. |
 
 Exact current source revisions:
-- E-CPU relational scattering base: d0384fd29fb2d233e27ee87d591a37e3894983aa
-- E-CPU observation extension: e9ebaf5098446cbb8306479df60c8b59eeb1061d
-- VL-MATH: 2a46fa44aaf24f5abc58822969ff19b85d8429d3
-- VGI: 78e8e189f83ac610e090a589bff785ec3cfcec65
+- E-CPU REL-SCATTER-001 branch: cb87a13d2282414c6d79e2ba4df0b3892c6955ca
+- E-CPU REL-OBS-001 branch: cdf05bada5d404241a5b3df78c9ee3f71e44d0e0
+- VL-MATH formalization branch: 242a313740adbeb5dab1b51741e15f86ef2654cc
+- VGI state-preserving observer adapter on main: dc33e245d56026a79f0ccfae69cbf236a0a9333d
+- VGI shared-interchange proposal: 8d740462f0bc3d154335888c588eb30c3e57cb29
 
 The source revisions above identify the current research branches, not merged
 mainline releases. Review and CI status must be checked independently.
@@ -87,8 +89,8 @@ table, but it cannot be treated as a complete program description.
    resolve alone.
 3. **Observer projections:** measure what each observer can distinguish and
    formalize the information lost under quotienting.
-4. **VGI adapter:** translate only a verified finite relation into the VGI
-   transition-system contract; preserve source digest, Ground identity,
+4. **VGI interchange:** extend the merged state-preserving observer adapter
+   with the shared manifest contract; preserve source digest, Ground identity,
    coverage and refusal states.
 5. **Spectral family:** test which invariants survive state relabeling,
    representation changes and controlled perturbations; keep exact and
@@ -188,15 +190,15 @@ selection problem.
 
 ## State-preserving VGI observer execution
 
-VGI now has a second adapter proposal (PR #40) that turns each finite
-symbolic observer into an action that emits a base-8 code while returning to
-the same Ground state. A sequence of such actions accumulates a joint
-observation trace without allowing the first observer to collapse the state
-space before later observers run.
+VGI's state-preserving observer adapter (PR #40) is now merged to main. It
+turns each finite symbolic observer into an action that emits a base-8 code
+while returning to the same Ground state. A sequence of such actions
+accumulates a joint observation trace without allowing the first observer to
+collapse the state space before later observers run.
 
-The adapter preserves codebooks and source digests in Ground metadata and
-marks physical realization as unclaimed. Its focused tests compare direct
-interpretation with the compiled Signal8 IR execution path.
+The merged adapter preserves codebooks and source digests in Ground metadata
+and marks physical realization as unclaimed. Its main-branch tests compare
+direct interpretation with the compiled Signal8 IR execution path.
 
 This establishes a useful separation:
 - E-CPU computes the join and searches for a minimum observer family.
