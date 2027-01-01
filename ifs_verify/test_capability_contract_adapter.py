@@ -316,7 +316,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             upstream = peer / "navigable_compute" / "peer_capabilities.py"
             local.parent.mkdir(parents=True)
             upstream.parent.mkdir(parents=True)
-            source = "def execute():\\n    return 7\\n"
+            source = "def execute():" + chr(10) + "    return 7" + chr(10)
             local.write_text(source, encoding="utf-8")
             upstream.write_text(source, encoding="utf-8")
             sample = envelope()
@@ -347,7 +347,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             upstream = peer / "navigable_compute" / "peer_capabilities.py"
             local.parent.mkdir(parents=True)
             upstream.parent.mkdir(parents=True)
-            source = "def execute():\\n    return 7\\n"
+            source = "def execute():" + chr(10) + "    return 7" + chr(10)
             local.write_text(source, encoding="utf-8")
             upstream.write_text(source, encoding="utf-8")
             sample = envelope()
