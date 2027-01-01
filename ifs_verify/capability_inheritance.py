@@ -1794,6 +1794,21 @@ class CapabilityExchangeHub:
         max_ms = sum(profile["max_time_ms"] for profile in profiles)
         ext_pkgs = sorted({pkg for profile in profiles for pkg in profile["external_packages"]})
         network_required = any(profile["network_required"] for profile in profiles)
+        transfer_caps = [profile["max_bytes_transferred"] for profile in profiles]
+        max_bytes_transferred = (
+            sum(int(value) for value in transfer_caps)
+            if all(value is not None for value in transfer_caps)
+            else None
+        )
+        combined_resources = {
+            "max_memory_mb": max_mem,
+            "max_memory_bytes": total_memory_bytes,
+            "max_time_ms": max_ms,
+            "network_required": network_required,
+            "external_packages": ext_pkgs,
+        }
+        if max_bytes_transferred is not None:
+            combined_resources["max_bytes_transferred"] = max_bytes_transferred
 
         # Compute invariants: preserved intersection + stage guaranteed invariants + monotone_lineage.
         final_stage = plan.stages[-1]
@@ -1832,13 +1847,7 @@ class CapabilityExchangeHub:
                 "checks_passed": len(vector_summaries),
                 "test_vectors": vector_summaries,
             },
-            "resource_requirements": {
-                "max_memory_mb": max_mem,
-                "max_memory_bytes": total_memory_bytes,
-                "max_time_ms": max_ms,
-                "network_required": network_required,
-                "external_packages": ext_pkgs,
-            },
+            "resource_requirements": combined_resources,
             "compatibility": {
                 "python_min": "3.10",
                 "platforms": ["linux", "macos", "windows"],
