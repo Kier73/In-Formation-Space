@@ -361,6 +361,7 @@ def append_frontier_log(path: Path, snapshot: dict[str, Any]) -> None:
         f"- Trigger: {trigger.get('event', 'scheduled')} ({trigger.get('source_repository', 'ecosystem poll')})\n",
         f"- Capabilities: {metrics['capability_count']}\n",
         f"- Directed edges: {metrics['edge_count']}\n",
+        f"- Unresolved dependency edges: {metrics.get('unresolved_dependency_count', 0)}\n",
         f"- Largest weakly-connected component: {metrics['largest_wcc_count']}/{metrics['capability_count']} ({metrics['largest_wcc_ratio_ppm']} ppm)\n",
         f"- Weakly-connected components: {metrics['weakly_connected_component_count']}\n",
         f"- Quarantined: {metrics['quarantined_count']}\n",
