@@ -121,7 +121,12 @@ def adapt_contract(contract: Mapping[str, Any], *, role: str, envelope_invariant
         field_key = "required_fields"
         invariant_key = "required_invariants"
     else:
-        fields = contract.get("provided_fields", list(props))
+        fields = contract.get("provided_fields")
+        if fields is None:
+            # Some legacy output contracts declare only a required list and
+            # omit properties. Preserve those declared outputs rather than
+            # silently adapting them into a void contract.
+            fields = list(props) if props else contract.get("required", [])
         field_key = "provided_fields"
         invariant_key = "guaranteed_invariants"
     if not isinstance(fields, list) or any(not isinstance(x, str) or not x for x in fields):
