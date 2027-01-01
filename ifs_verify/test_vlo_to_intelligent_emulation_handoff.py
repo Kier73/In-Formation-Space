@@ -72,7 +72,7 @@ class VLOToIntelligentEmulationHandoffTests(unittest.TestCase):
         context = request["probe_context"]
         self.assertFalse(context["raw_payload_forwarded"])
         self.assertEqual(context["packet_count"], 1)
-        self.assertNotIn("payload", context["packet_relations"])
+        self.assertTrue(all("payload" not in relation for relation in context["packet_relations"]))
         self.assertNotIn("secret_raw_payload", json.dumps(context, sort_keys=True))
 
         result = capability_run_adaptive_synthesis(request)
