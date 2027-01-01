@@ -131,7 +131,17 @@ def fixture(root: Path) -> None:
         "agent_continuity_architecture_digest": architecture["architecture_digest"],
     }
     agent = sealed({key: value for key, value in agent.items() if key != "descriptor_digest"}, "descriptor_digest")
+    feed_events[0]["payload"]["descriptor_digest"] = agent["descriptor_digest"]
+    feed_events[0] = sealed(
+        {key: value for key, value in feed_events[0].items() if key != "event_digest"},
+        "event_digest",
+        size=16,
+    )
+    feed_payload = {key: value for key, value in feed.items() if key != "feed_digest"}
+    feed_payload["events"] = feed_events
+    feed = sealed(feed_payload, "feed_digest")
     summary_payload["agent_descriptor_digest"] = agent["descriptor_digest"]
+    summary_payload["feed_digest"] = feed["feed_digest"]
     summary = {**summary_payload, "surface_digest": digest_payload(summary_payload)}
 
     for path, value in (
