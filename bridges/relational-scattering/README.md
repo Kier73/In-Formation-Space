@@ -202,3 +202,24 @@ This establishes a useful separation:
 - E-CPU computes the join and searches for a minimum observer family.
 - VL-MATH proves the separation and redundancy properties.
 - VGI executes observer actions while preserving the underlying state.
+
+
+## Shared observer interchange contract
+
+E-CPU and VGI now implement the same strict manifest schema:
+mailcpu.finite-observation.v1. A manifest contains the observer identifier,
+the complete ordered symbolic label vector, and a SHA-256 digest over the
+canonical schema/identity/labels tuple.
+
+Both repositories pin the same known-answer digest in their tests and reject
+tampered label vectors. E-CPU can therefore select a minimum observer family,
+serialize its observer maps, and hand them to VGI for state-preserving
+execution without a repository-specific in-memory dependency.
+
+Current proposal links:
+- E-CPU observer join and minimum-family search: https://github.com/Kier73/E-CPU/pull/285
+- VGI manifest interoperability: https://github.com/Kier73/Virtual-Ground-Interpreter/pull/42
+- VL-MATH composition and joint-separation proofs: https://github.com/Kier73/VL-Math/pull/26
+
+These are independent PRs with separate CI status; a cross-repository contract
+is not considered validated until both implementations pass their own tests.
