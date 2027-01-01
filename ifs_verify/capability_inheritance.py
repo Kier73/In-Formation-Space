@@ -292,16 +292,13 @@ def _reject_float_wire_types(value: Any, label: str, path: str = "$") -> None:
 
 def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
     _reject_float_wire_types(contract, label)
-    if not isinstance(contract, Mapping):
-        raise CapabilityProtocolError(f"{label} must be an object")
-    _require_nonempty_str(contract.get("schema"), f"{label}.schema")
-    _require_nonempty_str(contract.get("media_type"), f"{label}.media_type")
-    fields = contract.get(field_key)
-    if not isinstance(fields, list) or any(not isinstance(f, str) or not f for f in fields):
-        raise CapabilityProtocolError(f"{label}.{field_key} must be a list of strings")
-    field_types = contract.get("field_types")
-    if not isinstance(field_types, Mapping):
-        raise CapabilityProtocolError(f"{label}.field_types must be an object")
+    view = _contract_view(
+        contract,
+        is_output=(field_key == "provided_fields"),
+        label=label,
+    )
+    fields = view[field_key]
+    field_types = view["field_types"]
     for fname, ftype in field_types.items():
         if not isinstance(fname, str) or not fname:
             raise CapabilityProtocolError(f"{label}.field_types keys must be non-empty strings")
@@ -311,7 +308,7 @@ def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
         if fname not in field_types:
             raise CapabilityProtocolError(f"{label}.field_types[{fname!r}] is missing")
     inv_key = "required_invariants" if label == "input_contract" else "guaranteed_invariants"
-    invs = contract.get(inv_key)
+    invs = view[inv_key]
     if not isinstance(invs, list) or any(not isinstance(item, str) or not item for item in invs):
         raise CapabilityProtocolError(f"{label}.{inv_key} must be a list of strings")
 
