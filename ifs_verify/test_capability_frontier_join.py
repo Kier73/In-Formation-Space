@@ -145,18 +145,20 @@ class CapabilityFrontierJoinTests(unittest.TestCase):
         edge = {
             "edge_kind": edge_kind,
             "provider_identity": "provider.a",
-            "provider_repository": "Kier73/A",
+            "provider_repository": "A",
             "provider_revision": "b" * 40,
             "provider_envelope_sha256": "c" * 64,
             "provider_manifest": {
+                "repository": "Kier73/A",
                 "path": "capabilities/provider.capability.json",
                 "artifact_bindings": [provider_binding],
             },
             "consumer_identity": "consumer.b",
-            "consumer_repository": "Kier73/B",
+            "consumer_repository": "B",
             "consumer_revision": "d" * 40,
             "consumer_envelope_sha256": "e" * 64,
             "consumer_manifest": {
+                "repository": "Kier73/B",
                 "path": "capabilities/consumer.capability.json",
                 "artifact_bindings": [consumer_binding],
                 "verification_evidence": {
@@ -197,6 +199,8 @@ class CapabilityFrontierJoinTests(unittest.TestCase):
         handoff = result["candidate_handoffs"][0]
         self.assertTrue(handoff["execution_verified"])
         self.assertEqual(handoff["status"], "EXECUTION_VERIFIED_PINNED_ARTIFACTS")
+        self.assertEqual(handoff["provider_repository"], "Kier73/A")
+        self.assertEqual(handoff["consumer_repository"], "Kier73/B")
         self.assertEqual(handoff["execution_evidence"]["workflow_run_id"], 12345)
         self.assertEqual(result["execution_verified_handoff_count"], 1)
 
