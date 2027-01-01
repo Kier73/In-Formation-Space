@@ -33,8 +33,9 @@ The programme separates four objects:
 | VGI | virtual_ground_interpreter/ | Candidate execution boundary for translating admitted finite transition descriptions into typed interpreter operations. |
 
 Exact current source revisions:
-- E-CPU: 92c5c98e32bc7db11addc2de39bc6f36826cd298
-- VL-MATH: 56edcafed264b1127bc5aadd744ce84e36dbc225
+- E-CPU relational scattering base: d0384fd29fb2d233e27ee87d591a37e3894983aa
+- E-CPU observation extension: e9ebaf5098446cbb8306479df60c8b59eeb1061d
+- VL-MATH: 2a46fa44aaf24f5abc58822969ff19b85d8429d3
 - VGI: 78e8e189f83ac610e090a589bff785ec3cfcec65
 
 The source revisions above identify the current research branches, not merged
@@ -113,14 +114,15 @@ these boundaries.
 - VL-MATH formalization: https://github.com/Kier73/VL-Math/pull/26
 - VGI adapter: https://github.com/Kier73/Virtual-Ground-Interpreter/pull/39
 
-The VGI active interpreter test workflow passed on the adapter branch.
-The initial VL-MATH Lean CI and Python exact-kernel workflows passed; a new
-Lean build is running for the added conjugacy/fixed-point-count theorem.
-E-CPU's full verification workflow is running after repair of an existing
-test-collection defect in the repository's Markdown conformance utility;
-package build has passed. The broader repository conformance gate previously
-reported substantial pre-existing documentation/invariant debt and remains
-distinct from the focused relational-scattering tests.
+The VGI active interpreter test workflow passed on the adapter branch and its
+finite path adapter was merged. The latest VL-MATH Lean build is queued after
+repairing the finite fixed-point subtype construction; the Python exact-kernel
+workflow passed. E-CPU's package build passed on the earlier run; the refreshed
+multi-version verification matrix is queued after aligning receiver-side
+Virtual Layer intent validation with the v2 producer. Earlier full-suite runs
+showed widespread v1/v2 schema mismatch failures, now addressed at the
+classifier boundary; the refreshed run must confirm the repair. Broader
+repository conformance findings remain separate from the focused tests.
 
 
 ## Relational observation joins (REL-OBS-001)
@@ -165,3 +167,20 @@ VL-MATH adds the generic pair-observation map and proves:
 This gives us a formal base for scaling from pairs of observers to networks,
 then measuring how much each additional communication path refines the
 current partition.
+
+
+## Minimum observer-family selection
+
+The E-CPU observation module now includes an exact minimum-cardinality
+observer-family search. Each observer contributes a bit mask over unordered
+state pairs that it distinguishes. The search is a finite set-cover problem:
+it enumerates candidate subsets by increasing cardinality and returns the
+first subset covering every pair.
+
+The result includes the number of combinations examined and an evidence
+digest. The search has explicit Ground, observer-count and combination-budget
+limits. Exhausting the budget raises a refusal; it never masquerades as proof
+that no distinguishing family exists. This turns the conceptual question
+"which communication paths should be combined?" into a concrete, measurable
+selection problem.
+
