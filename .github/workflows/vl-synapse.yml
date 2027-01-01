@@ -70,7 +70,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile capability graph, protocol, frontier, and contract adapter modules
-        run: python -m py_compile ifs_verify/ecosystem_capability_graph.py ifs_verify/capability_inheritance.py ifs_verify/capability_frontier.py ifs_verify/capability_contract_adapter.py
+        run: python -m py_compile ifs_verify/ecosystem_capability_graph.py ifs_verify/capability_inheritance.py ifs_verify/capability_frontier.py ifs_verify/capability_contract_adapter.py ifs_verify/cell_surface_adapter.py
       - name: Test capability frontier discovery and evidence
         run: python -m unittest ifs_verify.test_capability_frontier -v
       - name: Test lossless capability contract dialect adaptation
