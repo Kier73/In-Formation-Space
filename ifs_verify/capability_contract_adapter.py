@@ -133,9 +133,6 @@ def adapt_contract(contract: Mapping[str, Any], *, role: str, envelope_invariant
         raise ContractAdaptationRefused(f"{role} contract {field_key} must be a list of strings")
     for name in fields:
         field_types.setdefault(name, "any")
-    for name in fields:
-        if name not in field_types:
-            raise ContractAdaptationRefused(f"{role} contract has no type for field {name!r}")
     schema_id = contract.get("schema")
     if not isinstance(schema_id, str) or not schema_id:
         # A generic fallback would make unrelated JSON objects appear compatible.
