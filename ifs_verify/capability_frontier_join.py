@@ -58,6 +58,8 @@ def _matching_execution_evidence(edge: Mapping[str, Any]) -> dict[str, Any] | No
     consumer = edge.get("consumer_manifest")
     if not isinstance(provider, Mapping) or not isinstance(consumer, Mapping):
         return None
+    if provider.get("contract_admitted") is False or consumer.get("contract_admitted") is False:
+        return None
     provider_digests = _bound_artifact_digests(provider)
     consumer_digests = _bound_artifact_digests(consumer)
     if not provider_digests or not consumer_digests:
@@ -313,6 +315,7 @@ def audit_frontier_bindings(frontier: Mapping[str, Any], contracts: Mapping[str,
         "candidate_handoff_count": len(handoffs),
         "contract_edge_count": len(edges),
         "declared_dependency_count": len(dependency_edges),
+        "unresolved_dependency_count": len(contracts.get("unresolved_dependency_edges", [])),
         "execution_verified_handoff_count": sum(1 for item in handoffs if item["execution_verified"]),
         "isolated_manifest_identities": [
             {"repository": repository, "identity": identity}
