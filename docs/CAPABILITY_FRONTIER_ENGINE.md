@@ -164,3 +164,12 @@ The snapshot now contains a separate `contract_compatibility` graph with adapted
 This is intentionally not a promotion shortcut. A contract-compatible edge is labelled `CONTRACT_COMPATIBLE_ONLY` and `execution_verified=false`. It cannot satisfy a missing dependency in the strict DAG, cannot be materialized as an executable capability, and cannot pass the promotion gate. Floating-point contracts, ambiguous numeric types, source digest drift, unsupported artifact roles, and unknown contract semantics remain explicit refusals.
 
 The purpose is to make the latent communication structure observable while giving the network a concrete repair queue: canonicalize a producer's source contract where possible, add an explicit schema identity where needed, preserve zero-float semantics, and independently test the resulting provider/consumer handoff. The original source manifest is never rewritten by the adapter.
+
+
+## Contract candidate edge quality
+
+The parallel contract graph no longer emits an edge merely because an empty set of required fields is a subset of every provider's output. A candidate now requires at least one explicit required-field match or an explicit required-invariant match, plus matching schema/media type and compatible field types. Providers must actually declare output fields when field matching is used.
+
+Each edge records its `match_basis` and whether its schema identity is `GENERIC` (for example, `vl.contract.v1`) or `EXPLICIT_OR_DERIVED`. Generic schema IDs alone never establish compatibility. An empty-input, empty-invariant contract is a valid producer/consumer contract, but it does not create an arbitrary connection to every other capability.
+
+These edges remain hypotheses, with `execution_verified=false`. This refinement reduces false-positive connectivity while retaining meaningful invariant-only handoffs where a provider explicitly guarantees the invariant a consumer requires.
