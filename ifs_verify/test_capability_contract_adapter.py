@@ -562,7 +562,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)
             roots = [workspace / "capability-a", workspace / "capability-b"]
-            source = "def execute():\\n    return 1\\n"
+            source = "def execute():" + chr(10) + "    return 1" + chr(10)
             source_digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
             for index, root in enumerate(roots):
                 cap_dir = root / "capabilities"
