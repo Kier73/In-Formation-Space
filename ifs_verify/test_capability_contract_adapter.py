@@ -137,18 +137,37 @@ class CapabilityContractAdapterTests(unittest.TestCase):
 
     def test_integer_millisecond_timeout_contract_is_admitted_exactly(self):
         source = envelope()
-        source["input_contract"]["properties"]["rpc_timeout_milliseconds"] = {
-            "type": "integer",
-            "minimum": 50,
-            "maximum": 10_000,
-            "unit": "milliseconds",
+        exact_integer_properties = {
+            "rpc_timeout_milliseconds": {
+                "type": "integer", "minimum": 50, "maximum": 10_000, "unit": "milliseconds"
+            },
+            "acceptance_radius_ppm": {
+                "type": "integer", "minimum": 1, "maximum": 1_000_000, "unit": "parts_per_million"
+            },
+            "density_ppm": {
+                "type": "integer", "minimum": 1, "maximum": 1_000_000, "unit": "parts_per_million"
+            },
+            "beta_milli": {
+                "type": "integer", "minimum": 0, "maximum": 100_000, "unit": "milli_parameter"
+            },
+            "kappa_milli": {
+                "type": "integer", "minimum": 0, "maximum": 100_000, "unit": "milli_parameter"
+            },
+            "w_min_ppm": {
+                "type": "integer", "minimum": 1, "maximum": 1_000_000, "unit": "parts_per_million"
+            },
+        }
+        source["input_contract"]["properties"] = exact_integer_properties
+        source["output_contract"]["properties"] = {
+            "observation_ratio_ppm": {
+                "type": "integer", "minimum": 0, "maximum": 1_000_000, "unit": "parts_per_million"
+            }
         }
         reseal(source)
         adapted = adapt_envelope(source)
-        self.assertEqual(
-            adapted["input_contract"]["field_types"]["rpc_timeout_milliseconds"],
-            "int",
-        )
+        for field in exact_integer_properties:
+            self.assertEqual(adapted["input_contract"]["field_types"][field], "int")
+        self.assertEqual(adapted["output_contract"]["field_types"]["observation_ratio_ppm"], "int")
 
     def test_ambiguous_json_number_is_refused(self):
         with self.assertRaisesRegex(ContractAdaptationRefused, "floating-point"):
