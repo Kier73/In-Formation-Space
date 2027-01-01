@@ -1,0 +1,167 @@
+# Relational Scattering Computation
+
+**Research coordination bridge · 2027-01-01**
+
+This bridge coordinates the first Relational Scattering Computation experiment
+across E-CPU and VL-MATH. It is a research index and contract map, not a claim
+that the proposed architecture has been physically realized.
+
+## Central question
+
+Can a system discover and navigate computational capacity already present in
+a composition of information-bearing relations, then translate exact or
+bounded observations into symbolic operations without hiding the cost of
+observation, decoding, storage or verification?
+
+The programme separates four objects:
+
+1. **Ground:** the declared state space and its semantic distinctions.
+2. **Path:** an ordered set of admissible relations between states or observers.
+3. **Observation:** evidence about a path, including coverage, uncertainty and
+   provenance.
+4. **Interpreter:** the operation that turns observations into a symbolic
+   description or a next navigation decision.
+
+## Current implementation anchors
+
+| Repository | Artifact | Role |
+|---|---|---|
+| E-CPU | mailcpu/latent_path_capacity.py | Recognizes a finite affine law across opaque path realizers; full-domain verification and snapshot-scoped evidence. |
+| E-CPU | mailcpu/relational_scattering.py | Composes finite path relations; separates semantic Ground identity from path evidence; checks reversibility. |
+| E-CPU | functional_spectral_moments / decode_cycle_profile | Exact trace moments and Mobius inversion recover cycle-length counts for a finite deterministic transition map. |
+| VL-MATH | VLMath/Core/RelationalScattering.lean | Proves generic path-composition associativity, identity, injectivity and bijectivity laws. |
+| VGI | virtual_ground_interpreter/ | Candidate execution boundary for translating admitted finite transition descriptions into typed interpreter operations. |
+
+Exact current source revisions:
+- E-CPU: 92c5c98e32bc7db11addc2de39bc6f36826cd298
+- VL-MATH: 56edcafed264b1127bc5aadd744ce84e36dbc225
+- VGI: 78e8e189f83ac610e090a589bff785ec3cfcec65
+
+The source revisions above identify the current research branches, not merged
+mainline releases. Review and CI status must be checked independently.
+
+## Spectral-to-symbolic seed
+
+For a deterministic map \(f:X\to X\) on a finite Ground, define the
+functional-graph adjacency matrix by \(A_{ij}=1\) exactly when \(f(i)=j\).
+Then
+
+\[
+\operatorname{tr}(A^k)=|\{x\in X:f^k(x)=x\}|.
+\]
+
+The trace moments are exact integers. Möbius inversion recovers the number of
+cycles of each length. This is a useful example of a spectral representation
+that can be translated into symbolic structure without floating-point
+eigenvalue estimation.
+
+The recovered cycle profile is intentionally incomplete: it does not recover
+transient trees, state labels, or the full transition table. It is an invariant
+for a particular question, not a lossless description of the whole system.
+
+## Evidence and cost discipline
+
+Every experiment should account separately for:
+
+- source acquisition and path observation;
+- calibration and uncertainty;
+- number of observations and domain coverage;
+- transformation/composition work;
+- representation and decoder complexity;
+- certificate verification;
+- memory and persistence;
+- physical propagation time versus logical navigation time.
+
+A materialized composite lookup table may amortize repeated stage evaluation,
+but its construction and storage are costs. A spectral invariant may answer a
+specific structural question with less information than the full transition
+table, but it cannot be treated as a complete program description.
+
+## Next experiments
+
+1. **Typed partial relations:** model unknown, ambiguous and refused outcomes,
+   rather than forcing every path into a total deterministic function.
+2. **Product Grounds and joins:** compose independent observer views and test
+   whether their joint information resolves distinctions neither view can
+   resolve alone.
+3. **Observer projections:** measure what each observer can distinguish and
+   formalize the information lost under quotienting.
+4. **VGI adapter:** translate only a verified finite relation into the VGI
+   transition-system contract; preserve source digest, Ground identity,
+   coverage and refusal states.
+5. **Spectral family:** test which invariants survive state relabeling,
+   representation changes and controlled perturbations; keep exact and
+   approximate evidence types separate.
+6. **Resource comparison:** compare explicit execution, cached composition,
+   symbolic navigation and partial-observation inference under equal accounting.
+
+## Claim-status rule
+
+A passing finite test suite establishes only the tested implementation
+behavior. A Lean theorem establishes only its formal statement and imported
+assumptions. A simulated path is not a physical path. A physical measurement
+is not an authorized state transition. An exact invariant is not necessarily
+a complete encoding.
+
+The objective is to discover useful computational capacity while preserving
+these boundaries.
+
+
+## Pull requests and current validation snapshot
+
+- E-CPU implementation: https://github.com/Kier73/E-CPU/pull/283
+- VL-MATH formalization: https://github.com/Kier73/VL-Math/pull/26
+- VGI adapter: https://github.com/Kier73/Virtual-Ground-Interpreter/pull/39
+
+The VGI active interpreter test workflow passed on the adapter branch.
+The initial VL-MATH Lean CI and Python exact-kernel workflows passed; a new
+Lean build is running for the added conjugacy/fixed-point-count theorem.
+E-CPU's full verification workflow is running after repair of an existing
+test-collection defect in the repository's Markdown conformance utility;
+package build has passed. The broader repository conformance gate previously
+reported substantial pre-existing documentation/invariant debt and remains
+distinct from the focused relational-scattering tests.
+
+
+## Relational observation joins (REL-OBS-001)
+
+E-CPU now has an exact finite model for joining incomplete observer partitions
+in mailcpu.relational_observation.
+
+For observers \(o_i:X\to\Sigma_i\), define their joint observation
+
+\[
+J(x)=(o_1(x),\ldots,o_m(x)).
+\]
+
+Two states remain indistinguishable exactly when every observer assigns the
+same symbol. This is the common refinement (partition join). A joint
+observation is injective precisely when the observer family collectively
+separates every pair of distinct states.
+
+A minimal four-state witness uses two binary observers:
+
+| State | Observer A | Observer B | Joint |
+|---:|---|---|---|
+| 0 | 0 | 0 | (0,0) |
+| 1 | 0 | 1 | (0,1) |
+| 2 | 1 | 0 | (1,0) |
+| 3 | 1 | 1 | (1,1) |
+
+Neither observer identifies the state alone; the joint observation does.
+This is an exact example of relational information gain. It does not imply
+that either observer's data is costless, that the observer labels are
+authenticated, or that the underlying physical process is thereby computed.
+
+The E-CPU API exposes class counts, class-size profiles, pairwise separation,
+and a strict synergy predicate. distinguishability_gain is a finite
+combinatorial statistic, not Shannon entropy or an energy measure.
+
+VL-MATH adds the generic pair-observation map and proves:
+- any distinction made by one observer survives the joint map;
+- joint injectivity is equivalent to collective separation of every state pair;
+- if either observer is already injective, the joint map remains injective.
+
+This gives us a formal base for scaling from pairs of observers to networks,
+then measuring how much each additional communication path refines the
+current partition.
