@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import hashlib
 import sys
 import tempfile
