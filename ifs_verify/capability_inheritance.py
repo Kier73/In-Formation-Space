@@ -268,7 +268,29 @@ def _validate_artifact_entrypoint(artifact: Mapping[str, Any], index: int) -> No
     _require_nonempty_str(entrypoint, f"executable_artifacts[{index}].entrypoint")
 
 
+def _reject_float_wire_types(value: Any, label: str, path: str = "$") -> None:
+    """Reject JSON-Schema number/float declarations at the wire boundary."""
+    if isinstance(value, Mapping):
+        raw_type = value.get("type")
+        if raw_type == "number" or (
+            isinstance(raw_type, list) and "number" in raw_type
+        ):
+            raise CapabilityProtocolError(
+                f"{label} declares floating-point wire type at {path}"
+            )
+        if value.get("format") in {"float", "double"}:
+            raise CapabilityProtocolError(
+                f"{label} declares floating-point wire format at {path}"
+            )
+        for key, child in value.items():
+            _reject_float_wire_types(child, label, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            _reject_float_wire_types(child, label, f"{path}[{index}]")
+
+
 def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
+    _reject_float_wire_types(contract, label)
     if not isinstance(contract, Mapping):
         raise CapabilityProtocolError(f"{label} must be an object")
     _require_nonempty_str(contract.get("schema"), f"{label}.schema")
