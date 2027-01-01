@@ -1050,7 +1050,7 @@ class CapabilityExchangeHub:
         return discovered
 
     def latest_records(self) -> list[PeerCapabilityRecord]:
-        """Return the highest semver verified record per capability identity."""
+        """Return the highest semver admitted record per capability identity."""
         best: dict[str, PeerCapabilityRecord] = {}
         for rec in self._records.values():
             prev = best.get(rec.identity)
@@ -1059,7 +1059,7 @@ class CapabilityExchangeHub:
         return [best[k] for k in sorted(best)]
 
     def all_records(self) -> list[PeerCapabilityRecord]:
-        """Return all verified capability records across all registered versions."""
+        """Return all admitted capability records across all registered versions."""
         return sorted(
             self._records.values(),
             key=lambda r: (r.identity, parse_semver(r.version)),
