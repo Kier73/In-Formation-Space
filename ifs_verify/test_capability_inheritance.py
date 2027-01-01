@@ -812,6 +812,12 @@ class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
             envelope["input_contract"],
             is_output=False,
         )
+        with self.assertRaisesRegex(CapabilityProtocolError, "optional_note"):
+            verify_payload_against_contract(
+                {"schema": "vl.contract.v1", "input": 7, "optional_note": 9},
+                envelope["input_contract"],
+                is_output=False,
+            )
         verify_payload_against_contract(
             {"schema": "vl.contract.v1", "result": 9, "note": None},
             envelope["output_contract"],
