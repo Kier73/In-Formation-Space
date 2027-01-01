@@ -302,7 +302,9 @@ def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
     if not isinstance(field_types, Mapping):
         raise CapabilityProtocolError(f"{label}.field_types must be an object")
     for fname, ftype in field_types.items():
-        if ftype not in _FIELD_TYPE_MAP:
+        if not isinstance(fname, str) or not fname:
+            raise CapabilityProtocolError(f"{label}.field_types keys must be non-empty strings")
+        if not isinstance(ftype, str) or ftype not in _FIELD_TYPE_MAP:
             raise CapabilityProtocolError(f"{label}.field_types[{fname!r}] has unsupported type {ftype!r}")
     for fname in fields:
         if fname not in field_types:
