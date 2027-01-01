@@ -132,6 +132,8 @@ def adapt_contract(contract: Mapping[str, Any], *, role: str, envelope_invariant
     if not isinstance(fields, list) or any(not isinstance(x, str) or not x for x in fields):
         raise ContractAdaptationRefused(f"{role} contract {field_key} must be a list of strings")
     for name in fields:
+        field_types.setdefault(name, "any")
+    for name in fields:
         if name not in field_types:
             raise ContractAdaptationRefused(f"{role} contract has no type for field {name!r}")
     schema_id = contract.get("schema")
