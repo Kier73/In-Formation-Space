@@ -1337,7 +1337,7 @@ class CapabilityExchangeHub:
         edges: list[dict[str, Any]] = []
         for src in pool:
             src_invs = set(src.envelope["invariants"]) | set(
-                src._contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"]
+                _contract_view(src.envelope["output_contract"], is_output=True)["guaranteed_invariants"]
             )
             for dst in pool:
                 if src.identity == dst.identity:
@@ -1442,7 +1442,7 @@ class CapabilityExchangeHub:
         for rec in sorted_pool:
             if rec.envelope["input_contract"]["schema"] == input_schema:
                 invs = frozenset(rec.envelope["invariants"]) | frozenset(
-                    rec._contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"]
+                    _contract_view(rec.envelope["output_contract"], is_output=True)["guaranteed_invariants"]
                 )
                 queue.append(((rec,), invs))
 
@@ -1458,7 +1458,7 @@ class CapabilityExchangeHub:
                 domain_acc: set[str] = set()
                 for st in chain:
                     st_all = set(st.envelope["invariants"]) | set(
-                        st._contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"]
+                        _contract_view(st.envelope["output_contract"], is_output=True)["guaranteed_invariants"]
                     )
                     global_kept &= st_all
                     domain_acc |= st_all - end_to_end_invs
@@ -1492,7 +1492,7 @@ class CapabilityExchangeHub:
                 if not ok:
                     continue
                 nxt_invs = acc_invs | frozenset(nxt.envelope["invariants"]) | frozenset(
-                    nxt._contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"]
+                    _contract_view(nxt.envelope["output_contract"], is_output=True)["guaranteed_invariants"]
                 )
                 queue.append(((*chain, nxt), nxt_invs))
 
@@ -2208,8 +2208,8 @@ def evaluate_challenge(
             f"candidate dropped inherited invariants: {dropped_invs}",
             prop_ver,
         )
-    base_guar = set(base__contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"])
-    prop_guar = set(prop__contract_view(env["output_contract"], is_output=True)["guaranteed_invariants"])
+    base_guar = set(_contract_view(base_envelope["output_contract"], is_output=True)["guaranteed_invariants"])
+    prop_guar = set(_contract_view(prop_env["output_contract"], is_output=True)["guaranteed_invariants"])
     dropped_guar = sorted(base_guar - prop_guar)
     if dropped_guar:
         return _reject(
