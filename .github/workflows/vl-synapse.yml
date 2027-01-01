@@ -275,6 +275,7 @@ jobs:
       - name: Propose graph and append-only frontier log
         id: pr
         if: always()
+        continue-on-error: true
         uses: peter-evans/create-pull-request@v7
         with:
           token: ${{ github.token }}
@@ -306,6 +307,7 @@ jobs:
           ELIGIBLE: ${{ steps.gate.outputs.commit_eligible }}
           REFUSED: ${{ steps.gate.outputs.candidate_regression_refused }}
           BUILD_OUTCOME: ${{ steps.build.outcome }}
+          PR_OUTCOME: ${{ steps.pr.outcome }}
         run: |
           {
             echo "## Synaptic graph observation"
@@ -313,6 +315,7 @@ jobs:
             echo "- Snapshot publication: retained independently of promotion eligibility."
             echo "- Capability promotion eligible: ${ELIGIBLE}"
             echo "- Candidate promotion refused: ${REFUSED}"
+            echo "- Evidence PR step: ${PR_OUTCOME} (repository Actions policy may prohibit PR creation)."
             if [ "${ELIGIBLE}" != "true" ]; then
               echo "- The measured snapshot remains available for inspection and repair; no automatic merge is authorized."
             fi
