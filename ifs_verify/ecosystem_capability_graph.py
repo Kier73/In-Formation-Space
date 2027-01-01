@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import traceback
 import sys
 from typing import Any, Iterable
 
@@ -416,17 +417,17 @@ def main() -> int:
     try:
         hub.discover_from_repositories(roots, strict=True)
     except Exception as exc:  # strict failure is recorded; lenient pass gathers every wall.
-        strict_error = f"{type(exc).__name__}: {exc}"
+        strict_error = f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}"
         hub = CapabilityExchangeHub()
         try:
             hub.discover_from_repositories(roots, strict=False)
         except Exception as lenient_exc:
-            dependency_error = f"{type(lenient_exc).__name__}: {lenient_exc}"
+            dependency_error = f"{type(lenient_exc).__name__}: {lenient_exc}\n{traceback.format_exc()}"
 
     try:
         graph = hub.compute_capability_graph()
     except Exception as exc:
-        dependency_error = dependency_error or f"{type(exc).__name__}: {exc}"
+        dependency_error = dependency_error or f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}"
         graph = {"schema": "ifs.capability-compatibility-graph.v1", "node_count": 0, "edge_count": 0, "nodes": [], "edges": [], "graph_digest": ""}
     contract_graph: dict[str, Any]
     try:
