@@ -184,3 +184,21 @@ that no distinguishing family exists. This turns the conceptual question
 "which communication paths should be combined?" into a concrete, measurable
 selection problem.
 
+
+
+## State-preserving VGI observer execution
+
+VGI now has a second adapter proposal (PR #40) that turns each finite
+symbolic observer into an action that emits a base-8 code while returning to
+the same Ground state. A sequence of such actions accumulates a joint
+observation trace without allowing the first observer to collapse the state
+space before later observers run.
+
+The adapter preserves codebooks and source digests in Ground metadata and
+marks physical realization as unclaimed. Its focused tests compare direct
+interpretation with the compiled Signal8 IR execution path.
+
+This establishes a useful separation:
+- E-CPU computes the join and searches for a minimum observer family.
+- VL-MATH proves the separation and redundancy properties.
+- VGI executes observer actions while preserving the underlying state.
