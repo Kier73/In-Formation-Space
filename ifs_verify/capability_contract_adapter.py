@@ -11,6 +11,7 @@ import ast
 import copy
 import hashlib
 import json
+import re
 import os
 import re
 import subprocess
@@ -673,8 +674,45 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
     graph["graph_sha256"] = _sha({key: value for key, value in graph.items() if key != "graph_sha256"})
     return graph
 
+def _semver_tuple(value: Any) -> tuple[int, int, int] | None:
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(r"v?(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+][0-9A-Za-z.-]+)?", value.strip())
+    if match is None:
+        return None
+    return tuple(int(part) for part in match.groups())
+
+
+def _version_satisfies(version: Any, constraint: Any) -> bool:
+    if constraint is None or constraint == "":
+        return _semver_tuple(version) is not None
+    actual = _semver_tuple(version)
+    if actual is None or not isinstance(constraint, str):
+        return False
+    terms = [term.strip() for term in constraint.split(",") if term.strip()]
+    if not terms:
+        return False
+    for term in terms:
+        match = re.fullmatch(r"(>=|<=|>|<|==|=)\\s*v?(\\d+)\\.(\\d+)\\.(\\d+)", term)
+        if match is None:
+            return False
+        operator = match.group(1)
+        required = tuple(int(part) for part in match.groups()[1:])
+        if operator == ">=" and not actual >= required:
+            return False
+        if operator == ">" and not actual > required:
+            return False
+        if operator == "<=" and not actual <= required:
+            return False
+        if operator == "<" and not actual < required:
+            return False
+        if operator in ("=", "==") and not actual == required:
+            return False
+    return True
+
+
 def build_declared_dependency_edges(manifests: list[Mapping[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Resolve explicit dependency declarations to unique manifest providers."""
+    """Resolve explicit dependency declarations to the highest unique compatible provider."""
     by_identity: dict[str, list[Mapping[str, Any]]] = {}
     for manifest in manifests:
         identity = manifest.get("identity")
@@ -695,23 +733,61 @@ def build_declared_dependency_edges(manifests: list[Mapping[str, Any]]) -> tuple
             provider_identity = dependency.get("identity")
             if not isinstance(provider_identity, str) or not provider_identity:
                 continue
-            candidates = by_identity.get(provider_identity, [])
+            candidates = list(by_identity.get(provider_identity, []))
             source_repository = dependency.get("source_repository")
             if isinstance(source_repository, str) and source_repository:
                 candidates = [
                     item for item in candidates
                     if _repository_key(str(item.get("repository") or "")) == _repository_key(source_repository)
                 ]
-            if len(candidates) != 1:
+
+            # Multiple scan roots can surface the same exact manifest. Collapse only
+            # byte-identical versions; distinct versions remain candidates for semver selection.
+            unique: dict[tuple[str, str, str, str], Mapping[str, Any]] = {}
+            for item in candidates:
+                key = (
+                    str(item.get("repository") or ""),
+                    str(item.get("identity") or ""),
+                    str(item.get("version") or ""),
+                    str(item.get("envelope_sha256") or item.get("manifest_sha256") or ""),
+                )
+                unique[key] = item
+            candidates = list(unique.values())
+
+            version_constraint = dependency.get("version_constraint")
+            compatible = [
+                item for item in candidates
+                if _version_satisfies(item.get("version"), version_constraint)
+            ]
+            if not compatible:
                 unresolved.append({
                     "consumer_identity": consumer_identity,
                     "consumer_repository": consumer_repository,
                     "provider_identity": provider_identity,
                     "source_repository": source_repository,
-                    "reason": "provider_not_found" if not candidates else "provider_identity_ambiguous",
+                    "version_constraint": version_constraint,
+                    "reason": "provider_not_found" if not candidates else "no_version_satisfies_constraint",
                 })
                 continue
-            provider = candidates[0]
+
+            ranked = [( _semver_tuple(item.get("version")), item) for item in compatible]
+            highest = max(version for version, _ in ranked if version is not None)
+            winners = [item for version, item in ranked if version == highest]
+            winner_digests = {
+                str(item.get("envelope_sha256") or item.get("manifest_sha256") or "")
+                for item in winners
+            }
+            if len(winner_digests) != 1:
+                unresolved.append({
+                    "consumer_identity": consumer_identity,
+                    "consumer_repository": consumer_repository,
+                    "provider_identity": provider_identity,
+                    "source_repository": source_repository,
+                    "version_constraint": version_constraint,
+                    "reason": "provider_identity_ambiguous",
+                })
+                continue
+            provider = winners[0]
             edges.append({
                 "edge_kind": "DECLARED_DEPENDENCY",
                 "provider_identity": provider_identity,
@@ -731,9 +807,10 @@ def build_declared_dependency_edges(manifests: list[Mapping[str, Any]]) -> tuple
                 "schema": "vl.dependency.v1",
                 "matched_fields": [],
                 "preserved_invariants": [],
-                "dependency_version_constraint": dependency.get("version_constraint"),
+                "dependency_version_constraint": version_constraint,
                 "dependency_optional": dependency.get("optional") is True,
                 "dependency_source_repository": source_repository,
+                "dependency_resolution": "highest_compatible_semver",
             })
     edges.sort(key=lambda item: (
         str(item.get("provider_repository") or ""),
