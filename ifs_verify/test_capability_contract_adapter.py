@@ -544,6 +544,10 @@ class CapabilityContractAdapterTests(unittest.TestCase):
                 "properties": {"result": {"type": "integer"}},
                 "required": ["result"],
             }
+            consumer["dependencies"] = [{
+                "identity": "demo.provider",
+                "version_constraint": ">=1.0.0,<2.0.0",
+            }]
             reseal(consumer)
             (cap_dir / "provider.capability.json").write_text(json.dumps(provider), encoding="utf-8")
             (cap_dir / "consumer.capability.json").write_text(json.dumps(consumer), encoding="utf-8")
@@ -552,6 +556,10 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             self.assertEqual(graph["manifest_count"], 2)
             self.assertEqual(graph["adapted_count"], 2)
             self.assertEqual(graph["candidate_edge_count"], 1)
+            self.assertEqual(graph["dependency_edge_count"], 1)
+            self.assertEqual(graph["dependency_edges"][0]["provider_identity"], "demo.provider")
+            self.assertEqual(graph["dependency_edges"][0]["consumer_identity"], "demo.consumer")
+            self.assertEqual(graph["manifests"][0]["contract_admitted"], True)
             self.assertEqual(len(graph["scan_failures"]), 1)
             edge = graph["edges"][0]
             self.assertEqual(edge["provider_manifest"]["path"], "capabilities/provider.capability.json")
