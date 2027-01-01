@@ -14,8 +14,10 @@ from typing import Any, Iterable
 
 try:
     from .capability_inheritance import CapabilityExchangeHub
+    from .capability_contract_adapter import scan_capability_manifest_roots
 except ImportError:
     from capability_inheritance import CapabilityExchangeHub
+    from capability_contract_adapter import scan_capability_manifest_roots
 
 REPOSITORIES = [
     "Kier73/The-Virtual-Layer",
@@ -135,6 +137,26 @@ def clone_peer_repositories(peer_root: Path) -> tuple[list[Path], list[dict[str,
     return roots, failures
 
 
+def _contract_scan_roots(roots: list[Path], peer_root: Path) -> list[tuple[str, Path]]:
+    """Label capability roots for parallel, non-authoritative contract-dialect discovery."""
+    peer_root = peer_root.resolve()
+    working_root = Path.cwd().resolve()
+    labelled: list[tuple[str, Path]] = []
+    for root in roots:
+        resolved = root.resolve()
+        if resolved == working_root:
+            repository = "Kier73/In-Formation-Space"
+        else:
+            try:
+                relative = resolved.relative_to(peer_root)
+                repository_name = relative.parts[0] if relative.parts else resolved.name
+            except ValueError:
+                repository_name = resolved.name
+            repository = f"Kier73/{repository_name}"
+        labelled.append((repository, resolved))
+    return labelled
+
+
 def weakly_connected_components(graph: dict[str, Any]) -> list[list[str]]:
     nodes = {node["node_id"] for node in graph.get("nodes", [])}
     adjacency = {node_id: set() for node_id in nodes}
@@ -199,8 +221,32 @@ def build_snapshot(
     missing_repositories: list[dict[str, str]],
     previous: dict[str, Any] | None,
     trigger: dict[str, Any],
+    contract_graph: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     components = weakly_connected_components(graph)
+    contract_graph = contract_graph or {
+        "schema": "vl.capability-contract-compatibility-graph.v1",
+        "manifest_count": 0,
+        "adapted_count": 0,
+        "refused_count": 0,
+        "candidate_edge_count": 0,
+        "refused": [],
+        "edges": [],
+        "scan_failures": [],
+        "artifact_binding_counts": {},
+    }
+    binding_counts = contract_graph.get("artifact_binding_counts", {})
+    if not isinstance(binding_counts, dict):
+        binding_counts = {}
+    contract_metrics = {
+        "contract_manifest_count": int(contract_graph.get("manifest_count", 0)),
+        "contract_adapted_count": int(contract_graph.get("adapted_count", 0)),
+        "contract_refused_count": int(contract_graph.get("refused_count", 0)),
+        "contract_candidate_edge_count": int(contract_graph.get("candidate_edge_count", 0)),
+        "contract_scan_failure_count": len(contract_graph.get("scan_failures", [])),
+        "contract_artifact_bound_count": int(binding_counts.get("BOUND", 0)) + int(binding_counts.get("BOUND_MODULE_CALLABLE", 0)),
+        "contract_artifact_digest_mismatch_count": int(binding_counts.get("DIGEST_MISMATCH", 0)),
+    }
     node_count = int(graph.get("node_count", 0))
     edge_count = int(graph.get("edge_count", 0))
     largest = len(components[0]) if components else 0
@@ -253,6 +299,7 @@ def build_snapshot(
         "new_multi_hop_pipeline_count": len(new_paths),
         "exit_gate_passed": exit_gate_passed,
         "monotone_improvement": monotone_improvement,
+        **contract_metrics,
     }
     snapshot: dict[str, Any] = {
         "schema": "kier73.ecosystem-capability-graph.v1",
@@ -268,6 +315,7 @@ def build_snapshot(
         "quarantined": rejected,
         "missing_repositories": missing_repositories,
         "graph": graph,
+        "contract_compatibility": contract_graph,
         "metrics": metrics,
         "weakly_connected_components": components,
         "multi_hop_pipelines": current_paths,
@@ -307,6 +355,10 @@ def append_frontier_log(path: Path, snapshot: dict[str, Any]) -> None:
         f"- Candidate regression refused: {snapshot['candidate_regression_refused']}\n",
         f"- New direct edges: {metrics['new_edge_count']}\n",
         f"- New multi-hop pipelines: {metrics['new_multi_hop_pipeline_count']}\n",
+        f"- Contract-dialect manifests: {metrics['contract_adapted_count']}/{metrics['contract_manifest_count']} adapted; {metrics['contract_refused_count']} refused\n",
+        f"- Contract-compatible candidate edges (not execution verified): {metrics['contract_candidate_edge_count']}\n",
+        f"- Contract artifact bindings: {metrics['contract_artifact_bound_count']} bound; {metrics['contract_artifact_digest_mismatch_count']} digest mismatches\n",
+        f"- Contract scan failures: {metrics['contract_scan_failure_count']}\n",
         f"- Graph digest: {snapshot['graph'].get('graph_digest', '')}\n",
         f"- Snapshot digest: {snapshot['snapshot_digest']}\n",
     ]
@@ -376,6 +428,25 @@ def main() -> int:
     except Exception as exc:
         dependency_error = dependency_error or f"{type(exc).__name__}: {exc}"
         graph = {"schema": "ifs.capability-compatibility-graph.v1", "node_count": 0, "edge_count": 0, "nodes": [], "edges": [], "graph_digest": ""}
+    contract_graph: dict[str, Any]
+    try:
+        contract_graph = scan_capability_manifest_roots(
+            _contract_scan_roots(roots, args.peer_root)
+        )
+    except Exception as exc:
+        contract_graph = {
+            "schema": "vl.capability-contract-compatibility-graph.v1",
+            "manifest_count": 0,
+            "adapted_count": 0,
+            "refused_count": 0,
+            "candidate_edge_count": 0,
+            "refused": [],
+            "edges": [],
+            "scan_failures": [{"repository": "ecosystem", "reason": f"{type(exc).__name__}: {exc}"}],
+            "artifact_binding_counts": {},
+            "scan_error": f"{type(exc).__name__}: {exc}",
+        }
+
     snapshot = build_snapshot(
         graph=graph,
         rejected=list(hub.rejected),
@@ -384,11 +455,22 @@ def main() -> int:
         missing_repositories=missing,
         previous=previous,
         trigger=read_trigger(),
+        contract_graph=contract_graph,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(snapshot, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     append_frontier_log(args.log, snapshot)
-    print(json.dumps({"metrics": snapshot["metrics"], "commit_eligible": snapshot["commit_eligible"], "snapshot_digest": snapshot["snapshot_digest"]}, sort_keys=True))
+    print(json.dumps({
+        "metrics": snapshot["metrics"],
+        "contract_graph": {
+            "adapted_count": contract_graph.get("adapted_count", 0),
+            "refused_count": contract_graph.get("refused_count", 0),
+            "candidate_edge_count": contract_graph.get("candidate_edge_count", 0),
+            "artifact_binding_counts": contract_graph.get("artifact_binding_counts", {}),
+        },
+        "commit_eligible": snapshot["commit_eligible"],
+        "snapshot_digest": snapshot["snapshot_digest"],
+    }, sort_keys=True))
     return 0
 
 
