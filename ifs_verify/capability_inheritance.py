@@ -582,12 +582,15 @@ def validate_capability_envelope(
     else:
         author = prov.get("author")
         producer = prov.get("producer")
+        publisher = prov.get("publisher")
         if author is not None:
             _require_nonempty_str(author, "provenance.author")
         if producer is not None:
             _require_nonempty_str(producer, "provenance.producer")
-        if author is None and producer is None:
-            raise CapabilityProtocolError("native provenance requires author or producer")
+        if publisher is not None:
+            _require_nonempty_str(publisher, "provenance.publisher")
+        if author is None and producer is None and publisher is None:
+            raise CapabilityProtocolError("native provenance requires author, producer, or publisher")
         created_at = prov.get("created_at")
         if created_at is not None:
             created_at = _require_nonempty_str(created_at, "provenance.created_at")
