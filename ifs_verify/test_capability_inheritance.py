@@ -246,6 +246,14 @@ class CapabilityEnvelopeProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(CapabilityProtocolError, "floating-point wire type"):
             validate_capability_envelope(envelope, require_verified_evidence=True)
 
+    def test_contract_rejects_float_field_type_even_when_optional(self) -> None:
+        envs = build_ifs_peer_envelopes(IFS_ROOT)
+        envelope = copy.deepcopy(envs["ifs.rup-solver.exact-q-reducer@1.0.0"])
+        envelope["input_contract"]["field_types"]["optional_ratio"] = "float"
+        envelope = seal_capability_envelope(envelope)
+        with self.assertRaisesRegex(CapabilityProtocolError, "unsupported type"):
+            validate_capability_envelope(envelope, require_verified_evidence=True)
+
     def test_contract_rejects_union_that_includes_json_schema_number(self) -> None:
         envs = build_ifs_peer_envelopes(IFS_ROOT)
         envelope = copy.deepcopy(envs["ifs.rup-solver.exact-q-reducer@1.0.0"])
