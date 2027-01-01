@@ -33,8 +33,9 @@ The programme separates four objects:
 | VGI | virtual_ground_interpreter/ | Candidate execution boundary for translating admitted finite transition descriptions into typed interpreter operations. |
 
 Exact current source revisions:
-- E-CPU: 3c7e209fb5bc9e4dfd0dc4bb60697209a43fee38
+- E-CPU: 92c5c98e32bc7db11addc2de39bc6f36826cd298
 - VL-MATH: 2c5619af4d6d7fbb7639fda333b6c36a7993117f
+- VGI: 78e8e189f83ac610e090a589bff785ec3cfcec65
 
 The source revisions above identify the current research branches, not merged
 mainline releases. Review and CI status must be checked independently.
@@ -104,3 +105,18 @@ a complete encoding.
 
 The objective is to discover useful computational capacity while preserving
 these boundaries.
+
+
+## Pull requests and current validation snapshot
+
+- E-CPU implementation: https://github.com/Kier73/E-CPU/pull/283
+- VL-MATH formalization: https://github.com/Kier73/VL-Math/pull/26
+- VGI adapter: https://github.com/Kier73/Virtual-Ground-Interpreter/pull/39
+
+The VGI active interpreter test workflow passed on the adapter branch.
+VL-MATH Lean CI and its Python exact-kernel workflow passed on the formalization
+branch. E-CPU's full verification workflow is being rerun after repair of an
+existing test-collection defect in the repository's Markdown conformance
+utility; package build has passed. The broader repository conformance gate
+still reports substantial pre-existing documentation/invariant debt and is
+being kept distinct from the focused relational-scattering tests.
