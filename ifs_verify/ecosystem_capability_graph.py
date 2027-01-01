@@ -303,7 +303,7 @@ def append_frontier_log(path: Path, snapshot: dict[str, Any]) -> None:
         f"- Weakly-connected components: {metrics['weakly_connected_component_count']}\n",
         f"- Quarantined: {metrics['quarantined_count']}\n",
         f"- Unavailable repositories: {metrics['missing_repository_count']}\n",
-        f"- Exit gate (42 capabilities, 0 quarantined, >=800000 ppm WCC): {'PASS' if metrics['exit_gate_passed'] else 'FAIL'}\n",
+        f"- Evidence-complete snapshot gate (strict discovery, dependency closure, complete peer scan, 0 quarantined): {'PASS' if metrics['exit_gate_passed'] else 'FAIL'}\n",
         f"- Candidate regression refused: {snapshot['candidate_regression_refused']}\n",
         f"- New direct edges: {metrics['new_edge_count']}\n",
         f"- New multi-hop pipelines: {metrics['new_multi_hop_pipeline_count']}\n",
