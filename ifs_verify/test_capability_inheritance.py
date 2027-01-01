@@ -28,6 +28,7 @@ from ifs_verify.capability_inheritance import (
     validate_dependency_dag,
     _contracts_compose,
     _contract_view,
+    _check_runtime_invariants,
     verify_payload_against_contract,
     write_canonical_json_lf,
 )
@@ -766,6 +767,60 @@ class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
         self.assertEqual(profile["max_time_ms"], 2_000)
         self.assertTrue(profile["network_required"])
         self.assertEqual(profile["max_bytes_transferred"], 4_096)
+
+    def test_structured_invariants_are_checked_against_runtime_output(self) -> None:
+        envelope = self._native_envelope()
+        envelope["invariants"] = [
+            {
+                "id": "inv.status_verified",
+                "description": "Output status is verified",
+                "field": "status",
+                "op": "eq",
+                "value": "verified",
+            },
+            {
+                "id": "inv.observed_bytes_bounded",
+                "description": "Observed bytes do not exceed total bytes",
+                "field": "observed_bytes",
+                "op": "field_le_field",
+                "other_field": "total_bytes",
+            },
+            {
+                "id": "inv.receipt_sha256",
+                "description": "Receipt digest is a SHA-256 value",
+                "field": "receipt_sha256",
+                "op": "sha256_hex",
+            },
+            "legacy-symbolic-invariant",
+        ]
+        envelope = seal_capability_envelope(envelope)
+        validate_capability_envelope(envelope, require_verified_evidence=True)
+        valid_output = {
+            "status": "verified",
+            "observed_bytes": 5,
+            "total_bytes": 10,
+            "receipt_sha256": "a" * 64,
+        }
+        _check_runtime_invariants(envelope, valid_output)
+        with self.assertRaisesRegex(CapabilityProtocolError, "inv.observed_bytes_bounded"):
+            _check_runtime_invariants(envelope, {**valid_output, "observed_bytes": 11})
+        with self.assertRaisesRegex(CapabilityProtocolError, "inv.receipt_sha256"):
+            _check_runtime_invariants(envelope, {**valid_output, "receipt_sha256": "not-a-digest"})
+
+    def test_structured_invariants_reject_unknown_operations_and_duplicate_ids(self) -> None:
+        envelope = self._native_envelope()
+        envelope["invariants"] = [
+            {
+                "id": "inv.unknown",
+                "description": "Unsupported operation",
+                "field": "result",
+                "op": "approximately_equal",
+                "value": 1,
+            }
+        ]
+        envelope = seal_capability_envelope(envelope)
+        with self.assertRaisesRegex(CapabilityProtocolError, "unsupported"):
+            validate_capability_envelope(envelope, require_verified_evidence=True)
 
     def test_cli_argv_and_data_artifacts_without_entrypoints_are_valid(self) -> None:
         envelope = self._native_envelope()
