@@ -797,6 +797,7 @@ class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
             "properties": {
                 "input": {"type": "integer"},
                 "optional_note": {"type": ["string", "null"]},
+                "data": {"type": "any"},
             },
             "required": ["input"],
         }
@@ -826,17 +827,24 @@ class NativeVirtualLayerEnvelopeDialectTests(unittest.TestCase):
         self.assertEqual(input_view["media_type"], "application/json")
         self.assertEqual(input_view["required_fields"], ["input"])
         self.assertEqual(input_view["field_types"]["input"], "int")
+        self.assertEqual(input_view["field_types"]["data"], "any")
         self.assertIn("optional_note", input_view["nullable_fields"])
         self.assertIn("note", output_view["nullable_fields"])
 
         verify_payload_against_contract(
-            {"schema": "vl.contract.v1", "input": 7},
+            {"schema": "vl.contract.v1", "input": 7, "data": {"tokens": [1, 2, 3]}},
             envelope["input_contract"],
             is_output=False,
         )
         with self.assertRaisesRegex(CapabilityProtocolError, "optional_note"):
             verify_payload_against_contract(
                 {"schema": "vl.contract.v1", "input": 7, "optional_note": 9},
+                envelope["input_contract"],
+                is_output=False,
+            )
+        with self.assertRaisesRegex(CapabilityProtocolError, "zero_float"):
+            verify_payload_against_contract(
+                {"schema": "vl.contract.v1", "input": 7, "data": {"value": 1.5}},
                 envelope["input_contract"],
                 is_output=False,
             )
