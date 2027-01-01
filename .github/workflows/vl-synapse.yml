@@ -13,6 +13,8 @@ on:
       - "ifs_verify/cell_surface_adapter.py"
       - "ifs_verify/test_cell_surface_adapter.py"
       - "ifs_verify/capability_inheritance.py"
+      - "ifs_verify/test_capability_inheritance.py"
+      - "ifs_verify/test_ecosystem_capability_graph.py"
       - "ifs_verify/capability_frontier.py"
       - "ifs_verify/capability_contract_adapter.py"
       - "ifs_verify/capability_frontier_join.py"
@@ -86,12 +88,16 @@ jobs:
         env:
           VL64_SRC_DIR: ${{ github.workspace }}/VL-64-main/src
         run: python -m unittest ifs_verify.test_capability_inheritance.CDCLAndVL64PeerTests -v
+      - name: Test lenient legacy evidence and unresolved dependency retention
+        run: python -m unittest ifs_verify.test_capability_inheritance.LenientDependencyDiscoveryTests -v
       - name: Test frontier-to-artifact joins and opportunity proposals
         run: |
           python -m unittest ifs_verify.test_capability_frontier_join -v
           python -m unittest ifs_verify.test_opportunity_proposals -v
       - name: Test WCC, pipeline enumeration, and promotion gate
-        run: python -m unittest discover -s experiments/repository-exchange -p 'test_*.py' -v
+        run: |
+          python -m unittest discover -s experiments/repository-exchange -p 'test_*.py' -v
+          python -m unittest ifs_verify.test_ecosystem_capability_graph -v
       - name: Test digest-verified Cell-0 interoperability
         run: python -m unittest ifs_verify.test_cell_surface_adapter -v
       - name: Validate and project the pinned Cell-0 public surface
