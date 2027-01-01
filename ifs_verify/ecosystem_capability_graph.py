@@ -231,8 +231,6 @@ def build_snapshot(
         regression_reasons.append("DEPENDENCY_DAG_INVALID")
     if missing_repositories:
         regression_reasons.append("PEER_REPOSITORY_UNAVAILABLE")
-    if previous_metrics:
-
     # Growth is reported separately from eligibility. A valid graph snapshot
     # can improve by adding, replacing, or removing capabilities; topology
     # changes are observations for review, not automatic rejection criteria.
@@ -275,9 +273,9 @@ def build_snapshot(
         "multi_hop_pipelines": current_paths,
         "new_edges": new_edges,
         "new_multi_hop_pipelines": new_paths,
-        "candidate_regression_refused": not monotone_improvement,
+        "candidate_regression_refused": not exit_gate_passed,
         "regression_reasons": sorted(set(regression_reasons)),
-        "commit_eligible": monotone_improvement,
+        "commit_eligible": exit_gate_passed,
     }
     snapshot["snapshot_digest"] = digest(snapshot)
     return snapshot
