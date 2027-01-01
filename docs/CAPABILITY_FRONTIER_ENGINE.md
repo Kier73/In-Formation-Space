@@ -224,3 +224,29 @@ The Virtual Layer strict envelope audit, FileVisor tests and integration bridges
 The latest January 1 frontier artifact still reports 39 isolated capability identities and 12 contract-compatible candidate edges. The new operational links above should be remeasured in the next full peer snapshot. The graph promotion boundary remains unchanged: static contract compatibility and dependency declarations are not execution receipts.
 
 The immediate next work is to expand exact, independently tested handoffs from the remaining isolated capabilities, especially where an implementation already imports or calls a peer system but its manifest or integration tests do not yet expose that relationship.
+
+
+## Cross-repository execution evidence and declared dependencies
+
+The binding audit now distinguishes three different things that were previously conflated:
+
+1. **Contract compatibility edges** — typed producer/consumer hypotheses.
+2. **Declared dependency edges** — explicit manifest dependencies resolved to one unique provider identity.
+3. **Execution-verified handoffs** — a successful CI test receipt that binds both sides to exact executable artifact digests and declared source revisions.
+
+A declared dependency is not automatically a compatible data handoff. It is retained as its own edge kind so runtime relationships that do not share a direct JSON field schema are not lost.
+
+A consumer capability can attach a `verification_evidence.cross_repository_handoffs` record with:
+
+- Exact provider and consumer identities, repositories, and source revisions.
+- Provider and consumer executable artifact SHA-256 values.
+- Edge kind and schema.
+- Matched fields and preserved invariants for contract edges.
+- Successful GitHub Actions run ID, URL, repository, test suite, and test case.
+- `evidence_status: verified`.
+
+The joiner promotes a record only when both manifests are admitted, both referenced artifact digests are currently bound, the identities/revisions/schema/edge kind match, the evidence covers the edge's required fields and invariants, and the referenced CI run reports success. A branch-head mismatch does not invalidate a pinned-artifact handoff when the exact artifact bytes and tested revisions are still bound.
+
+The promotion label is deliberately scoped: `EXECUTION_VERIFIED_PINNED_ARTIFACTS` means that the exact recorded handoff test passed for those artifacts. It does not certify every input, every version, or the full general correctness of either capability.
+
+This closes an important feedback loop: a successful cross-repository integration test can become durable graph evidence rather than disappearing into a separate CI history. It also allows the opportunity proposer to distinguish a still-candidate connection from one with recorded execution evidence.
