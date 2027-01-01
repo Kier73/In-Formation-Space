@@ -1,0 +1,45 @@
+name: VLO to Intelligent Emulation handoff
+
+on:
+  pull_request:
+    paths:
+      - "ifs_verify/test_vlo_to_intelligent_emulation_handoff.py"
+      - ".github/workflows/vl-observation-interpreter-handoff.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ifs_verify/test_vlo_to_intelligent_emulation_handoff.py"
+      - ".github/workflows/vl-observation-interpreter-handoff.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-observation-to-synthesis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout pinned Virtual Layer Observer producer
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/Virtual-Layer-Observer
+          ref: 6341ff1e956c37e74fa49cdd3ed9924afc1b7bd3
+          path: Virtual-Layer-Observer-main
+          persist-credentials: false
+      - name: Checkout pinned Intelligent Emulation consumer
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/Intelligent-Emulation
+          ref: 91552905d6044efa5dd6c788356b0ceed6eafb3b
+          path: Intelligent-Emulation-capability-main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Execute end-to-end observation-to-interpreter handoff
+        env:
+          VLO_SRC_DIR: ${{ github.workspace }}/Virtual-Layer-Observer-main
+          IE_SRC_DIR: ${{ github.workspace }}/Intelligent-Emulation-capability-main
+        run: python -m unittest ifs_verify.test_vlo_to_intelligent_emulation_handoff -v
