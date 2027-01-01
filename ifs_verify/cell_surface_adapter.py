@@ -66,6 +66,42 @@ def _require_schema(document: Mapping[str, Any], expected: str, label: str) -> N
         raise CellSurfaceError(f"{label} schema mismatch: expected {expected!r}")
 
 
+def _verify_atlas_digest(atlas: Mapping[str, Any]) -> str:
+    runtime = atlas.get("runtime_capabilities")
+    source_surfaces = atlas.get("source_surfaces")
+    subsystems = atlas.get("subsystems")
+    scan_summary = atlas.get("scan_summary")
+    if not isinstance(runtime, Mapping) or not isinstance(source_surfaces, list):
+        raise CellSurfaceError("capability atlas runtime/source-surface collections are malformed")
+    if not isinstance(subsystems, list) or not isinstance(scan_summary, Mapping):
+        raise CellSurfaceError("capability atlas subsystem/scan summary is malformed")
+    capabilities = runtime.get("capabilities")
+    if not isinstance(capabilities, list):
+        raise CellSurfaceError("runtime capability atlas must contain a capabilities list")
+    runtime_digest = digest_payload(capabilities, size=32)
+    if runtime.get("capability_basis_digest") != runtime_digest:
+        raise CellSurfaceError("runtime capability basis digest mismatch")
+    source_digests = []
+    for row in source_surfaces:
+        if not isinstance(row, Mapping):
+            raise CellSurfaceError("capability atlas source-surface row is malformed")
+        source_digests.append(row.get("file_digest", ""))
+    basis = {
+        "schema": atlas.get("schema"),
+        "generated_at": atlas.get("generated_at"),
+        "public_safe": atlas.get("public_safe"),
+        "scan_summary": scan_summary,
+        "subsystems": subsystems,
+        "runtime_capability_digest": runtime_digest,
+        "source_surface_digests": source_digests,
+    }
+    actual = digest_payload(basis, size=32)
+    claimed = atlas.get("atlas_digest")
+    if claimed != actual:
+        raise CellSurfaceError(f"atlas_digest mismatch: claimed {claimed}, computed {actual}")
+    return actual
+
+
 def _summary_payload(summary: Mapping[str, Any]) -> dict[str, Any]:
     fields = (
         "schema", "generated_at", "agent_descriptor_digest", "mcp_descriptor_digest",
@@ -108,7 +144,7 @@ def validate_cell_surface(root: Path, *, source_repository: str, source_revision
         "mcp_descriptor_digest": _verify_digest(mcp, "descriptor_digest"),
         "proof_index_digest": _verify_digest(proofs, "index_digest"),
         "artifact_index_digest": _verify_digest(artifacts, "index_digest"),
-        "capability_atlas_digest": _verify_digest(atlas, "atlas_digest"),
+        "capability_atlas_digest": _verify_atlas_digest(atlas),
         "agent_continuity_architecture_digest": _verify_digest(architecture, "architecture_digest"),
         "feed_digest": _verify_digest(feed, "feed_digest"),
         "cells_graph_digest": _verify_digest(cells, "graph_digest"),
