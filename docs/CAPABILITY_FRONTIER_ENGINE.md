@@ -182,3 +182,45 @@ Strict typed contracts now permit an explicitly declared empty `required_fields`
 An empty required-field set is not evidence of a handoff. The strict composition checker now requires at least one required field or required invariant before connecting a provider to a consumer. The parallel contract adapter applies the same rule. Invariant-only handoffs remain possible when the provider explicitly guarantees every invariant the consumer requires.
 
 This removes an arbitrary non-empty-field restriction without reintroducing the empty-subset false-positive problem.
+
+
+## Operational capability connections — 2027-01-01
+
+A focused integration pass moved several previously implicit or underused relationships into explicit capability contracts and executable CI.
+
+### FileVisor → Virtual Layer observation
+
+- The FileVisor capability `filevisor.range-bus-session` now declares both input and output media types as `application/json`; its original artifact digest remains the source of truth.
+- The The-Virtual-Layer capability `vl.intention-observer` now declares a required dependency on `filevisor.range-bus-session` with version constraint `>=1.0.0,<2.0.0`.
+- The runtime relationship is grounded in `vl.intention_runtime`, which imports FileVisor's typed range, revision-pin, and receipt interfaces and refuses initialization when the FileVisor package cannot be resolved.
+- The Stage 32 integration suite now loads the actual FileVisor capability manifest and registers its exact artifact, then checks the resolver's dependency plan for both direct intention observation and the composed remote-proof observer.
+- The resulting dependency order is FileVisor range-bus session → intention observer → RUP verifier → remote-proof observer.
+- The Virtual Layer's focused CI ran the live HTTP-206, capability-DAG, and receipt-verification suite successfully after this integration was added.
+
+This is a declared and tested dependency path. It does not imply that every FileVisor endpoint or every remote source is automatically trusted; the existing strong-ETag, range, budget, and receipt checks remain in force.
+
+### P-NP → VL-Math proof handoff
+
+- VL-Math now checks out the pinned P-NP proof-emitting cascade producer at revision `68defbbb4d2c1e1cc2ba9ebe9dcc2aeebedd23a9`.
+- A reproducible PHP(2,1) UNSAT fixture is emitted through P-NP's public capability entrypoint.
+- The resulting DIMACS and LRAT bytes are checked against their SHA-256 values and passed to the VL-Math LRAT-to-Lean compiler.
+- The generated theorem is required to pass the Lean kernel check.
+- The first P-NP-to-Lean handoff passed its dedicated GitHub Actions workflow and was merged into VL-Math.
+
+A follow-up integration adds an explicit VL-64 independent LRAT verification between the P-NP producer and Lean compiler. Until that follow-up's checks pass, the independent three-stage chain remains a pending strengthening rather than a completed claim.
+
+### Capability-envelope admission repairs
+
+Three source-preserving metadata corrections were merged:
+
+- The Virtual Layer's four exported envelopes received the missing non-empty producer identity and freshly sealed canonical envelope digests.
+- FileVisor's range-bus session contract received explicit JSON media types.
+- V.I.P's modular connectome input required-field declaration was aligned with its existing `density_ppm` field.
+
+The Virtual Layer strict envelope audit, FileVisor tests and integration bridges, and V.I.P capability/test gates passed for these changes. These repairs restore admission metadata; they do not independently certify new runtime behavior.
+
+### Remaining graph work
+
+The latest January 1 frontier artifact still reports 39 isolated capability identities and 12 contract-compatible candidate edges. The new operational links above should be remeasured in the next full peer snapshot. The graph promotion boundary remains unchanged: static contract compatibility and dependency declarations are not execution receipts.
+
+The immediate next work is to expand exact, independently tested handoffs from the remaining isolated capabilities, especially where an implementation already imports or calls a peer system but its manifest or integration tests do not yet expose that relationship.
