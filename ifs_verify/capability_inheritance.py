@@ -265,6 +265,10 @@ def _validate_artifact_entrypoint(artifact: Mapping[str, Any], index: int) -> No
                 f"executable_artifacts[{index}].entrypoint must be a non-empty argv string list for cli_command"
             )
         return
+    if kind == "data_artifact":
+        if entrypoint is not None:
+            _require_nonempty_str(entrypoint, f"executable_artifacts[{index}].entrypoint")
+        return
     _require_nonempty_str(entrypoint, f"executable_artifacts[{index}].entrypoint")
 
 
