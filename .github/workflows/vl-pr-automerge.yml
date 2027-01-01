@@ -24,10 +24,14 @@ jobs:
         env:
           VL_AUTOMERGE_TOKEN: ${{ secrets.VL_SYNAPSE_TOKEN }}
         with:
-          github-token: ${{ secrets.VL_SYNAPSE_TOKEN }}
+          github-token: ${{ secrets.VL_SYNAPSE_TOKEN || github.token }}
           script: |
             if (!process.env.VL_AUTOMERGE_TOKEN) {
-              core.setFailed("VL_SYNAPSE_TOKEN is not configured in In-Formation-Space. Add a fine-grained token with Contents: read/write and Pull requests: read/write access to the owned Virtual Layer repositories.");
+              core.notice("Cross-repository PR sweep skipped: VL_SYNAPSE_TOKEN is not configured. Add a fine-grained token with Contents: read/write and Pull requests: read/write access to the owned Virtual Layer repositories to enable the sweep.");
+              core.summary
+                .addHeading("Cross-repository PR sweep")
+                .addRaw("Skipped: the optional cross-repository token is not configured. No pull requests were modified.")
+                .write();
               return;
             }
 
