@@ -278,7 +278,8 @@ def _reject_float_wire_types(value: Any, label: str, path: str = "$") -> None:
             raise CapabilityProtocolError(
                 f"{label} declares floating-point wire type at {path}"
             )
-        if value.get("format") in {"float", "double"}:
+        wire_format = value.get("format")
+        if isinstance(wire_format, str) and wire_format in {"float", "double"}:
             raise CapabilityProtocolError(
                 f"{label} declares floating-point wire format at {path}"
             )
