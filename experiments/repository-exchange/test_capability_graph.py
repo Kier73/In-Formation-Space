@@ -79,6 +79,32 @@ class EcosystemCapabilityGraphTests(unittest.TestCase):
         self.assertFalse(snapshot["candidate_regression_refused"])
         self.assertEqual(snapshot["metrics"]["largest_wcc_ratio_ppm"], 333_333)
 
+    def test_valid_topology_replacement_is_eligible_without_monotone_growth(self):
+        current = graph(3, [])
+        previous = {
+            "metrics": {
+                "capability_count": 3,
+                "edge_count": 1,
+                "largest_wcc_ratio_ppm": 666_666,
+                "quarantined_count": 0,
+            },
+            "graph": {"edges": []},
+            "multi_hop_pipelines": [],
+        }
+        snapshot = build_snapshot(
+            graph=current,
+            rejected=[],
+            strict_error=None,
+            dependency_error=None,
+            missing_repositories=[],
+            previous=previous,
+            trigger={"event": "unit-test"},
+        )
+        self.assertTrue(snapshot["metrics"]["exit_gate_passed"])
+        self.assertTrue(snapshot["commit_eligible"])
+        self.assertFalse(snapshot["metrics"]["monotone_improvement"])
+        self.assertFalse(snapshot["candidate_regression_refused"])
+
     def test_quarantine_refuses_candidate_but_topology_delta_is_not_a_gate(self):
         current = graph(3, [(0, 1)])
         previous = {
