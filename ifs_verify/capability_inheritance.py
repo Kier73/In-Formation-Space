@@ -799,12 +799,16 @@ def _contract_view(
     nullable_fields = contract.get("nullable_fields", [])
     if not isinstance(nullable_fields, list) or any(not isinstance(x, str) for x in nullable_fields):
         raise CapabilityProtocolError(f"{label}.nullable_fields must be a list of strings")
-    nullable = set(nullable_fields)
+    explicit_nullable = set(nullable_fields)
+    nullable = set(explicit_nullable)
+    derived_nullable: set[str] = set()
 
     if raw_field_types is not None:
         if not isinstance(raw_field_types, Mapping):
             raise CapabilityProtocolError(f"{label}.field_types must be an object")
         field_types = dict(raw_field_types)
+        if is_json_schema and set(field_types) - set(properties):
+            raise CapabilityProtocolError(f"{label}.field_types contains names absent from properties")
     else:
         if not is_json_schema:
             raise CapabilityProtocolError(f"{label}.field_types must be an object")
@@ -827,6 +831,7 @@ def _contract_view(
                 if len(non_null_types) != 1 or len(property_type) != len(non_null_types) + 1:
                     raise CapabilityProtocolError(f"{label}.properties.{field_name} has an unsupported union type")
                 nullable.add(field_name)
+                derived_nullable.add(field_name)
                 property_type = non_null_types[0]
             if property_type == "number":
                 raise CapabilityProtocolError(
@@ -840,6 +845,10 @@ def _contract_view(
             if field_name in field_types and field_types[field_name] != mapped_type:
                 raise CapabilityProtocolError(f"{label}.field_types disagrees with properties for {field_name!r}")
             field_types[field_name] = mapped_type
+        if is_json_schema and explicit_nullable - derived_nullable:
+            raise CapabilityProtocolError(
+                f"{label}.nullable_fields disagrees with JSON Schema nullability: {sorted(explicit_nullable - derived_nullable)}"
+            )
 
     if is_output:
         raw_fields = contract.get("provided_fields")
