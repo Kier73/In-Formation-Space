@@ -108,7 +108,6 @@ def fixture(root: Path) -> None:
         "source_surface_count": 9,
         "runtime_capability_count": 1,
     }
-    summary = {**summary_payload, "surface_digest": digest_payload(summary_payload)}
     agent["proof_policy"] = {
         "proof_index_digest": proofs["index_digest"],
         "artifact_index_digest": artifacts["index_digest"],
@@ -116,6 +115,8 @@ def fixture(root: Path) -> None:
         "agent_continuity_architecture_digest": architecture["architecture_digest"],
     }
     agent = sealed({key: value for key, value in agent.items() if key != "descriptor_digest"}, "descriptor_digest")
+    summary_payload["agent_descriptor_digest"] = agent["descriptor_digest"]
+    summary = {**summary_payload, "surface_digest": digest_payload(summary_payload)}
 
     for path, value in (
         (".well-known/agent.json", agent),
@@ -175,6 +176,12 @@ class CellSurfaceAdapterTests(unittest.TestCase):
             payload = {key: value for key, value in agent.items() if key != "descriptor_digest"}
             agent["descriptor_digest"] = digest_payload(payload)
             path.write_text(json.dumps(agent), encoding="utf-8")
+            summary_path = root / "cell_surface_summary.json"
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+            summary["agent_descriptor_digest"] = agent["descriptor_digest"]
+            summary_payload = {key: value for key, value in summary.items() if key != "surface_digest"}
+            summary["surface_digest"] = digest_payload(summary_payload)
+            summary_path.write_text(json.dumps(summary), encoding="utf-8")
             with self.assertRaisesRegex(CellSurfaceError, "proof_policy cross-reference mismatch"):
                 validate_cell_surface(
                     root,
