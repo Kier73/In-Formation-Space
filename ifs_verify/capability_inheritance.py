@@ -292,6 +292,12 @@ def _reject_float_wire_types(value: Any, label: str, path: str = "$") -> None:
 
 def _validate_contract(contract: Any, *, field_key: str, label: str) -> None:
     _reject_float_wire_types(contract, label)
+    if not isinstance(contract, Mapping):
+        raise CapabilityProtocolError(f"{label} must be an object")
+    is_json_schema = "properties" in contract or "required" in contract or "type" in contract
+    inv_key = "required_invariants" if label == "input_contract" else "guaranteed_invariants"
+    if not is_json_schema and inv_key not in contract:
+        raise CapabilityProtocolError(f"{label}.{inv_key} must be a list of strings")
     view = _contract_view(
         contract,
         is_output=(field_key == "provided_fields"),
@@ -857,14 +863,14 @@ def _contract_view(
         raw_fields = contract.get("provided_fields")
         if raw_fields is None and is_json_schema:
             raw_fields = contract.get("required", [])
-        invariants = contract.get("guaranteed_invariants", [] if is_json_schema else None)
+        invariants = contract.get("guaranteed_invariants", [])
         field_key = "provided_fields"
         invariant_key = "guaranteed_invariants"
     else:
         raw_fields = contract.get("required_fields")
         if raw_fields is None and is_json_schema:
             raw_fields = contract.get("required", [])
-        invariants = contract.get("required_invariants", [] if is_json_schema else None)
+        invariants = contract.get("required_invariants", [])
         field_key = "required_fields"
         invariant_key = "required_invariants"
 
