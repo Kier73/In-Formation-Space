@@ -406,8 +406,12 @@ def validate_capability_envelope(
     if not isinstance(evidence, Mapping):
         raise CapabilityProtocolError("verification_evidence must be an object")
     status = _require_nonempty_str(evidence.get("status"), "verification_evidence.status")
-    if require_verified_evidence and status != "VERIFIED":
-        raise CapabilityProtocolError(f"verification_evidence.status must be 'VERIFIED', got {status!r}")
+    # Evidence status is a case-insensitive enum token in peer manifests.
+    # Preserve the source spelling in the sealed envelope; normalize only for
+    # the admission comparison so legacy lowercase VERIFIED does not quarantine
+    # otherwise identical evidence or require rewriting its provenance digest.
+    if require_verified_evidence and status.upper() != "VERIFIED":
+        raise CapabilityProtocolError(f"verification_evidence.status must denote VERIFIED, got {status!r}")
     _require_nonempty_str(evidence.get("verifier"), "verification_evidence.verifier")
     if not _is_hex64(evidence.get("evidence_digest")):
         raise CapabilityProtocolError("verification_evidence.evidence_digest must be 64-char hex")
