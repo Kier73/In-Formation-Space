@@ -155,6 +155,95 @@ def _require_nonempty_str(value: Any, field: str) -> str:
     return value
 
 
+_STRUCTURED_INVARIANT_OPS = {
+    "eq", "lt", "le", "gt", "ge",
+    "field_lt_field", "field_le_field", "field_gt_field",
+    "sha256_hex",
+}
+
+
+def _validate_invariant_declarations(invariants: Any) -> set[str]:
+    """Validate symbolic and field-predicate invariants; return stable invariant IDs."""
+    if not isinstance(invariants, list) or not invariants:
+        raise CapabilityProtocolError("invariants must be a non-empty list")
+    identifiers: set[str] = set()
+    for index, item in enumerate(invariants):
+        label = f"invariants[{index}]"
+        if isinstance(item, str):
+            identifier = _require_nonempty_str(item, label)
+        elif isinstance(item, Mapping):
+            identifier = _require_nonempty_str(item.get("id"), f"{label}.id")
+            _require_nonempty_str(item.get("description"), f"{label}.description")
+            _require_nonempty_str(item.get("field"), f"{label}.field")
+            op = _require_nonempty_str(item.get("op"), f"{label}.op")
+            if op not in _STRUCTURED_INVARIANT_OPS:
+                raise CapabilityProtocolError(f"{label}.op is unsupported: {op!r}")
+            if op in {"eq", "lt", "le", "gt", "ge"}:
+                if "value" not in item or type(item["value"]) not in (str, int, bool):
+                    raise CapabilityProtocolError(f"{label}.value must be a string, integer, or boolean")
+                if op != "eq" and type(item["value"]) is not int:
+                    raise CapabilityProtocolError(f"{label}.value must be an integer for {op}")
+            elif op in {"field_lt_field", "field_le_field", "field_gt_field"}:
+                _require_nonempty_str(item.get("other_field"), f"{label}.other_field")
+            elif op == "sha256_hex":
+                pass
+        else:
+            raise CapabilityProtocolError(f"{label} must be a string or structured invariant object")
+        if identifier in identifiers:
+            raise CapabilityProtocolError(f"invariants contains duplicate identity {identifier!r}")
+        identifiers.add(identifier)
+    return identifiers
+
+
+def _invariant_ids(invariants: Sequence[Any]) -> set[str]:
+    """Return stable IDs for both legacy string and structured invariant declarations."""
+    return {
+        item if isinstance(item, str) else item["id"]
+        for item in invariants
+    }
+
+
+def _evaluate_structured_invariant(invariant: Mapping[str, Any], output: Mapping[str, Any]) -> None:
+    identifier = invariant["id"]
+    field = invariant["field"]
+    op = invariant["op"]
+    if field not in output:
+        raise CapabilityProtocolError(f"runtime invariant violated: {identifier} (missing field {field})")
+    actual = output[field]
+    if op == "eq":
+        expected = invariant["value"]
+        valid = type(actual) is type(expected) and actual == expected
+    elif op in {"lt", "le", "gt", "ge"}:
+        expected = invariant["value"]
+        if type(actual) is not int:
+            valid = False
+        elif op == "lt":
+            valid = actual < expected
+        elif op == "le":
+            valid = actual <= expected
+        elif op == "gt":
+            valid = actual > expected
+        else:
+            valid = actual >= expected
+    elif op in {"field_lt_field", "field_le_field", "field_gt_field"}:
+        other_field = invariant["other_field"]
+        other = output.get(other_field)
+        if type(actual) is not int or type(other) is not int:
+            valid = False
+        elif op == "field_lt_field":
+            valid = actual < other
+        elif op == "field_le_field":
+            valid = actual <= other
+        else:
+            valid = actual > other
+    elif op == "sha256_hex":
+        valid = _is_hex64(actual)
+    else:
+        valid = False
+    if not valid:
+        raise CapabilityProtocolError(f"runtime invariant violated: {identifier}")
+
+
 def parse_semver(version: str) -> tuple[int, int, int]:
     """Parse strict `MAJOR.MINOR.PATCH` semantic version."""
     if not isinstance(version, str) or _SEMVER_RE.fullmatch(version) is None:
