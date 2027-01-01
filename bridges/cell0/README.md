@@ -23,7 +23,7 @@ The pinned surface reports 84 runtime capability rows and 801 indexed source sur
 `ifs_verify/cell_surface_adapter.py` verifies the Cell-0 descriptor graph before projecting anything:
 
 1. Verify the schema identity of all nine public descriptors.
-2. Recompute the BLAKE2b-256 descriptor/index/atlas/architecture/feed/graph digests using Cell-0's exact canonical JSON rules.
+2. Recompute the BLAKE2b-256 descriptor/index/architecture/feed/graph digests and the capability atlas's two-stage digest basis (runtime capability basis plus ordered source-file digests, scan summary, and subsystem projection) using Cell-0's exact canonical JSON rules.
 3. Recompute the BLAKE2b-128 digest of every feed event.
 4. Recompute the summary digest over the exact summary fields used by the Cell-0 producer.
 5. Verify summary-to-descriptor and agent-card-to-index cross-references.
