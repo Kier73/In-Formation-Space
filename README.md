@@ -56,6 +56,8 @@ Create a directory when there is real material for it. Do not create structure m
 
 - [BSD-inspired structural transfer](experiments/bsd-structural-transfer/README.md) — exact rank, innovation witnesses, global constraint consistency, second-moment redundancy diagnostics, and cross-repository integration notes. The work is an engineering extraction, not a transfer of the BSD theorem.
 
+- [Virtual Layer Synaptic Bus](bridges/synaptic-bus/README.md) — event-driven capability exchange, pinned source revisions, receipt-backed handoffs, and cross-repository feedback.
+
 ## Working across projects
 
 This space may draw inspiration, code, methods, and test material from other repositories, including projects on the same account. It should not silently absorb their identity or duplicate their contents.
