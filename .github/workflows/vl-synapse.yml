@@ -282,11 +282,11 @@ jobs:
           retention-days: 90
       - name: Propose graph and append-only frontier log
         id: pr
-        if: always()
+        if: always() && steps.graph-auth.outputs.available == 'true'
         continue-on-error: true
         uses: peter-evans/create-pull-request@v7
         with:
-          token: ${{ github.token }}
+          token: ${{ secrets.VL_SYNAPSE_TOKEN }}
           branch: automation/vl-synapse-ecosystem-graph
           delete-branch: false
           title: "Update ecosystem capability graph and frontier log"
@@ -304,9 +304,9 @@ jobs:
             ECOSYSTEM_CAPABILITY_GRAPH.json
             COMPOUNDING_FRONTIER_LOG.md
       - name: Enable auto-merge for an evidence-complete graph snapshot
-        if: steps.pr.outputs.pull-request-number != '' && steps.gate.outputs.commit_eligible == 'true'
+        if: steps.pr.outputs.pull-request-number != '' && steps.gate.outputs.commit_eligible == 'true' && steps.graph-auth.outputs.available == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.VL_SYNAPSE_TOKEN }}
           PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
         run: gh pr merge "$PR_NUMBER" --auto --squash
       - name: Record observation and promotion decision
