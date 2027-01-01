@@ -4,6 +4,7 @@ import json
 import unittest
 from pathlib import Path
 import tempfile
+from unittest.mock import patch
 
 def digest(value):
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
@@ -556,6 +557,47 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             self.assertEqual(edge["provider_manifest"]["path"], "capabilities/provider.capability.json")
             self.assertEqual(len(edge["provider_manifest"]["manifest_sha256"]), 64)
             self.assertEqual(edge["consumer_manifest"]["path"], "capabilities/consumer.capability.json")
+
+    def test_multiple_roots_from_same_checkout_resolve_source_revision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            roots = [workspace / "capability-a", workspace / "capability-b"]
+            source = "def execute():\\n    return 1\\n"
+            source_digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
+            for index, root in enumerate(roots):
+                cap_dir = root / "capabilities"
+                cap_dir.mkdir(parents=True)
+                (cap_dir / "demo.py").write_text(source, encoding="utf-8")
+                manifest = envelope()
+                manifest["identity"] = f"demo.capability.{index}"
+                manifest["source_revision"] = "f" * 40
+                manifest["executable_artifacts"] = [{
+                    "kind": "python_callable",
+                    "entrypoint": "demo:execute",
+                    "path": "capabilities/demo.py",
+                    "sha256": source_digest,
+                }]
+                reseal(manifest)
+                (cap_dir / f"demo-{index}.capability.json").write_text(
+                    json.dumps(manifest), encoding="utf-8"
+                )
+
+            # Both capability roots represent the same checked-out repository
+            # revision. Repeated roots must not make source provenance ambiguous.
+            with patch(
+                "ifs_verify.capability_contract_adapter._git_checkout_revision",
+                return_value="f" * 40,
+            ):
+                graph = scan_capability_manifest_roots([
+                    ("Kier73/demo", roots[0]),
+                    ("Kier73/demo", roots[1]),
+                ])
+
+            self.assertEqual(graph["manifest_count"], 2)
+            self.assertEqual(len(graph["artifact_bindings"]), 2)
+            for binding in graph["artifact_bindings"]:
+                self.assertTrue(binding["source_repository_checkout_resolved"])
+                self.assertTrue(binding["revision_matches_source_checkout"])
 
     def test_top_level_key_drift_is_refused(self):
         source = envelope()
