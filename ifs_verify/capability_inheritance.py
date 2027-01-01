@@ -675,11 +675,14 @@ def verify_payload_against_contract(
             f"payload schema mismatch: expected {expected_schema!r}, got {payload.get('schema')!r}"
         )
     field_key = "provided_fields" if is_output else "required_fields"
+    required_fields = set(view[field_key])
     field_types = view["field_types"]
     nullable_fields = set(view["nullable_fields"])
-    for fname in view[field_key]:
-        if fname not in payload:
-            raise CapabilityProtocolError(f"payload missing contract field {fname!r}")
+    missing = sorted(required_fields - set(payload))
+    if missing:
+        raise CapabilityProtocolError(f"payload missing contract fields: {missing}")
+    # Validate optional properties too whenever they are present in the payload.
+    for fname in sorted(set(field_types) & set(payload)):
         val = payload[fname]
         if val is None and fname in nullable_fields:
             continue
