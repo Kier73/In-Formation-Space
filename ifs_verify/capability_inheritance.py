@@ -1007,7 +1007,7 @@ def _execute_envelope_directly(
 
 
 def _check_runtime_invariants(envelope: Mapping[str, Any], output: Mapping[str, Any]) -> None:
-    invariants = set(envelope["invariants"]) | set(envelope["output_contract"]["guaranteed_invariants"])
+    invariants = set(envelope["invariants"]) | set(_contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"])
     if "zero_float" in invariants and contains_float(output):
         raise CapabilityProtocolError("runtime invariant violated: zero_float")
     if "independent_vl64_verified" in invariants and (
@@ -1337,7 +1337,7 @@ class CapabilityExchangeHub:
         edges: list[dict[str, Any]] = []
         for src in pool:
             src_invs = set(src.envelope["invariants"]) | set(
-                src.envelope["output_contract"]["guaranteed_invariants"]
+                src._contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"]
             )
             for dst in pool:
                 if src.identity == dst.identity:
@@ -1407,7 +1407,7 @@ class CapabilityExchangeHub:
                 continue
             if env["output_contract"]["schema"] != output_schema:
                 continue
-            guar = set(env["invariants"]) | set(env["output_contract"]["guaranteed_invariants"])
+            guar = set(env["invariants"]) | set(_contract_view(env["output_contract"], is_output=True)["guaranteed_invariants"])
             if req_inv_set <= guar:
                 return True
         return False
@@ -1442,7 +1442,7 @@ class CapabilityExchangeHub:
         for rec in sorted_pool:
             if rec.envelope["input_contract"]["schema"] == input_schema:
                 invs = frozenset(rec.envelope["invariants"]) | frozenset(
-                    rec.envelope["output_contract"]["guaranteed_invariants"]
+                    rec._contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"]
                 )
                 queue.append(((rec,), invs))
 
@@ -1458,7 +1458,7 @@ class CapabilityExchangeHub:
                 domain_acc: set[str] = set()
                 for st in chain:
                     st_all = set(st.envelope["invariants"]) | set(
-                        st.envelope["output_contract"]["guaranteed_invariants"]
+                        st._contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"]
                     )
                     global_kept &= st_all
                     domain_acc |= st_all - end_to_end_invs
@@ -1492,7 +1492,7 @@ class CapabilityExchangeHub:
                 if not ok:
                     continue
                 nxt_invs = acc_invs | frozenset(nxt.envelope["invariants"]) | frozenset(
-                    nxt.envelope["output_contract"]["guaranteed_invariants"]
+                    nxt._contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"]
                 )
                 queue.append(((*chain, nxt), nxt_invs))
 
@@ -1953,8 +1953,10 @@ class CapabilityExchangeHub:
             if "lrat_hint_indexed_proof" in st.envelope["invariants"]:
                 invariants_set.add("lrat_hint_indexed_proof")
 
-        output_contract = json.loads(
-            canonical_envelope_bytes(final_stage.envelope["output_contract"]).decode("utf-8")
+        output_contract = _contract_view(
+            final_stage.envelope["output_contract"],
+            is_output=True,
+            label="final stage output contract",
         )
         output_contract["guaranteed_invariants"] = sorted(
             set(output_contract["guaranteed_invariants"]) | invariants_set
@@ -1968,8 +1970,10 @@ class CapabilityExchangeHub:
             "source_repository": source_repository,
             "source_revision": rev,
             "intention": plan.target_intention,
-            "input_contract": json.loads(
-                canonical_envelope_bytes(plan.stages[0].envelope["input_contract"]).decode("utf-8")
+            "input_contract": _contract_view(
+                plan.stages[0].envelope["input_contract"],
+                is_output=False,
+                label="composed input contract",
             ),
             "output_contract": output_contract,
             "invariants": sorted(invariants_set),
@@ -2204,8 +2208,8 @@ def evaluate_challenge(
             f"candidate dropped inherited invariants: {dropped_invs}",
             prop_ver,
         )
-    base_guar = set(base_envelope["output_contract"]["guaranteed_invariants"])
-    prop_guar = set(prop_env["output_contract"]["guaranteed_invariants"])
+    base_guar = set(base__contract_view(envelope["output_contract"], is_output=True)["guaranteed_invariants"])
+    prop_guar = set(prop__contract_view(env["output_contract"], is_output=True)["guaranteed_invariants"])
     dropped_guar = sorted(base_guar - prop_guar)
     if dropped_guar:
         return _reject(
@@ -2220,9 +2224,9 @@ def evaluate_challenge(
         or prop_env["output_contract"]["schema"] != base_envelope["output_contract"]["schema"]
     ):
         return _reject("CONTRACT_INCOMPATIBLE", "input or output schema broke backward compatibility", prop_ver)
-    if not (set(prop_env["input_contract"]["required_fields"]) <= set(base_envelope["input_contract"]["required_fields"])):
+    if not (set(_contract_view(prop_env["input_contract"], is_output=False)["required_fields"]) <= set(_contract_view(base_envelope["input_contract"], is_output=False)["required_fields"])):
         return _reject("CONTRACT_INCOMPATIBLE", "candidate added stricter required input fields", prop_ver)
-    if not (set(base_envelope["output_contract"]["provided_fields"]) <= set(prop_env["output_contract"]["provided_fields"])):
+    if not (set(_contract_view(base_envelope["output_contract"], is_output=True)["provided_fields"]) <= set(_contract_view(prop_env["output_contract"], is_output=True)["provided_fields"])):
         return _reject("CONTRACT_INCOMPATIBLE", "candidate removed guaranteed output fields", prop_ver)
 
     # 4. Independent execution across reference_inputs + counterexample_inputs.
