@@ -28,6 +28,9 @@ on:
     branches: [main]
     paths:
       - "capabilities/**"
+      - "ifs_verify/cell_surface_adapter.py"
+      - "ifs_verify/test_cell_surface_adapter.py"
+      - "bridges/cell0/README.md"
       - "docs/CAPABILITY_FRONTIER_ENGINE.md"
       - "ifs_verify/ecosystem_capability_graph.py"
       - "ifs_verify/capability_inheritance.py"
