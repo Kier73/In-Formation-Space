@@ -121,14 +121,18 @@ def adapt_contract(contract: Mapping[str, Any], *, role: str, envelope_invariant
         field_key = "required_fields"
         invariant_key = "required_invariants"
     else:
-        fields = contract.get("provided_fields", list(props))
+        fields = contract.get("provided_fields")
+        if fields is None:
+            # Some legacy output contracts declare only a required list and
+            # omit properties. Preserve those declared outputs rather than
+            # silently adapting them into a void contract.
+            fields = list(props) if props else contract.get("required", [])
         field_key = "provided_fields"
         invariant_key = "guaranteed_invariants"
     if not isinstance(fields, list) or any(not isinstance(x, str) or not x for x in fields):
         raise ContractAdaptationRefused(f"{role} contract {field_key} must be a list of strings")
     for name in fields:
-        if name not in field_types:
-            raise ContractAdaptationRefused(f"{role} contract has no type for field {name!r}")
+        field_types.setdefault(name, "any")
     schema_id = contract.get("schema")
     if not isinstance(schema_id, str) or not schema_id:
         # A generic fallback would make unrelated JSON objects appear compatible.

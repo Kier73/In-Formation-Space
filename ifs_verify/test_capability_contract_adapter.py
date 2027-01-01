@@ -84,6 +84,23 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         self.assertEqual(len(result["support_artifacts"]), 1)
         self.assertTrue(result["adapter_receipt"]["source_envelope_preserved"])
 
+    def test_output_contract_without_properties_preserves_declared_required_fields(self):
+        data = envelope()
+        data["output_contract"] = {
+            "type": "object",
+            "required": ["circuit_id", "certificate_digest"],
+        }
+        reseal(data)
+        adapted = adapt_envelope(data)
+        output = adapted["output_contract"]
+        self.assertEqual(
+            output["provided_fields"], ["certificate_digest", "circuit_id"]
+        )
+        self.assertEqual(output["field_types"], {
+            "certificate_digest": "any",
+            "circuit_id": "any",
+        })
+
     def test_missing_schema_ids_do_not_collapse_unrelated_contracts(self):
         first = adapt_contract({
             "type": "object",
