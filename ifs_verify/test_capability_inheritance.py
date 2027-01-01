@@ -69,6 +69,52 @@ def _make_php_cnf(pigeons: int, holes: int) -> str:
     return "\n".join(lines) + "\n"
 
 
+class LenientDependencyDiscoveryTests(unittest.TestCase):
+    def test_missing_dependency_is_recorded_in_lenient_mode_and_rejected_in_strict_mode(self) -> None:
+        envelopes = {
+            "capability.present": {
+                "identity": "capability.present",
+                "version": "1.0.0",
+                "dependencies": [{
+                    "identity": "capability.missing",
+                    "version_constraint": ">=1.0.0",
+                }],
+            }
+        }
+        unresolved: list[dict[str, str]] = []
+        order = validate_dependency_dag(
+            envelopes,
+            allow_missing_dependencies=True,
+            unresolved_dependencies=unresolved,
+        )
+        self.assertEqual(order, ["capability.present"])
+        self.assertEqual(
+            unresolved,
+            [{"capability": "capability.present", "dependency": "capability.missing"}],
+        )
+        with self.assertRaisesRegex(CapabilityProtocolError, "missing dependency"):
+            validate_dependency_dag(envelopes)
+
+    def test_ingest_lenient_mode_retains_legacy_evidence_but_strict_mode_refuses(self) -> None:
+        envelopes = build_ifs_peer_envelopes(IFS_ROOT)
+        envelope = copy.deepcopy(envelopes["ifs.rup-solver.exact-q-reducer@1.0.0"])
+        envelope["verification_evidence"] = {
+            "status": "verified",
+            "protocol": "legacy-test-protocol",
+            "suite": "legacy-suite",
+            "failed_count": 0,
+        }
+        envelope = seal_capability_envelope(envelope)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy.capability.json"
+            path.write_text(json.dumps(envelope), encoding="utf-8")
+            hub = CapabilityExchangeHub()
+            record = hub.ingest_envelope_file(path, repo_root=IFS_ROOT, strict=False)
+            self.assertIsNotNone(record)
+            with self.assertRaisesRegex(CapabilityProtocolError, "verifier"):
+                hub.ingest_envelope_file(path, repo_root=IFS_ROOT, strict=True)
+
+
 class CDCLAndVL64PeerTests(unittest.TestCase):
     def test_php43_rup_and_trimmed_lrat_independently_verified_by_vl64(self) -> None:
         cnf = _make_php_cnf(4, 3)
