@@ -307,6 +307,62 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             result = audit_artifact_bindings(root, sample)
             self.assertEqual(result[0]["status"], "BOUND_MODULE_CALLABLE")
 
+    def test_vendored_module_resolves_only_through_declared_digest_pinned_dependency(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            root = workspace / "consumer"
+            peer = workspace / "peer"
+            local = root / "artifacts" / "stages" / "stage_0_peer_capabilities.py"
+            upstream = peer / "navigable_compute" / "peer_capabilities.py"
+            local.parent.mkdir(parents=True)
+            upstream.parent.mkdir(parents=True)
+            source = "def execute():\\n    return 7\\n"
+            local.write_text(source, encoding="utf-8")
+            upstream.write_text(source, encoding="utf-8")
+            sample = envelope()
+            sample["dependencies"] = [{
+                "identity": "nc.quotient-obstruction.cnf-encoder",
+                "version_constraint": ">=1.0.0,<2.0.0",
+                "source_repository": "Kier73/Navigable-Compute",
+            }]
+            sample["executable_artifacts"] = [{
+                "kind": "python_module",
+                "path": "artifacts/stages/stage_0_peer_capabilities.py",
+                "entrypoint": "navigable_compute.peer_capabilities:execute",
+                "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+            }]
+            result = audit_artifact_bindings(
+                root, sample,
+                peer_roots=[("Kier73/Navigable-Compute", peer)],
+            )
+            self.assertEqual(result[0]["status"], "BOUND_MODULE_CALLABLE")
+            self.assertIn("digest-identical", result[0]["details"][0])
+
+    def test_vendored_module_does_not_resolve_from_undeclared_peer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            root = workspace / "consumer"
+            peer = workspace / "peer"
+            local = root / "artifacts" / "stages" / "stage_0_peer_capabilities.py"
+            upstream = peer / "navigable_compute" / "peer_capabilities.py"
+            local.parent.mkdir(parents=True)
+            upstream.parent.mkdir(parents=True)
+            source = "def execute():\\n    return 7\\n"
+            local.write_text(source, encoding="utf-8")
+            upstream.write_text(source, encoding="utf-8")
+            sample = envelope()
+            sample["executable_artifacts"] = [{
+                "kind": "python_module",
+                "path": "artifacts/stages/stage_0_peer_capabilities.py",
+                "entrypoint": "navigable_compute.peer_capabilities:execute",
+                "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+            }]
+            result = audit_artifact_bindings(
+                root, sample,
+                peer_roots=[("Kier73/Navigable-Compute", peer)],
+            )
+            self.assertEqual(result[0]["status"], "MODULE_PATH_MISMATCH")
+
     def test_artifact_binding_detects_missing_callable_with_matching_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
