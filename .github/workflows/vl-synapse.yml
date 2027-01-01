@@ -10,6 +10,8 @@ on:
     paths:
       - "capabilities/**"
       - "ifs_verify/ecosystem_capability_graph.py"
+      - "ifs_verify/cell_surface_adapter.py"
+      - "ifs_verify/test_cell_surface_adapter.py"
       - "ifs_verify/capability_inheritance.py"
       - "ifs_verify/capability_frontier.py"
       - "ifs_verify/capability_contract_adapter.py"
@@ -20,6 +22,7 @@ on:
       - "ifs_verify/test_capability_frontier.py"
       - "ifs_verify/test_capability_contract_adapter.py"
       - "experiments/repository-exchange/test_capability_graph.py"
+      - "bridges/cell0/README.md"
       - ".github/workflows/vl-synapse.yml"
   push:
     branches: [main]
@@ -55,11 +58,19 @@ jobs:
           repository: Kier73/VL-64
           ref: 083fb608452c828aad0467874ec26c8413f02806
           path: VL-64-main
+          persist-credentials: false
+      - name: Checkout the pinned Intelligent Emulation Cell-0 public surface
+        uses: actions/checkout@v4
+        with:
+          repository: Kier73/Intelligent-Emulation
+          ref: 5c4c8414b03658db037cdfb16c78c81328cfaf3b
+          path: Intelligent-Emulation-main
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Compile capability graph, protocol, frontier, and contract adapter modules
-        run: python -m py_compile ifs_verify/ecosystem_capability_graph.py ifs_verify/capability_inheritance.py ifs_verify/capability_frontier.py ifs_verify/capability_contract_adapter.py
+        run: python -m py_compile ifs_verify/ecosystem_capability_graph.py ifs_verify/capability_inheritance.py ifs_verify/capability_frontier.py ifs_verify/capability_contract_adapter.py ifs_verify/cell_surface_adapter.py
       - name: Test capability frontier discovery and evidence
         run: python -m unittest ifs_verify.test_capability_frontier -v
       - name: Test lossless capability contract dialect adaptation
@@ -78,6 +89,22 @@ jobs:
           python -m unittest ifs_verify.test_opportunity_proposals -v
       - name: Test WCC, pipeline enumeration, and promotion gate
         run: python -m unittest discover -s experiments/repository-exchange -p 'test_*.py' -v
+      - name: Test digest-verified Cell-0 interoperability
+        run: python -m unittest ifs_verify.test_cell_surface_adapter -v
+      - name: Validate and project the pinned Cell-0 public surface
+        run: |
+          python -m ifs_verify.cell_surface_adapter \
+            --surface-root Intelligent-Emulation-main/A_Infra/distribution/cell_surface/public \
+            --source-repository Kier73/Intelligent-Emulation \
+            --source-revision 5c4c8414b03658db037cdfb16c78c81328cfaf3b \
+            --output CELL0_INTEROP_CANDIDATES.json
+      - name: Retain Cell-0 interop candidate snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: vl-cell0-interop-${{ github.run_id }}
+          path: CELL0_INTEROP_CANDIDATES.json
+          if-no-files-found: error
+          retention-days: 90
 
   graph:
     if: github.event_name != 'pull_request'
@@ -264,7 +291,7 @@ jobs:
           add-paths: |
             ECOSYSTEM_CAPABILITY_GRAPH.json
             COMPOUNDING_FRONTIER_LOG.md
-      - name: Enable auto-merge only for a monotone verified improvement
+      - name: Enable auto-merge for an evidence-complete graph snapshot
         if: steps.pr.outputs.pull-request-number != '' && steps.gate.outputs.commit_eligible == 'true'
         env:
           GH_TOKEN: ${{ secrets.VL_SYNAPSE_TOKEN }}
