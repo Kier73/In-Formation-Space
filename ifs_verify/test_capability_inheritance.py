@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from ifs_verify.capability_inheritance import (
     CAPABILITY_ENVELOPE_SCHEMA,
