@@ -239,6 +239,14 @@ def build_snapshot(
     binding_counts = contract_graph.get("artifact_binding_counts", {})
     if not isinstance(binding_counts, dict):
         binding_counts = {}
+    artifact_bindings = contract_graph.get("artifact_bindings", [])
+    source_revision_mismatch_count = sum(
+        1
+        for binding in artifact_bindings
+        if isinstance(binding, dict)
+        and binding.get("source_repository_checkout_resolved") is True
+        and binding.get("revision_matches_checkout") is False
+    )
     contract_metrics = {
         "contract_manifest_count": int(contract_graph.get("manifest_count", 0)),
         "contract_adapted_count": int(contract_graph.get("adapted_count", 0)),
@@ -247,6 +255,7 @@ def build_snapshot(
         "contract_scan_failure_count": len(contract_graph.get("scan_failures", [])),
         "contract_artifact_bound_count": int(binding_counts.get("BOUND", 0)) + int(binding_counts.get("BOUND_MODULE_CALLABLE", 0)),
         "contract_artifact_digest_mismatch_count": int(binding_counts.get("DIGEST_MISMATCH", 0)),
+        "source_revision_mismatch_count": source_revision_mismatch_count,
     }
     node_count = int(graph.get("node_count", 0))
     edge_count = int(graph.get("edge_count", 0))
@@ -362,6 +371,7 @@ def append_frontier_log(path: Path, snapshot: dict[str, Any]) -> None:
         f"- Capabilities: {metrics['capability_count']}\n",
         f"- Directed edges: {metrics['edge_count']}\n",
         f"- Unresolved dependency edges: {metrics.get('unresolved_dependency_count', 0)}\n",
+        f"- Stale source revision bindings: {metrics.get('source_revision_mismatch_count', 0)}\n",
         f"- Largest weakly-connected component: {metrics['largest_wcc_count']}/{metrics['capability_count']} ({metrics['largest_wcc_ratio_ppm']} ppm)\n",
         f"- Weakly-connected components: {metrics['weakly_connected_component_count']}\n",
         f"- Quarantined: {metrics['quarantined_count']}\n",
