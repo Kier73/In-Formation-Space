@@ -514,10 +514,7 @@ def validate_capability_envelope(
     _validate_contract(envelope["output_contract"], field_key="provided_fields", label="output_contract")
 
     invariants = envelope["invariants"]
-    if not isinstance(invariants, list) or not invariants or any(not isinstance(i, str) or not i for i in invariants):
-        raise CapabilityProtocolError("invariants must be a non-empty list of strings")
-    if len(set(invariants)) != len(invariants):
-        raise CapabilityProtocolError("invariants must not contain duplicates")
+    _validate_invariant_declarations(invariants)
 
     dependencies = envelope["dependencies"]
     if not isinstance(dependencies, list):
