@@ -558,13 +558,26 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
     metadata: list[dict[str, Any]] = []
     all_bindings: list[dict[str, Any]] = []
     scan_failures: list[dict[str, str]] = []
-    source_roots: dict[str, tuple[str, Path] | None] = {}
+    # A repository may contribute several capability roots from one checkout.
+    # Treat those roots as one source when their Git revisions agree; only mark
+    # the source ambiguous when distinct checkouts disagree or none can resolve.
+    source_candidates: dict[str, list[tuple[str, Path, str | None]]] = {}
     for candidate_repository, candidate_root in roots:
         key = _repository_key(candidate_repository)
-        if key in source_roots:
-            source_roots[key] = None
+        source_candidates.setdefault(key, []).append((
+            candidate_repository,
+            candidate_root,
+            _git_checkout_revision(candidate_root),
+        ))
+    source_roots: dict[str, tuple[str, Path, str] | None] = {}
+    for key, candidates in source_candidates.items():
+        revisions = {revision for _, _, revision in candidates if revision is not None}
+        if len(revisions) == 1:
+            revision = next(iter(revisions))
+            repository, root, _ = next(item for item in candidates if item[2] == revision)
+            source_roots[key] = (repository, root, revision)
         else:
-            source_roots[key] = (candidate_repository, candidate_root)
+            source_roots[key] = None
     for repository, root in roots:
         if not root.is_dir():
             scan_failures.append({"repository": repository, "reason": f"repository root missing: {root}"})
@@ -596,9 +609,7 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
                     source_roots.get(_repository_key(declared_source))
                     if isinstance(declared_source, str) else None
                 )
-                source_checkout_revision = (
-                    _git_checkout_revision(source_entry[1]) if source_entry is not None else None
-                )
+                source_checkout_revision = source_entry[2] if source_entry is not None else None
                 dependency_keys = {
                     _repository_key(item.get("source_repository"))
                     for item in envelope.get("dependencies", [])
