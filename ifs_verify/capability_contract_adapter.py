@@ -641,6 +641,12 @@ def scan_capability_manifest_roots(roots: list[tuple[str, Path]]) -> dict[str, A
                     "artifact_bindings": bindings,
                 })
     graph = build_contract_compatibility_graph(envelopes)
+    refused_indexes = {
+        item.get("index") for item in graph["refused"]
+        if type(item.get("index")) is int
+    }
+    for index, item in enumerate(metadata):
+        item["contract_admitted"] = index not in refused_indexes
     for refusal in graph["refused"]:
         index = refusal.get("index")
         if type(index) is int and 0 <= index < len(metadata):
