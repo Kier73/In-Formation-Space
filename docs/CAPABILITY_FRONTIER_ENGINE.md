@@ -164,3 +164,12 @@ The snapshot now contains a separate `contract_compatibility` graph with adapted
 This is intentionally not a promotion shortcut. A contract-compatible edge is labelled `CONTRACT_COMPATIBLE_ONLY` and `execution_verified=false`. It cannot satisfy a missing dependency in the strict DAG, cannot be materialized as an executable capability, and cannot pass the promotion gate. Floating-point contracts, ambiguous numeric types, source digest drift, unsupported artifact roles, and unknown contract semantics remain explicit refusals.
 
 The purpose is to make the latent communication structure observable while giving the network a concrete repair queue: canonicalize a producer's source contract where possible, add an explicit schema identity where needed, preserve zero-float semantics, and independently test the resulting provider/consumer handoff. The original source manifest is never rewritten by the adapter.
+
+
+## Zero-input and void-output capability contracts
+
+Strict typed contracts now permit an explicitly declared empty `required_fields` list or empty `provided_fields` list. This represents a genuine zero-input operation or a void/side-effect operation; schema identity, media type, field-type mapping, top-level invariants, provenance, artifact binding, and verification evidence remain required.
+
+An empty required-field set is not evidence of a handoff. The strict composition checker now requires at least one required field or required invariant before connecting a provider to a consumer. The parallel contract adapter applies the same rule. Invariant-only handoffs remain possible when the provider explicitly guarantees every invariant the consumer requires.
+
+This removes an arbitrary non-empty-field restriction without reintroducing the empty-subset false-positive problem.
