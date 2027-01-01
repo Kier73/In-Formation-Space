@@ -121,3 +121,47 @@ test-collection defect in the repository's Markdown conformance utility;
 package build has passed. The broader repository conformance gate previously
 reported substantial pre-existing documentation/invariant debt and remains
 distinct from the focused relational-scattering tests.
+
+
+## Relational observation joins (REL-OBS-001)
+
+E-CPU now has an exact finite model for joining incomplete observer partitions
+in mailcpu.relational_observation.
+
+For observers \(o_i:X\to\Sigma_i\), define their joint observation
+
+\[
+J(x)=(o_1(x),\ldots,o_m(x)).
+\]
+
+Two states remain indistinguishable exactly when every observer assigns the
+same symbol. This is the common refinement (partition join). A joint
+observation is injective precisely when the observer family collectively
+separates every pair of distinct states.
+
+A minimal four-state witness uses two binary observers:
+
+| State | Observer A | Observer B | Joint |
+|---:|---|---|---|
+| 0 | 0 | 0 | (0,0) |
+| 1 | 0 | 1 | (0,1) |
+| 2 | 1 | 0 | (1,0) |
+| 3 | 1 | 1 | (1,1) |
+
+Neither observer identifies the state alone; the joint observation does.
+This is an exact example of relational information gain. It does not imply
+that either observer's data is costless, that the observer labels are
+authenticated, or that the underlying physical process is thereby computed.
+
+The E-CPU API exposes class counts, class-size profiles, pairwise separation,
+and a strict synergy predicate. distinguishability_gain is a finite
+combinatorial statistic, not Shannon entropy or an energy measure.
+
+VL-MATH adds the generic pair-observation map and proves:
+- any distinction made by one observer survives the joint map;
+- joint injectivity is equivalent to collective separation of every state pair;
+- if either observer is already injective, the joint map remains injective.
+
+This gives us a formal base for scaling from pairs of observers to networks,
+then measuring how much each additional communication path refines the
+current partition.
