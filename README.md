@@ -56,7 +56,7 @@ Create a directory when there is real material for it. Do not create structure m
 
 - [BSD-inspired structural transfer](experiments/bsd-structural-transfer/README.md) — exact rank, innovation witnesses, global constraint consistency, second-moment redundancy diagnostics, and cross-repository integration notes. The work is an engineering extraction, not a transfer of the BSD theorem.
 
-- [Virtual Layer Synaptic Bus](bridges/synaptic-bus/README.md) — event-driven capability exchange, pinned source revisions, receipt-backed handoffs, and cross-repository feedback.
+- [Virtual Layer Synaptic Bus](bridges/synaptic-bus/README.md) — event-driven capability exchange, pinned source revisions, receipt-backed handoffs, and cross-repository feedback.\n- [Cell-0 interoperability bridge](bridges/cell0/README.md) — digest-verified intake of Intelligent Emulation's native public cell surface without flattening its claim or execution boundaries.
 
 ## Working across projects
 
