@@ -415,15 +415,32 @@ def validate_capability_envelope(
     # otherwise identical evidence or require rewriting its provenance digest.
     if require_verified_evidence and status.upper() != "VERIFIED":
         raise CapabilityProtocolError(f"verification_evidence.status must denote VERIFIED, got {status!r}")
-    _require_nonempty_str(evidence.get("verifier"), "verification_evidence.verifier")
-    if not _is_hex64(evidence.get("evidence_digest")):
-        raise CapabilityProtocolError("verification_evidence.evidence_digest must be 64-char hex")
-    checks_passed = evidence.get("checks_passed")
-    if type(checks_passed) is not int or checks_passed < 1:
-        raise CapabilityProtocolError("verification_evidence.checks_passed must be >= 1")
-    vectors = evidence.get("test_vectors")
-    if not isinstance(vectors, list) or not vectors:
-        raise CapabilityProtocolError("verification_evidence.test_vectors must be a non-empty list")
+    if require_verified_evidence:
+        _require_nonempty_str(evidence.get("verifier"), "verification_evidence.verifier")
+        if not _is_hex64(evidence.get("evidence_digest")):
+            raise CapabilityProtocolError("verification_evidence.evidence_digest must be 64-char hex")
+        checks_passed = evidence.get("checks_passed")
+        if type(checks_passed) is not int or checks_passed < 1:
+            raise CapabilityProtocolError("verification_evidence.checks_passed must be >= 1")
+        vectors = evidence.get("test_vectors")
+        if not isinstance(vectors, list) or not vectors:
+            raise CapabilityProtocolError("verification_evidence.test_vectors must be a non-empty list")
+    else:
+        # Lenient discovery may retain incomplete legacy evidence as a graph
+        # candidate. It never upgrades that evidence: strict admission still
+        # requires the complete verifier, digest, checks, and test vectors.
+        verifier = evidence.get("verifier")
+        if verifier is not None and (not isinstance(verifier, str) or not verifier.strip()):
+            raise CapabilityProtocolError("verification_evidence.verifier must be a non-empty string when supplied")
+        evidence_digest = evidence.get("evidence_digest")
+        if evidence_digest is not None and not _is_hex64(evidence_digest):
+            raise CapabilityProtocolError("verification_evidence.evidence_digest must be 64-char hex when supplied")
+        checks_passed = evidence.get("checks_passed")
+        if checks_passed is not None and (type(checks_passed) is not int or checks_passed < 0):
+            raise CapabilityProtocolError("verification_evidence.checks_passed must be a non-negative int when supplied")
+        vectors = evidence.get("test_vectors")
+        if vectors is not None and not isinstance(vectors, list):
+            raise CapabilityProtocolError("verification_evidence.test_vectors must be a list when supplied")
 
     resources = envelope["resource_requirements"]
     if not isinstance(resources, Mapping):
