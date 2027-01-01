@@ -158,11 +158,13 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             },
         }
         source["input_contract"]["properties"] = exact_integer_properties
+        source["input_contract"]["required"] = list(exact_integer_properties)
         source["output_contract"]["properties"] = {
             "observation_ratio_ppm": {
                 "type": "integer", "minimum": 0, "maximum": 1_000_000, "unit": "parts_per_million"
             }
         }
+        source["output_contract"]["required"] = ["observation_ratio_ppm"]
         reseal(source)
         adapted = adapt_envelope(source)
         for field in exact_integer_properties:
