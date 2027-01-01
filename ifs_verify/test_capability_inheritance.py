@@ -201,6 +201,36 @@ class CapabilityEnvelopeProtocolTests(unittest.TestCase):
         with self.assertRaises(CapabilityProtocolError):
             validate_dependency_dag({c1["identity"]: c1, c2["identity"]: c2})
 
+    def test_lenient_discovery_retains_incomplete_legacy_evidence_without_strict_admission(self) -> None:
+        envs = build_ifs_peer_envelopes(IFS_ROOT)
+        envelope = copy.deepcopy(envs["ifs.rup-solver.exact-q-reducer@1.0.0"])
+        envelope["verification_evidence"] = {
+            "status": "verified",
+            "protocol": "legacy-test-protocol",
+            "suite": "legacy-suite",
+            "failed_count": 0,
+        }
+        envelope = seal_capability_envelope(envelope)
+        with self.assertRaisesRegex(CapabilityProtocolError, "verifier"):
+            validate_capability_envelope(envelope, require_verified_evidence=True)
+        retained = validate_capability_envelope(
+            envelope, require_verified_evidence=False
+        )
+        self.assertEqual(retained["verification_evidence"]["status"], "verified")
+        with self.assertRaises(CapabilityProtocolError):
+            materialize_capability(
+                envelope=envelope,
+                source_artifact_root=IFS_ROOT,
+                target_repo_root=Path(tempfile.gettempdir()) / "ifs-legacy-evidence-must-not-materialize",
+            )
+
+    def test_nested_structured_format_metadata_does_not_raise_unhashable_type_error(self) -> None:
+        envs = build_ifs_peer_envelopes(IFS_ROOT)
+        envelope = copy.deepcopy(envs["ifs.rup-solver.exact-q-reducer@1.0.0"])
+        envelope["input_contract"]["format"] = {"kind": "structured-wire-metadata"}
+        envelope = seal_capability_envelope(envelope)
+        validate_capability_envelope(envelope, require_verified_evidence=True)
+
     def test_structured_intention_and_cli_argv_entrypoint_are_valid(self) -> None:
         envs = build_ifs_peer_envelopes(IFS_ROOT)
         envelope = copy.deepcopy(envs["ifs.rup-solver.exact-q-reducer@1.0.0"])
