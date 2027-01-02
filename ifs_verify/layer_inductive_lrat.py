@@ -84,11 +84,58 @@ class _LocalLRATBuilder:
                 self.db[cid] = norm
                 self.clause_to_id.setdefault(frozenset(norm), cid)
         self.next_id = self.n_orig + 1
+        max_orig_var = max((abs(lit) for cl in self.db.values() for lit in cl), default=0)
+        self.next_var = max(self.n_vars, max_orig_var) + 1
         self.lines: list[str] = []
         self.derived_steps: list[tuple[int, tuple[int, ...], tuple[int, ...]]] = []
         self.add_steps = 0
         self.del_steps = 0
         self.total_hints = 0
+
+    def new_var(self) -> int:
+        v = self.next_var
+        self.next_var += 1
+        return v
+
+    def emit_rat_clause(self, clause: Sequence[int]) -> int:
+        """Emit a fresh-pivot blocked RAT clause preserving clause[0] as pivot with empty hints."""
+        if not clause:
+            raise ValueError("RAT clause must be non-empty")
+        pivot = int(clause[0])
+        rest_seen: dict[int, None] = {pivot: None}
+        rest: list[int] = []
+        for lit in clause[1:]:
+            li = int(lit)
+            if -li in rest_seen:
+                raise ValueError("Cannot emit tautological RAT clause")
+            if li not in rest_seen:
+                rest_seen[li] = None
+                rest.append(li)
+        ordered = (pivot, *sorted(rest, key=lambda x: (abs(x), x)))
+        cid = self.next_id
+        self.next_id += 1
+        self.db[cid] = ordered
+        self.clause_to_id.setdefault(frozenset(ordered), cid)
+        lits_str = " ".join(str(x) for x in ordered)
+        self.lines.append(f"{cid} {lits_str} 0 0")
+        self.add_steps += 1
+        self.derived_steps.append((cid, ordered, ()))
+        return cid
+
+    def define_xor2_rat(self, a: int, b: int, *, bias: int = 0) -> tuple[int, tuple[int, int, int, int]]:
+        """Introduce fresh Tseitin extension variable z <-> (a XOR b XOR bias) via 4 zero-hint RAT clauses."""
+        z = self.new_var()
+        if (bias & 1) == 0:
+            c1 = self.emit_rat_clause((-z, a, b))
+            c2 = self.emit_rat_clause((-z, -a, -b))
+            c3 = self.emit_rat_clause((z, -a, b))
+            c4 = self.emit_rat_clause((z, a, -b))
+        else:
+            c1 = self.emit_rat_clause((-z, -a, b))
+            c2 = self.emit_rat_clause((-z, a, -b))
+            c3 = self.emit_rat_clause((z, a, b))
+            c4 = self.emit_rat_clause((z, -a, -b))
+        return z, (c1, c2, c3, c4)
 
     @staticmethod
     def _norm(clause: Sequence[int]) -> tuple[int, ...] | None:
@@ -272,7 +319,12 @@ class _LocalLRATBuilder:
                 empty_idx = i
                 break
         if empty_idx < 0:
-            raise RuntimeError("LRAT proof does not derive the empty clause")
+            orig_empty = self.clause_to_id.get(frozenset())
+            if orig_empty is not None and orig_empty <= self.n_orig:
+                self.emit_rup_with_hints((), [orig_empty])
+                empty_idx = len(self.derived_steps) - 1
+            else:
+                raise RuntimeError("LRAT proof does not derive the empty clause")
 
         step_by_id = {cid: (lits, hints) for cid, lits, hints in self.derived_steps[: empty_idx + 1]}
         needed: set[int] = set()
@@ -291,17 +343,32 @@ class _LocalLRATBuilder:
                 stack.append(abs(h))
 
         kept = [s for s in self.derived_steps[: empty_idx + 1] if s[0] in needed]
-        # Remap derived clause IDs densely above n_orig preserving causal order.
+        # Remap derived clause IDs densely above n_orig preserving causal order,
+        # and emit last-use `d` deletions so external LRAT checkers keep |db| O(1)!
         id_map: dict[int, int] = {}
         new_id = self.n_orig + 1
         for old_id, _lits, _hints in kept:
             id_map[old_id] = new_id
             new_id += 1
 
-        out_lines: list[str] = []
-        for old_id, lits, hints in kept:
+        mapped_steps: list[tuple[int, tuple[int, ...], list[int]]] = []
+        last_use: dict[int, int] = {}
+        for step_idx, (old_id, lits, hints) in enumerate(kept):
             nid = id_map[old_id]
-            mapped_hints = [id_map.get(h, h) if h > self.n_orig else h for h in hints]
+            mh = [id_map.get(h, h) if h > self.n_orig else h for h in hints]
+            mapped_steps.append((nid, lits, mh))
+            for h in mh:
+                ah = abs(h)
+                if ah > self.n_orig:
+                    last_use[ah] = step_idx
+
+        expire_at: dict[int, list[int]] = defaultdict(list)
+        for nid, use_idx in last_use.items():
+            expire_at[use_idx].append(nid)
+
+        out_lines: list[str] = []
+        pending_dels: list[int] = []
+        for step_idx, (nid, lits, mapped_hints) in enumerate(mapped_steps):
             lits_str = " ".join(str(x) for x in lits)
             hints_str = " ".join(str(h) for h in mapped_hints)
             if lits_str and hints_str:
@@ -312,6 +379,11 @@ class _LocalLRATBuilder:
                 out_lines.append(f"{nid} 0 {hints_str} 0")
             else:
                 out_lines.append(f"{nid} 0 0")
+            if step_idx in expire_at:
+                pending_dels.extend(expire_at[step_idx])
+            if len(pending_dels) >= 32 and step_idx + 1 < len(mapped_steps):
+                out_lines.append(f"{nid} d " + " ".join(str(c) for c in pending_dels) + " 0")
+                pending_dels.clear()
         return "\n".join(out_lines) + "\n", len(kept), max(1, len(core_orig))
 
     def to_text(self) -> str:
@@ -457,11 +529,12 @@ def _partition_clauses_by_layer(
     list[int],
     list[int],
     list[int],
+    list[int],
     list[list[int]],
     list[list[int]],
-    list[list[int]],
+    list[list[list[int]]],
 ]:
-    """Partition original 1-based clause IDs into init, target, selector, and step-t slices."""
+    """Partition original 1-based clause IDs into init, target (+target aux), selector, and step-t slices."""
     horizon = len(selector_vars)
     state_layer_of: dict[int, int] = {}
     for t, layer in enumerate(state_vars):
@@ -476,6 +549,7 @@ def _partition_clauses_by_layer(
 
     init_cids: list[int] = []
     target_cids: list[int] = []
+    target_aux_vars: set[int] = set()
     selector_disj_cids: list[int] = [-1] * horizon
     step_cids: list[list[int]] = [[] for _ in range(horizon)]
     step_aux_vars: list[set[int]] = [set() for _ in range(horizon)]
@@ -517,6 +591,7 @@ def _partition_clauses_by_layer(
                     step_candidates.add(sl)
                 else:
                     target_cids.append(cid)
+                    target_aux_vars.update(aux)
                     continue
             elif len(s_layers) == 2 and max(s_layers) == min(s_layers) + 1:
                 step_candidates.add(min(s_layers))
@@ -537,26 +612,54 @@ def _partition_clauses_by_layer(
         else:
             unassigned_cids.append(cid)
 
-    # Second pass: attach any pure-auxiliary clauses to all steps sharing their aux vars.
-    for cid in unassigned_cids:
+    # Second pass: attach any pure-auxiliary clauses to target or steps sharing their aux vars.
+    # Iterate to fixed point in case pure-aux chains span multiple hops.
+    remaining = list(unassigned_cids)
+    changed = True
+    while changed and remaining:
+        changed = False
+        nxt_rem: list[int] = []
+        for cid in remaining:
+            cl = clauses[cid - 1]
+            vs = {abs(lit) for lit in cl}
+            steps: set[int] = set()
+            for v in vs:
+                steps.update(aux_var_to_steps.get(v, ()))
+            hits_target = bool(vs & target_aux_vars)
+            if hits_target and not steps:
+                target_cids.append(cid)
+                for v in vs:
+                    if v not in state_layer_of and v not in sel_step_of:
+                        target_aux_vars.add(v)
+                changed = True
+            elif steps:
+                for st in steps:
+                    step_cids[st].append(cid)
+                    for gi in range(len(selector_vars[st])):
+                        step_gen_cids[st][gi].append(cid)
+                    for v in vs:
+                        if v not in state_layer_of and v not in sel_step_of:
+                            aux_var_to_steps[v].add(st)
+                            step_aux_vars[st].add(v)
+                changed = True
+            else:
+                nxt_rem.append(cid)
+        remaining = nxt_rem
+
+    for cid in remaining:
+        # Unattached global clauses (e.g. target constant 0=1 contradictions) attach to target_cids
+        # and are NOT injected into step_cids so forward reachability remains faithful.
         cl = clauses[cid - 1]
         vs = {abs(lit) for lit in cl}
-        steps: set[int] = set()
+        target_cids.append(cid)
         for v in vs:
-            steps.update(aux_var_to_steps.get(v, ()))
-        if not steps:
-            steps = set(range(horizon))
-        for st in steps:
-            step_cids[st].append(cid)
-            for gi in range(len(selector_vars[st])):
-                step_gen_cids[st][gi].append(cid)
-            for v in vs:
-                if v not in state_layer_of and v not in sel_step_of:
-                    step_aux_vars[st].add(v)
+            if v not in state_layer_of and v not in sel_step_of:
+                target_aux_vars.add(v)
 
     return (
         init_cids,
         target_cids,
+        sorted(target_aux_vars),
         selector_disj_cids,
         step_cids,
         [sorted(s) for s in step_aux_vars],
@@ -588,6 +691,7 @@ def solve_layered_inductive_lrat(
     (
         init_cids,
         target_cids,
+        target_aux_vars,
         selector_disj_cids,
         step_cids,
         step_aux_vars,
@@ -596,6 +700,13 @@ def solve_layered_inductive_lrat(
 
     if any(cid < 0 for cid in selector_disj_cids):
         return None
+
+    # Refuse layered mode if any non-boundary clause spans non-adjacent state layers.
+    state_layer_of = {int(v): t for t, layer in enumerate(state_vars) for v in layer}
+    for cl in clauses:
+        layers = {state_layer_of[abs(lit)] for lit in cl if abs(lit) in state_layer_of}
+        if len(layers) > 2 or (len(layers) == 2 and max(layers) != min(layers) + 1):
+            return None
 
     # 1. Determine initial reachable state(s) R_0 strictly from init_cids.
     init_clauses = [clauses[cid - 1] for cid in init_cids]
@@ -646,9 +757,11 @@ def solve_layered_inductive_lrat(
     target_clauses = [clauses[cid - 1] for cid in target_cids]
     for cand in sorted(reachable_layers[horizon]):
         seed = {v: b for v, b in zip(state_vars[horizon], cand)}
-        if _bcp_on_clauses(target_clauses, seed) is not None:
-            # Reconstruct full SAT assignment backward from `cand` and independently verify!
-            full_assign: dict[int, int] = dict(seed)
+        tprop = _bcp_on_clauses(target_clauses, seed)
+        if tprop is not None:
+            # Reconstruct full SAT assignment (including target Tseitin aux vars from `tprop`)
+            # backward from `cand` and independently verify EVERY original clause!
+            full_assign: dict[int, int] = dict(tprop)
             cur = cand
             for t in range(horizon - 1, -1, -1):
                 prev_st, _gi, step_prop = predecessors[t][cur]
@@ -688,10 +801,11 @@ def solve_layered_inductive_lrat(
     layer_inv_cids.append(c0_ids)
 
     # Inductive step t -> t + 1: derive C_{t+1} from C_t + step_t clauses, then delete temps.
+    derived_empty_early = False
     for t in range(horizon):
         c_next = _compress_unreachable_to_clauses(state_vars[t + 1], reachable_layers[t + 1])
         next_ids: list[int] = []
-        local_splits = list(state_vars[t]) + list(step_aux_vars[t])
+        local_splits = list(state_vars[t]) + list(step_aux_vars[t]) + list(state_vars[t + 1])
         sel_disj_cid = selector_disj_cids[t]
         prev_ids = layer_inv_cids[t]
 
@@ -706,15 +820,23 @@ def solve_layered_inductive_lrat(
             # in ONE single LRAT-RUP step!
             inv_cid = builder.emit_rup(cl, [*guarded_ids, sel_disj_cid])
             next_ids.append(inv_cid)
-            builder.emit_delete(guarded_ids)
+            builder.emit_delete([g for g in guarded_ids if g != inv_cid])
+            if cl == ():
+                derived_empty_early = True
+                break
 
         layer_inv_cids.append(next_ids)
-        # Reclaim previous layer's derived invariant clauses to keep active clause DB O(1) in H!
+        if derived_empty_early:
+            break
+        # Reclaim previous layer's derived invariant clauses not still held in next_ids.
         if t > 0:
-            builder.emit_delete(prev_ids)
+            next_id_set = set(next_ids)
+            builder.emit_delete([pid for pid in prev_ids if pid not in next_id_set])
 
-    # Termination at layer H: derive empty clause [] from C_H + target_cids!
-    builder.prove_by_local_splitting((), [*layer_inv_cids[horizon], *target_cids], list(state_vars[horizon]))
+    # Termination at layer H (unless empty clause already derived mid-horizon):
+    if not derived_empty_early:
+        term_splits = list(state_vars[horizon]) + list(target_aux_vars)
+        builder.prove_by_local_splitting((), [*layer_inv_cids[horizon], *target_cids], term_splits)
     lrat_text, trimmed_steps, core_orig = builder.to_trimmed_lrat()
 
     return CDCLSolveResult(
@@ -787,7 +909,628 @@ def _try_pnp_extended_resolution(dimacs_cnf: str, *, max_xor_k: int = 5) -> CDCL
         emitted_steps=total_steps,
         proof_format="lrat",
         proof_text=lrat_text,
-        core_original_clauses=min(len(clauses), max(1, sum(len(eq[2]) for eq in conflict_eqs))),
+        core_original_clauses=min(
+            len(clauses),
+            max(1, len({cid for eq in conflict_eqs for cid in eq[2]})),
+        ),
+    )
+
+
+# =============================================================================
+# 4B. Polynomial GF(2) Affine-Hull + Tseitin-XOR ER-LRAT Prover (Lifts d <= 10!)
+# =============================================================================
+
+
+def _gf2_rref_basis(vectors: Sequence[int]) -> list[tuple[int, int]]:
+    """Return GF(2) RREF basis as sorted list of `(pivot_bit, vector_mask)` pairs."""
+    basis: dict[int, int] = {}
+    for raw in vectors:
+        v = int(raw)
+        while v:
+            piv = v.bit_length() - 1
+            if piv in basis:
+                v ^= basis[piv]
+            else:
+                # Eliminate `piv` from all existing basis vectors for full RREF.
+                for bp in list(basis.keys()):
+                    if (basis[bp] >> piv) & 1:
+                        basis[bp] ^= v
+                basis[piv] = v
+                break
+    return sorted(basis.items())
+
+
+def _gf2_mat_vec(cols: Sequence[int], x_mask: int) -> int:
+    acc = 0
+    m = x_mask
+    while m:
+        lsb = m & -m
+        acc ^= cols[lsb.bit_length() - 1]
+        m ^= lsb
+    return acc
+
+
+def _gf2_mat_t_vec(cols: Sequence[int], w_mask: int) -> int:
+    """Compute M^T w where `cols[j]` is column j of M (so bit j of result is parity(cols[j] & w))."""
+    out = 0
+    for j, col in enumerate(cols):
+        if (col & w_mask).bit_count() & 1:
+            out |= 1 << j
+    return out
+
+
+def _extract_local_xor_eqs(
+    cids: Sequence[int],
+    db: Mapping[int, tuple[int, ...]],
+    guard_lit: int | None = None,
+) -> list[tuple[tuple[int, ...], int, tuple[int, ...]]]:
+    """Extract exact semantic 1/2/3-var XOR equations (active under `guard_lit` if set)."""
+    groups: dict[tuple[int, ...], list[tuple[int, tuple[int, ...]]]] = defaultdict(list)
+    for cid in dict.fromkeys(cids):
+        cl = db.get(cid)
+        if cl is None:
+            continue
+        if guard_lit is not None:
+            if -guard_lit in cl:
+                continue
+            rem = tuple(l for l in cl if l != guard_lit)
+        else:
+            rem = cl
+        if not (1 <= len(rem) <= 3):
+            continue
+        vs = tuple(sorted(abs(l) for l in rem))
+        if len(set(vs)) != len(vs):
+            continue
+        groups[vs].append((cid, rem))
+
+    eqs: list[tuple[tuple[int, ...], int, tuple[int, ...]]] = []
+    for vs, items in sorted(groups.items()):
+        k = len(vs)
+        need = 1 << (k - 1)
+        by_par: dict[int, dict[tuple[int, ...], int]] = {0: {}, 1: {}}
+        for cid, rem in items:
+            # Clause forbids the assignment where every literal in `rem` is False:
+            # positive lit -> bit=0, negative lit -> bit=1.
+            forb = tuple(1 if l < 0 else 0 for l in sorted(rem, key=lambda x: abs(x)))
+            par = sum(forb) & 1
+            by_par[par].setdefault(forb, cid)
+        for forb_par in (0, 1):
+            if len(by_par[forb_par]) == need:
+                # Forbidding all assignments of parity `forb_par` forces XOR(vs) == (1 - forb_par).
+                eq_cids = tuple(by_par[forb_par][k_f] for k_f in sorted(by_par[forb_par]))
+                eqs.append((vs, 1 - forb_par, eq_cids))
+    return eqs
+
+
+def _find_xor_combination(
+    eqs: Sequence[tuple[tuple[int, ...], int, tuple[int, ...]]],
+    target_vars: frozenset[int],
+) -> tuple[list[int], int] | None:
+    """Find a subset of `eqs` whose XOR sum over variables equals `target_vars`; returns (indices, rhs)."""
+    all_vars = sorted({v for vs, _, _ in eqs for v in vs} | set(target_vars))
+    v_idx = {v: i for i, v in enumerate(all_vars)}
+    basis: dict[int, tuple[int, int, int]] = {}  # piv -> (var_mask, eq_sel_mask, rhs)
+    for ei, (vs, rhs, _cids) in enumerate(eqs):
+        vm = 0
+        for v in vs:
+            vm ^= 1 << v_idx[v]
+        sm = 1 << ei
+        r = rhs & 1
+        while vm:
+            piv = vm.bit_length() - 1
+            if piv in basis:
+                bvm, bsm, br = basis[piv]
+                vm ^= bvm
+                sm ^= bsm
+                r ^= br
+            else:
+                basis[piv] = (vm, sm, r)
+                break
+
+    tvm = 0
+    for v in target_vars:
+        if v not in v_idx:
+            return None
+        tvm ^= 1 << v_idx[v]
+    sel = 0
+    rhs_acc = 0
+    while tvm:
+        piv = tvm.bit_length() - 1
+        if piv not in basis:
+            return None
+        bvm, bsm, br = basis[piv]
+        tvm ^= bvm
+        sel ^= bsm
+        rhs_acc ^= br
+    idxs = [i for i in range(len(eqs)) if (sel >> i) & 1]
+    return idxs, rhs_acc
+
+
+def _emit_guarded_xor_clauses(
+    builder: _LocalLRATBuilder,
+    vars_tuple: tuple[int, ...],
+    rhs: int,
+    guard: tuple[int, ...],
+    candidate_cids: Sequence[int],
+    split_vars: Sequence[int],
+) -> list[int]:
+    """Emit all 2^(k-1) guarded clauses encoding `guard -> (XOR(vars_tuple) == rhs)` via local RUP."""
+    k = len(vars_tuple)
+    if k == 0:
+        if (rhs & 1) == 1:
+            cid = builder.prove_by_local_splitting(guard, candidate_cids, split_vars)
+            return [cid]
+        return []
+    forb_par = 1 - (rhs & 1)
+    out: list[int] = []
+    for mask in range(1 << k):
+        if mask.bit_count() & 1 != forb_par:
+            continue
+        lits = tuple(-vars_tuple[i] if ((mask >> i) & 1) else vars_tuple[i] for i in range(k))
+        cid = builder.prove_by_local_splitting((*guard, *lits), candidate_cids, split_vars)
+        out.append(cid)
+    return out
+
+
+def _derive_xor_target_via_er(
+    builder: _LocalLRATBuilder,
+    eqs: Sequence[tuple[tuple[int, ...], int, tuple[int, ...]]],
+    subset_indices: Sequence[int],
+    target_vars: tuple[int, ...],
+    target_rhs: int,
+    guard: tuple[int, ...],
+) -> list[int]:
+    """Prove `guard -> (XOR(target_vars) == target_rhs)` from `eqs[subset_indices]` via exact XorChain ER-LRAT.
+
+    Maintains a linear Tseitin XOR chain over the exact running symmetric difference
+    S_i = V_0 ^ V_1 ^ ... ^ V_i with a single proven guarded unit clause `guard -> (root_i == R_i)`.
+    Because S_K is mathematically guaranteed to equal `target_vars` (width 0 or 1), this is
+    100% complete over arbitrary F_2 linear systems with O(1) local splitting per step!
+    """
+    if len(target_vars) > 1:
+        raise RuntimeError(f"XorChain ER target must have width <= 1, got {target_vars}")
+    selected = [(tuple(eqs[i][0]), eqs[i][1] & 1, list(eqs[i][2])) for i in subset_indices]
+    if not selected:
+        return _emit_guarded_xor_clauses(builder, target_vars, target_rhs, guard, [], [])
+
+    # Order equations greedily to minimize running symmetric-difference chain length |S_i|
+    # (try starting from a target-touching equation vs a unit equation and keep the smaller frontier).
+    def _build_order(start_idx: int) -> tuple[int, list[tuple[tuple[int, ...], int, list[int]]]]:
+        rem = list(selected)
+        first = rem.pop(start_idx)
+        ord_eqs = [first]
+        sim: set[int] = set(first[0])
+        cost = len(sim)
+        while rem:
+            # Prefer equations sharing variables with `sim` (cancelling immediately) and minimizing |sim ^ eq|.
+            best_i = min(
+                range(len(rem)),
+                key=lambda i: (
+                    0 if (sim & set(rem[i][0])) else 1,
+                    len(sim ^ set(rem[i][0])),
+                    len(rem[i][0]),
+                    i,
+                ),
+            )
+            eq = rem.pop(best_i)
+            ord_eqs.append(eq)
+            sim ^= set(eq[0])
+            cost += len(sim) * len(sim)
+        return cost, ord_eqs
+
+    seed_indices: list[int] = [0]
+    tset = set(target_vars)
+    for idx_s, (ev, _, _) in enumerate(selected):
+        if len(ev) == 1 or (tset and (tset & set(ev))):
+            if idx_s not in seed_indices:
+                seed_indices.append(idx_s)
+        if len(seed_indices) >= 4:
+            break
+    _, ordered_eqs = min((_build_order(si) for si in seed_indices), key=lambda pair: pair[0])
+
+    # Chain entries: list of (state_var, prefix_var, prefix_def_cids)
+    chain: list[tuple[int, int, list[int]]] = []
+    cur_rhs = 0
+    cur_unit_cid: int | None = None
+    temp_cids: list[int] = []
+
+    def _xor_var_into_chain(
+        cur_chain: list[tuple[int, int, list[int]]],
+        x: int,
+    ) -> tuple[list[tuple[int, int, list[int]]], list[int]]:
+        """Update chain S -> S ^ {x}; return `(new_chain, link_cids)` certifying `old_root ^ new_root = x`."""
+        pos = next((i for i, item in enumerate(cur_chain) if item[0] == x), -1)
+        if pos < 0:
+            # Add x to chain
+            if not cur_chain:
+                return [(x, x, [])], []
+            old_root = cur_chain[-1][1]
+            z, z_cids = builder.define_xor2_rat(old_root, x, bias=0)
+            zc = list(z_cids)
+            return [*cur_chain, (x, z, zc)], zc
+
+        # Remove x at index `pos`
+        m = len(cur_chain)
+        if m == 1:
+            return [], []
+        if pos == m - 1:
+            # Removing last element: its own def_cids already encode old_root ^ new_root ^ x = 0!
+            return cur_chain[:-1], list(cur_chain[-1][2])
+
+        new_chain = list(cur_chain[:pos])
+        if pos == 0:
+            v1 = cur_chain[1][0]
+            new_chain.append((v1, v1, []))
+            link_cids = list(cur_chain[1][2])  # old_prefix[1] ^ x ^ v1 = 0
+            start_j = 2
+        else:
+            link_cids = list(cur_chain[pos][2])  # old_prefix[pos] ^ new_prefix[pos-1] ^ x = 0
+            start_j = pos + 1
+
+        for j in range(start_j, m):
+            sj, p_cur, p_cids = cur_chain[j]
+            p_prev = cur_chain[j - 1][1]
+            q_prev = new_chain[-1][1]
+            q_cur, q_cids = builder.define_xor2_rat(q_prev, sj, bias=0)
+            qc = list(q_cids)
+            new_chain.append((sj, q_cur, qc))
+            # Derive unguarded 3-XOR `q_cur ^ p_cur ^ x = 0` from:
+            #   link_cids (`q_prev ^ p_prev ^ x = 0`), p_cids (`p_cur ^ p_prev ^ sj = 0`), qc (`q_cur ^ q_prev ^ sj = 0`)
+            next_link = _emit_guarded_xor_clauses(
+                builder,
+                tuple(sorted((q_cur, p_cur, x))),
+                0,
+                (),
+                link_cids + p_cids + qc,
+                [sj, p_prev, q_prev],
+            )
+            temp_cids.extend(next_link)
+            link_cids = next_link
+        return new_chain, link_cids
+
+    for eq_vars, eq_rhs, eq_cids in ordered_eqs:
+        step_cands: list[int] = list(eq_cids)
+        if cur_unit_cid is not None:
+            step_cands.append(cur_unit_cid)
+        step_splits: list[int] = []
+        if chain:
+            step_splits.append(chain[-1][1])
+        for v in eq_vars:
+            chain, lc = _xor_var_into_chain(chain, v)
+            step_cands.extend(lc)
+            if v not in step_splits:
+                step_splits.append(v)
+            if chain and chain[-1][1] not in step_splits:
+                step_splits.append(chain[-1][1])
+
+        new_rhs = cur_rhs ^ eq_rhs
+        new_root = chain[-1][1] if chain else None
+        if new_root is not None:
+            lit = new_root if new_rhs else -new_root
+            new_unit = builder.prove_by_local_splitting((*guard, lit), step_cands, step_splits)
+            if cur_unit_cid is not None:
+                temp_cids.append(cur_unit_cid)
+            cur_unit_cid = new_unit
+        else:
+            if new_rhs == 1:
+                new_unit = builder.prove_by_local_splitting(guard, step_cands, step_splits)
+                if cur_unit_cid is not None:
+                    temp_cids.append(cur_unit_cid)
+                cur_unit_cid = new_unit
+            else:
+                if cur_unit_cid is not None:
+                    temp_cids.append(cur_unit_cid)
+                cur_unit_cid = None
+        cur_rhs = new_rhs
+
+    final_vars = tuple(item[0] for item in chain)
+    if final_vars != target_vars or cur_rhs != (target_rhs & 1):
+        raise RuntimeError(
+            f"ER-XOR reduction mismatch: got {final_vars}={cur_rhs}, expected {target_vars}={target_rhs}"
+        )
+    if cur_unit_cid is None:
+        return []
+    builder.emit_delete([c for c in temp_cids if c != cur_unit_cid])
+    return [cur_unit_cid]
+
+
+def solve_affine_hull_lrat(
+    dimacs_cnf: str,
+    *,
+    state_vars: Sequence[Sequence[int]],
+    selector_vars: Sequence[Sequence[int]],
+    max_pullback_invariants: int = 32,
+) -> CDCLSolveResult | None:
+    """Polynomial O(H * m * d^3) GF(2) affine-hull + Tseitin-XOR ER-LRAT prover (works for d > 10!).
+
+    Computes the exact forward affine hull Aff(R_t) = p_t + span(B_t) over F_2^d without
+    enumerating 2^d states, finds a target-refuting annihilator w_H in Null(B_H), pulls back
+    the minimal invariant cone W_t = {M_{t,g}^T w}, and emits a VL-64-verifiable RAT+RUP LRAT proof.
+    """
+    if not state_vars or not selector_vars or len(state_vars) != len(selector_vars) + 1:
+        return None
+    d = len(state_vars[0])
+    if d <= 0 or any(len(layer) != d for layer in state_vars):
+        return None
+
+    num_vars, clauses = parse_dimacs_cnf(dimacs_cnf)
+    horizon = len(selector_vars)
+    (
+        init_cids,
+        target_cids,
+        target_aux_vars,
+        selector_disj_cids,
+        step_cids,
+        _step_aux_vars,
+        step_gen_cids,
+    ) = _partition_clauses_by_layer(clauses, state_vars, selector_vars)
+
+    if any(cid < 0 for cid in selector_disj_cids):
+        return None
+    state_layer_of = {int(v): t for t, layer in enumerate(state_vars) for v in layer}
+    for cl in clauses:
+        layers = {state_layer_of[abs(lit)] for lit in cl if abs(lit) in state_layer_of}
+        if len(layers) > 2 or (len(layers) == 2 and max(layers) != min(layers) + 1):
+            return None
+
+    # 1. Initial affine subspace A_0 = p_0 + span(B_0) from init_cids.
+    init_clauses = [clauses[cid - 1] for cid in init_cids]
+    init_bcp = _bcp_on_clauses(init_clauses, {})
+    if init_bcp is None:
+        return None
+    p0 = 0
+    free_bits: list[int] = []
+    for j, v in enumerate(state_vars[0]):
+        if v in init_bcp:
+            if init_bcp[v]:
+                p0 |= 1 << j
+        else:
+            free_bits.append(j)
+    # Require init_cids to be pure unit pins on pinned bits (no complex constraints on free bits).
+    if free_bits and any(len(cl) > 1 for cl in init_clauses):
+        return None
+    b0 = _gf2_rref_basis([1 << j for j in free_bits])
+
+    # 2. Extract exact affine maps (M_{t,g}, c_{t,g}) via d+1 BCP probes per generator.
+    step_maps: list[list[tuple[list[int], int]]] = []
+    for t in range(horizon):
+        step_cls = [clauses[cid - 1] for cid in step_cids[t]]
+        gen_maps: list[tuple[list[int], int]] = []
+        for gi in range(len(selector_vars[t])):
+            sel_seed = {sv: (1 if gj == gi else 0) for gj, sv in enumerate(selector_vars[t])}
+            zero_seed = {**sel_seed, **{v: 0 for v in state_vars[t]}}
+            prop0 = _bcp_on_clauses(step_cls, zero_seed)
+            if prop0 is None or not all(v in prop0 for v in state_vars[t + 1]):
+                return None
+            c_mask = 0
+            for j, v in enumerate(state_vars[t + 1]):
+                if prop0[v]:
+                    c_mask |= 1 << j
+            cols: list[int] = []
+            for j in range(d):
+                ej_seed = dict(zero_seed)
+                ej_seed[state_vars[t][j]] = 1
+                propj = _bcp_on_clauses(step_cls, ej_seed)
+                if propj is None or not all(v in propj for v in state_vars[t + 1]):
+                    return None
+                out_mask = 0
+                for k, v in enumerate(state_vars[t + 1]):
+                    if propj[v]:
+                        out_mask |= 1 << k
+                cols.append(out_mask ^ c_mask)
+            # Quick deterministic linearity sanity check on e_0 ^ e_1.
+            if d >= 2:
+                e01_seed = dict(zero_seed)
+                e01_seed[state_vars[t][0]] = 1
+                e01_seed[state_vars[t][1]] = 1
+                p01 = _bcp_on_clauses(step_cls, e01_seed)
+                if p01 is None or not all(v in p01 for v in state_vars[t + 1]):
+                    return None
+                got01 = sum((1 << k) for k, v in enumerate(state_vars[t + 1]) if p01[v])
+                if got01 != (cols[0] ^ cols[1] ^ c_mask):
+                    return None
+            gen_maps.append((cols, c_mask))
+        step_maps.append(gen_maps)
+
+    # 3. Exact forward affine hull A_t = p_t + span(B_t) for t = 0..H.
+    anchors: list[int] = [p0]
+    bases: list[list[tuple[int, int]]] = [b0]
+    for t in range(horizon):
+        pt = anchors[-1]
+        bt_vecs = [vec for _piv, vec in bases[-1]]
+        m0_cols, c0 = step_maps[t][0]
+        p_next = _gf2_mat_vec(m0_cols, pt) ^ c0
+        span_cands: list[int] = []
+        for cols, c_mask in step_maps[t]:
+            img_p = _gf2_mat_vec(cols, pt) ^ c_mask
+            diff = img_p ^ p_next
+            if diff:
+                span_cands.append(diff)
+            for bv in bt_vecs:
+                mv = _gf2_mat_vec(cols, bv)
+                if mv:
+                    span_cands.append(mv)
+        anchors.append(p_next)
+        bases.append(_gf2_rref_basis(span_cands))
+
+    # 4. Check if target linear equations over state_vars[H] contradict A_H!
+    builder = _LocalLRATBuilder(num_vars, clauses)
+    target_eqs = _extract_local_xor_eqs(target_cids, builder.db, guard_lit=None)
+    if not target_eqs:
+        return None
+    # Eliminate target auxiliary variables to obtain exact linear constraints D x_H = y*.
+    h_var_to_bit = {int(v): j for j, v in enumerate(state_vars[horizon])}
+    t_aux_set = set(target_aux_vars)
+    # Build GF(2) elimination eliminating auxiliary variables first.
+    all_t_vars = sorted({v for vs, _, _ in target_eqs for v in vs})
+    # Order aux vars as highest bits so elimination cancels aux vars before state vars!
+    ordered_t_vars = [v for v in all_t_vars if v in h_var_to_bit] + [v for v in all_t_vars if v not in h_var_to_bit]
+    tv_idx = {v: i for i, v in enumerate(ordered_t_vars)}
+    n_state_in_t = sum(1 for v in ordered_t_vars if v in h_var_to_bit)
+    aux_basis: dict[int, tuple[int, int]] = {}  # piv -> (var_mask, rhs)
+    pure_state_eqs: list[tuple[int, int]] = []  # (bitmask over 0..d-1, rhs)
+    for vs, rhs, _cids in target_eqs:
+        vm = 0
+        for v in vs:
+            vm ^= 1 << tv_idx[v]
+        r = rhs & 1
+        while vm >= (1 << n_state_in_t):
+            piv = vm.bit_length() - 1
+            if piv in aux_basis:
+                bvm, br = aux_basis[piv]
+                vm ^= bvm
+                r ^= br
+            else:
+                aux_basis[piv] = (vm, r)
+                vm = -1
+                break
+        if vm >= 0:
+            # Pure equation over state_vars[horizon] (or 0 = 1 constant contradiction!).
+            smask = 0
+            for idx_i in range(n_state_in_t):
+                if (vm >> idx_i) & 1:
+                    smask |= 1 << h_var_to_bit[ordered_t_vars[idx_i]]
+            pure_state_eqs.append((smask, r))
+
+    if not pure_state_eqs:
+        return None
+
+    # Solve (D B_H) alpha = y* ^ D p_H over GF(2) to find a conflict annihilator w_H in Null(B_H)!
+    pH = anchors[horizon]
+    bH_vecs = [vec for _piv, vec in bases[horizon]]
+    k_bh = len(bH_vecs)
+    conflict_wH: int | None = None
+    # Row = (alpha_mask over 0..k_bh-1, state_w_mask over 0..d-1, residual_rhs_bit)
+    sys_basis: dict[int, tuple[int, int, int]] = {}
+    for d_mask, y_bit in pure_state_eqs:
+        a_mask = 0
+        for bi, bv in enumerate(bH_vecs):
+            if (d_mask & bv).bit_count() & 1:
+                a_mask |= 1 << bi
+        rhs_res = (y_bit ^ ((d_mask & pH).bit_count() & 1)) & 1
+        w_acc = d_mask
+        while a_mask:
+            piv = a_mask.bit_length() - 1
+            if piv in sys_basis:
+                ba, bw, br = sys_basis[piv]
+                a_mask ^= ba
+                w_acc ^= bw
+                rhs_res ^= br
+            else:
+                sys_basis[piv] = (a_mask, w_acc, rhs_res)
+                break
+        else:
+            if rhs_res == 1:
+                conflict_wH = w_acc
+                break
+
+    if conflict_wH is None:
+        return None  # Target intersects Aff(R_H); let exact solver decide SAT/UNSAT.
+
+    # 5. Pull back minimal invariant cone W_H -> W_{H-1} -> ... -> W_0.
+    cone: list[set[int]] = [set() for _ in range(horizon + 1)]
+    if conflict_wH != 0:
+        cone[horizon].add(conflict_wH)
+    for t in range(horizon - 1, -1, -1):
+        for w in cone[t + 1]:
+            for cols, _c_mask in step_maps[t]:
+                u = _gf2_mat_t_vec(cols, w)
+                if u != 0:
+                    cone[t].add(u)
+        if len(cone[t]) > max_pullback_invariants:
+            return None
+
+    # 6. Emit O(H * m * d) Tseitin-XOR RAT+RUP LRAT proof!
+    # For each layer t and each w in cone[t], define Tseitin XOR chain variable z_{t,w} <-> w^T x_t
+    # (or reuse x_{t,j} directly when wt(w) == 1) and prove unit clause (z_{t,w} == parity(w & p_t)).
+    def _define_mask_var(layer_t: int, mask: int) -> tuple[int, list[int]]:
+        bits = [state_vars[layer_t][j] for j in range(d) if (mask >> j) & 1]
+        if len(bits) == 1:
+            return bits[0], []
+        acc = bits[0]
+        def_cids: list[int] = []
+        for nxt in bits[1:]:
+            z, z_cids = builder.define_xor2_rat(acc, nxt, bias=0)
+            def_cids.extend(z_cids)
+            acc = z
+        return acc, def_cids
+
+    inv_info: list[dict[int, tuple[int, int, int, list[int]]]] = [{} for _ in range(horizon + 1)]
+    # inv_info[t][w] = (z_var, expected_bit, unit_cid, def_cids)
+
+    # Base layer t = 0
+    for w in sorted(cone[0]):
+        z_var, def_cids = _define_mask_var(0, w)
+        b_val = (w & anchors[0]).bit_count() & 1
+        unit_lit = z_var if b_val else -z_var
+        unit_cid = builder.emit_rup((unit_lit,), [*init_cids, *def_cids])
+        inv_info[0][w] = (z_var, b_val, unit_cid, def_cids)
+
+    # Inductive step t -> t + 1
+    for t in range(horizon):
+        sel_disj_cid = selector_disj_cids[t]
+        for w in sorted(cone[t + 1]):
+            z_next, def_next = _define_mask_var(t + 1, w)
+            b_next = (w & anchors[t + 1]).bit_count() & 1
+            unit_next_lit = z_next if b_next else -z_next
+            guarded_cids: list[int] = []
+            for gi, sv in enumerate(selector_vars[t]):
+                cols, _c_mask = step_maps[t][gi]
+                u = _gf2_mat_t_vec(cols, w)
+                local_cids = list(step_gen_cids[t][gi]) + list(def_next)
+                if u != 0:
+                    _zu, _bu, u_unit_cid, u_def_cids = inv_info[t][u]
+                    local_cids.extend(u_def_cids)
+                    local_cids.append(u_unit_cid)
+                # Fast path: check direct RUP before running ER-XOR elimination.
+                direct_hints = builder.find_rup_hints((-sv, unit_next_lit), local_cids)
+                if direct_hints is not None:
+                    gcid = builder.emit_rup_with_hints((-sv, unit_next_lit), direct_hints)
+                else:
+                    local_eqs = _extract_local_xor_eqs(local_cids, builder.db, guard_lit=-sv)
+                    comb = _find_xor_combination(local_eqs, frozenset({z_next}))
+                    if comb is None or comb[1] != b_next:
+                        return None
+                    derived = _derive_xor_target_via_er(
+                        builder, local_eqs, comb[0], (z_next,), b_next, (-sv,)
+                    )
+                    if len(derived) != 1:
+                        return None
+                    gcid = derived[0]
+                guarded_cids.append(gcid)
+            unit_cid = builder.emit_rup((unit_next_lit,), [*guarded_cids, sel_disj_cid])
+            builder.emit_delete([g for g in guarded_cids if g != unit_cid])
+            inv_info[t + 1][w] = (z_next, b_next, unit_cid, def_next)
+
+    # Termination at layer H: derive empty clause () from inv_info[H][conflict_wH] + target_cids!
+    term_cids = list(target_cids)
+    if conflict_wH != 0:
+        _zH, _bH, uH_cid, dH_cids = inv_info[horizon][conflict_wH]
+        term_cids.extend(dH_cids)
+        term_cids.append(uH_cid)
+    direct_empty = builder.find_rup_hints((), term_cids)
+    if direct_empty is not None:
+        builder.emit_rup_with_hints((), direct_empty)
+    else:
+        term_eqs = _extract_local_xor_eqs(term_cids, builder.db, guard_lit=None)
+        comb = _find_xor_combination(term_eqs, frozenset())
+        if comb is None or comb[1] != 1:
+            return None
+        _derive_xor_target_via_er(builder, term_eqs, comb[0], (), 1, ())
+
+    lrat_text, trimmed_steps, core_orig = builder.to_trimmed_lrat()
+    return CDCLSolveResult(
+        verdict="UNSAT",
+        num_vars=num_vars,
+        num_clauses=len(clauses),
+        assignment=None,
+        decisions=horizon,
+        conflicts=builder.add_steps,
+        raw_derived_steps=builder.add_steps,
+        emitted_steps=trimmed_steps,
+        proof_format="lrat",
+        proof_text=lrat_text,
+        core_original_clauses=core_orig,
     )
 
 
@@ -802,19 +1545,34 @@ def solve_cnf_wall1_inductive_or_er_lrat(
     """Unified Wall-1 polynomial LRAT prover returning `(CDCLSolveResult, lane_used)`.
 
     Lane order:
-      1. `layer_inductive_lrat`: O(H) pure RUP-LRAT for time-layered multi-generator reachability.
-      2. `pnp_tseitin_xor_er_lrat`: O(poly(n)) Extended-Resolution RAT+RUP LRAT for unconditional XORs.
-      3. `trimmed_cdcl_lrat`: Complete deterministic 1-UIP CDCL-LRAT fallback.
+      1. `layer_inductive_lrat`: O(H) pure RUP-LRAT for time-layered reachability (d <= max_enum_dim).
+      2. `affine_hull_er_lrat`: O(H * m * d^3) GF(2) affine-hull + Tseitin-XOR ER-LRAT (unbounded d!).
+      3. `pnp_tseitin_xor_er_lrat`: O(poly(n)) Extended-Resolution RAT+RUP LRAT for unconditional XORs.
+      4. `trimmed_cdcl_lrat`: Complete deterministic 1-UIP CDCL-LRAT fallback.
     """
     if state_vars and selector_vars:
-        layered = solve_layered_inductive_lrat(
-            dimacs_cnf,
-            state_vars=state_vars,
-            selector_vars=selector_vars,
-            max_enum_dim=max_enum_dim,
-        )
-        if layered is not None:
-            return layered, "layer_inductive_lrat"
+        try:
+            layered = solve_layered_inductive_lrat(
+                dimacs_cnf,
+                state_vars=state_vars,
+                selector_vars=selector_vars,
+                max_enum_dim=max_enum_dim,
+            )
+            if layered is not None:
+                return layered, "layer_inductive_lrat"
+        except RuntimeError:
+            pass
+
+        try:
+            affine_er = solve_affine_hull_lrat(
+                dimacs_cnf,
+                state_vars=state_vars,
+                selector_vars=selector_vars,
+            )
+            if affine_er is not None:
+                return affine_er, "affine_hull_er_lrat"
+        except RuntimeError:
+            pass
 
     pnp_er = _try_pnp_extended_resolution(dimacs_cnf, max_xor_k=max_xor_k)
     if pnp_er is not None:
@@ -875,8 +1633,14 @@ def solve_structured_cnf_v2_0(payload: Mapping[str, Any]) -> dict[str, Any]:
     if expected_cnf_sha != actual_cnf_sha:
         raise ValueError("input dimacs_cnf SHA-256 mismatch")
 
-    ambient_width = int(payload["ambient_width"])
-    quotient_dimension = int(payload["quotient_dimension"])
+    raw_aw = payload.get("ambient_width")
+    raw_qd = payload.get("quotient_dimension")
+    if type(raw_aw) is not int or raw_aw < 0:
+        raise ValueError("ambient_width must be a non-negative int")
+    if type(raw_qd) is not int or raw_qd < 0:
+        raise ValueError("quotient_dimension must be a non-negative int")
+    ambient_width = raw_aw
+    quotient_dimension = raw_qd
     raw_sv = payload.get("state_vars")
     raw_sel = payload.get("selector_vars")
     solve_res, prover_lane = solve_cnf_wall1_inductive_or_er_lrat(

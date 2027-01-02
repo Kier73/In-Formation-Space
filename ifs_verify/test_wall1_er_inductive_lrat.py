@@ -33,6 +33,7 @@ for extra in (
 from ifs_verify.experiment_c import build_coupled_affine_problem
 from ifs_verify.layer_inductive_lrat import (
     solve_cnf_wall1_inductive_or_er_lrat,
+    solve_layered_inductive_lrat,
     solve_structured_cnf_v2_0,
 )
 from ifs_verify.peer_capabilities import verify_proof_candidate_via_vl64
@@ -40,7 +41,7 @@ from navigable_compute.peer_capabilities import (
     encode_affine_reachability_to_cnf,
     verify_ambient_control_witness,
 )
-from vld64.micro_proof import verify_unsat_proof
+from vld64.micro_proof import verify_lrat, verify_unsat_proof
 
 
 class Wall1InductiveAndERLRATTests(unittest.TestCase):
@@ -185,6 +186,126 @@ class Wall1InductiveAndERLRATTests(unittest.TestCase):
         self.assertEqual(verdict["verdict"], "UNSAT")
         self.assertEqual(verdict["vl64_receipt"]["format"], "lrat")
         self.assertTrue(verdict["vl64_receipt"]["verified"])
+
+    def test_empty_reachable_layer_mid_horizon_and_target_aux_sat_reconstruction(self) -> None:
+        # 1. Mid-horizon empty reachable set R_1 = {} at H = 3 must terminate early without crashing!
+        dimacs_empty_r1 = (
+            "p cnf 7 11\n"
+            "1 0\n5 0\n-5 -1 -2 0\n-5 -1 2 0\n"
+            "6 0\n-6 -2 3 0\n-6 2 -3 0\n"
+            "7 0\n-7 -3 4 0\n-7 3 -4 0\n4 0\n"
+        )
+        res_empty = solve_layered_inductive_lrat(
+            dimacs_empty_r1,
+            state_vars=[[1], [2], [3], [4]],
+            selector_vars=[[5], [6], [7]],
+        )
+        self.assertIsNotNone(res_empty)
+        assert res_empty is not None
+        self.assertEqual(res_empty.verdict, "UNSAT")
+        v_empty = verify_lrat(dimacs_empty_r1, res_empty.proof_text or "")
+        self.assertTrue(v_empty["verified"], v_empty)
+
+        # 2. SAT with 3-bit target observer row (Tseitin target aux == 1) must stay in layer_inductive_lrat!
+        prob_aux = {
+            "schema": "nc.affine-reachability-problem.v1",
+            "problem_id": "sat-3bit-target-aux",
+            "width": 4,
+            "generators": [
+                {"rows": [1, 2, 4, 8], "bias": 0},
+                {"rows": [1, 2, 4, 8], "bias": 0b0001},
+            ],
+            "observer_rows": [0b0001, 0b0010, 0b0100, 0b0111],
+            "initial_state": 0b0101,
+            "target_observation": 0b0101,
+            "horizon": 16,
+        }
+        enc_aux = encode_affine_reachability_to_cnf(prob_aux)
+        cand_aux = solve_structured_cnf_v2_0(enc_aux)
+        self.assertEqual(cand_aux["verdict"], "SAT")
+        self.assertEqual(cand_aux["prover_lane"], "layer_inductive_lrat")
+        self.assertTrue(
+            verify_ambient_control_witness(cand_aux["problem_spec"], cand_aux["decoded_control_word"])
+        )
+
+        # 3. Reject bools disguised as ints in ambient_width / quotient_dimension.
+        bad_bool = dict(enc_aux)
+        bad_bool["ambient_width"] = True
+        with self.assertRaises(ValueError):
+            solve_structured_cnf_v2_0(bad_bool)
+
+    def test_high_dimensional_affine_hull_er_lrat_beyond_d10_verified_by_vl64(self) -> None:
+        # Lifts d <= 10 explicit enumeration cap: d = 12 (2^12) and d = 16 (2^16 = 65,536 quotient states) at H = 16!
+        for dim in (12, 16):
+            rows_shift = [(1 << ((i - 1) % dim)) for i in range(dim)]
+            prob = {
+                "schema": "nc.affine-reachability-problem.v1",
+                "problem_id": f"wall1-affine-hull-d{dim}-h16",
+                "width": dim,
+                "generators": [
+                    {"rows": rows_shift, "bias": 0},
+                    {"rows": list(rows_shift), "bias": 0b11},
+                ],
+                "observer_rows": [1 << i for i in range(dim)],
+                "initial_state": 0,
+                "target_observation": 1,
+                "horizon": 16,
+                "max_quotient_dimension": dim,
+            }
+            enc = encode_affine_reachability_to_cnf(prob)
+            cand = solve_structured_cnf_v2_0(enc)
+            self.assertEqual(cand["verdict"], "UNSAT")
+            self.assertEqual(cand["prover_lane"], "affine_hull_er_lrat")
+            self.assertEqual(cand["quotient_dimension"], dim)
+            v = verify_lrat(cand["dimacs_cnf"], cand["proof_text"])
+            self.assertTrue(v["verified"], f"VL-64 rejected d={dim} affine-hull ER-LRAT: {v}")
+
+    def test_structured_invariants_fail_closed_and_prevent_challenge_downgrade(self) -> None:
+        from ifs_verify.capability_inheritance import (
+            CapabilityProtocolError,
+            _check_structured_invariant,
+            _extract_invariant_id,
+            _structured_invariant_map,
+            verify_payload_against_contract,
+        )
+
+        # All declared ops enforce fail-closed runtime semantics and never conflate bool with int.
+        for inv, bad_out, good_out in (
+            ({"id": "st_in", "op": "in", "field": "status", "value": ["OK", "PASS"]}, {"status": "BAD"}, {"status": "OK"}),
+            ({"id": "st_contains", "op": "contains", "field": "tags", "value": "v"}, {"tags": []}, {"tags": ["v"]}),
+            ({"id": "st_type", "op": "type_is", "field": "n", "value": "int"}, {"n": True}, {"n": 7}),
+            ({"id": "st_eq", "op": "eq", "field": "n", "value": 1}, {"n": True}, {"n": 1}),
+            ({"id": "st_flt", "op": "field_lt_field", "field": "a", "other_field": "b"}, {"a": "str", "b": 2}, {"a": 1, "b": 2}),
+        ):
+            self.assertEqual(_extract_invariant_id(inv, 0), inv["id"])
+            _check_structured_invariant(inv, good_out)
+            with self.assertRaises(CapabilityProtocolError):
+                _check_structured_invariant(inv, bad_out)
+
+        # Malformed structured invariants fail validation fail-closed.
+        for bad_inv in (
+            {"id": "no_val_lt", "op": "lt", "field": "n"},
+            {"id": "bad_in", "op": "in", "field": "x", "value": []},
+            {"id": "bad_type", "op": "type_is", "field": "x", "value": "float"},
+        ):
+            with self.assertRaises(CapabilityProtocolError):
+                _extract_invariant_id(bad_inv, 0)
+
+        # Synthetic vl.derived-json-object.v1:* schema validates typed fields without requiring wire schema field.
+        verify_payload_against_contract(
+            {"artifact_path": "x.json"},
+            {
+                "schema": "vl.derived-json-object.v1:" + "b" * 64,
+                "required_fields": ["artifact_path"],
+                "field_types": {"artifact_path": "str"},
+            },
+            is_output=False,
+        )
+
+        # Structured invariant map captures exact rules for challenge downgrade prevention.
+        smap = _structured_invariant_map([{"id": "k", "op": "lt", "field": "x", "value": 10}, "plain"])
+        self.assertEqual(set(smap.keys()), {"k"})
+        self.assertEqual(smap["k"]["value"], 10)
 
 
 if __name__ == "__main__":

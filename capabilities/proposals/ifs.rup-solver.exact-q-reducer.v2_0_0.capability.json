@@ -26,8 +26,8 @@
       "pythonpath": [
         "."
       ],
-      "sha256": "68f47b4a2e35ef020a33bccd3397f899c42740943ae2e5df18c209631f63b602",
-      "size_bytes": 37769
+      "sha256": "550011c8cffa3720adbe8749467aa2473ad689d27d7c0a871c22dcf323acb1d8",
+      "size_bytes": 69111
     },
     {
       "artifact_id": "ifs_cdcl_lrat_fallback",
@@ -166,7 +166,7 @@
   "provenance": {
     "created_at": "2027-01-02T05:38:00Z",
     "created_by": "ifs_verify.capability_inheritance",
-    "envelope_sha256": "b0569e7284f84f9e67881be6ddb5d1c60c65cabbfe97f0f29e01afe6e895d4a1",
+    "envelope_sha256": "a162ef18b493220a2d7a31cc3a3d53ff53bb4be4f14d0c697033d810fb05c5f4",
     "lineage_kind": "refined_challenge_upgrade",
     "parent_capabilities": [],
     "producer": "Kier73/In-Formation-Space",

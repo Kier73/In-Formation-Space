@@ -116,6 +116,19 @@ VALID_STRUCTURED_INVARIANT_OPS: frozenset[str] = frozenset({
 })
 
 
+def _strict_eq(a: Any, b: Any) -> bool:
+    """Strict JSON value equality that never conflates bool with int (True != 1, False != 0)."""
+    if type(a) is bool or type(b) is bool:
+        return type(a) is type(b) and a == b
+    if isinstance(a, Mapping) and isinstance(b, Mapping):
+        if len(a) != len(b):
+            return False
+        return all(k in b and _strict_eq(v, b[k]) for k, v in a.items())
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_strict_eq(x, y) for x, y in zip(a, b))
+    return type(a) is type(b) and a == b
+
+
 def _extract_invariant_id(item: Any, index: int) -> str:
     """Validate a string or structured machine-checkable invariant and return its canonical ID."""
     if isinstance(item, str):
@@ -146,6 +159,21 @@ def _extract_invariant_id(item: Any, index: int) -> str:
                 other_field = item.get("other_field")
                 if not isinstance(other_field, str) or not other_field.strip():
                     raise CapabilityProtocolError(f"invariants[{index}] with {op!r} requires non-empty 'other_field'")
+            elif op in ("eq", "ne", "contains"):
+                if "value" not in item:
+                    raise CapabilityProtocolError(f"invariants[{index}] with {op!r} requires 'value'")
+            elif op in ("lt", "le", "gt", "ge"):
+                if "value" not in item or type(item["value"]) is not int:
+                    raise CapabilityProtocolError(f"invariants[{index}] with {op!r} requires integer 'value'")
+            elif op == "in":
+                if "value" not in item or not isinstance(item["value"], list) or not item["value"]:
+                    raise CapabilityProtocolError(f"invariants[{index}] with 'in' requires non-empty list 'value'")
+            elif op == "type_is":
+                tname = item.get("value")
+                if not isinstance(tname, str) or tname not in _FIELD_TYPE_MAP:
+                    raise CapabilityProtocolError(
+                        f"invariants[{index}] with 'type_is' requires 'value' in {sorted(_FIELD_TYPE_MAP)}"
+                    )
         return inv_id
     raise CapabilityProtocolError(f"invariants[{index}] must be a non-empty string or structured invariant object")
 
@@ -153,6 +181,22 @@ def _extract_invariant_id(item: Any, index: int) -> str:
 def _invariant_names(invariants: Sequence[Any]) -> set[str]:
     """Return canonical string identifiers for string and structured invariant entries."""
     return {_extract_invariant_id(item, idx) for idx, item in enumerate(invariants)}
+
+
+def _structured_invariant_map(invariants: Sequence[Any]) -> dict[str, dict[str, Any]]:
+    """Map canonical invariant ID -> machine-checkable rule for structured invariants with 'op'."""
+    out: dict[str, dict[str, Any]] = {}
+    for idx, item in enumerate(invariants):
+        if isinstance(item, Mapping) and "op" in item:
+            iid = _extract_invariant_id(item, idx)
+            out[iid] = {
+                "op": item["op"],
+                "field": item["field"],
+                "other_field": item.get("other_field"),
+                "has_value": "value" in item,
+                "value": item.get("value"),
+            }
+    return out
 
 
 class CapabilityProtocolError(ValueError):
@@ -712,7 +756,11 @@ def verify_payload_against_contract(
     if enforce_zero_float and contains_float(payload):
         raise CapabilityProtocolError("payload violates zero_float invariant")
     expected_schema = contract["schema"]
-    if payload.get("schema") != expected_schema:
+    is_synthetic_schema = (
+        expected_schema == "vl.contract.v1"
+        or expected_schema.startswith("vl.derived-json-object.v1:")
+    )
+    if not is_synthetic_schema and payload.get("schema") != expected_schema:
         raise CapabilityProtocolError(
             f"payload schema mismatch: expected {expected_schema!r}, got {payload.get('schema')!r}"
         )
@@ -947,42 +995,106 @@ def _resolve_dotted_field(payload: Mapping[str, Any], field_path: str) -> tuple[
 
 def _check_structured_invariant(inv: Mapping[str, Any], output: Mapping[str, Any]) -> None:
     op = inv.get("op")
-    if not isinstance(op, str):
+    if op is None:
         return
-    field = str(inv["field"])
+    if not isinstance(op, str) or op not in VALID_STRUCTURED_INVARIANT_OPS:
+        raise CapabilityProtocolError(f"runtime structured invariant has unsupported op {op!r}")
+    field = inv.get("field")
+    if not isinstance(field, str) or not field.strip():
+        raise CapabilityProtocolError("runtime structured invariant missing 'field'")
     found, val = _resolve_dotted_field(output, field)
     if not found:
         raise CapabilityProtocolError(f"runtime structured invariant missing field {field!r}")
-    if op == "eq" and val != inv.get("value"):
-        raise CapabilityProtocolError(f"runtime invariant violated: {field} == {inv.get('value')!r}")
-    elif op == "ne" and val == inv.get("value"):
-        raise CapabilityProtocolError(f"runtime invariant violated: {field} != {inv.get('value')!r}")
-    elif op == "lt" and not (type(val) is int and val < inv["value"]):
-        raise CapabilityProtocolError(f"runtime invariant violated: {field} < {inv['value']!r}")
-    elif op == "le" and not (type(val) is int and val <= inv["value"]):
-        raise CapabilityProtocolError(f"runtime invariant violated: {field} <= {inv['value']!r}")
-    elif op == "gt" and not (type(val) is int and val > inv["value"]):
-        raise CapabilityProtocolError(f"runtime invariant violated: {field} > {inv['value']!r}")
-    elif op == "ge" and not (type(val) is int and val >= inv["value"]):
-        raise CapabilityProtocolError(f"runtime invariant violated: {field} >= {inv['value']!r}")
-    elif op == "sha256_hex" and not _is_hex64(val):
-        raise CapabilityProtocolError(f"runtime invariant violated: {field} sha256_hex")
-    elif op == "non_empty" and not val:
-        raise CapabilityProtocolError(f"runtime invariant violated: {field} non_empty")
+    if op == "eq":
+        if "value" not in inv:
+            raise CapabilityProtocolError(f"runtime structured invariant 'eq' on {field!r} missing 'value'")
+        if not _strict_eq(val, inv["value"]):
+            raise CapabilityProtocolError(f"runtime invariant violated: {field} == {inv['value']!r}")
+    elif op == "ne":
+        if "value" not in inv:
+            raise CapabilityProtocolError(f"runtime structured invariant 'ne' on {field!r} missing 'value'")
+        if _strict_eq(val, inv["value"]):
+            raise CapabilityProtocolError(f"runtime invariant violated: {field} != {inv['value']!r}")
+    elif op in ("lt", "le", "gt", "ge"):
+        if "value" not in inv or type(inv["value"]) is not int:
+            raise CapabilityProtocolError(f"runtime structured invariant {op!r} on {field!r} requires int 'value'")
+        bound = inv["value"]
+        ok = type(val) is int and (
+            (op == "lt" and val < bound)
+            or (op == "le" and val <= bound)
+            or (op == "gt" and val > bound)
+            or (op == "ge" and val >= bound)
+        )
+        if not ok:
+            raise CapabilityProtocolError(f"runtime invariant violated: {field} {op} {bound!r}")
+    elif op == "in":
+        opts = inv.get("value")
+        if not isinstance(opts, list) or not opts:
+            raise CapabilityProtocolError(f"runtime structured invariant 'in' on {field!r} requires non-empty list 'value'")
+        if not any(_strict_eq(val, opt) for opt in opts):
+            raise CapabilityProtocolError(f"runtime invariant violated: {field} in {opts!r}")
+    elif op == "contains":
+        if "value" not in inv:
+            raise CapabilityProtocolError(f"runtime structured invariant 'contains' on {field!r} missing 'value'")
+        needle = inv["value"]
+        if isinstance(val, list):
+            if not any(_strict_eq(el, needle) for el in val):
+                raise CapabilityProtocolError(f"runtime invariant violated: {field} contains {needle!r}")
+        elif isinstance(val, Mapping):
+            if needle not in val:
+                raise CapabilityProtocolError(f"runtime invariant violated: {field} contains key {needle!r}")
+        elif isinstance(val, str):
+            if not isinstance(needle, str) or needle not in val:
+                raise CapabilityProtocolError(f"runtime invariant violated: {field} contains substring {needle!r}")
+        else:
+            raise CapabilityProtocolError(
+                f"runtime invariant violated: {field} is not a container for 'contains' ({type(val).__name__})"
+            )
+    elif op == "type_is":
+        tname = inv.get("value")
+        if not isinstance(tname, str) or tname not in _FIELD_TYPE_MAP:
+            raise CapabilityProtocolError(f"runtime structured invariant 'type_is' invalid target type {tname!r}")
+        if tname == "int":
+            ok = type(val) is int
+        elif tname == "bool":
+            ok = type(val) is bool
+        elif tname == "any":
+            ok = True
+        else:
+            ok = isinstance(val, _FIELD_TYPE_MAP[tname])
+        if not ok:
+            raise CapabilityProtocolError(
+                f"runtime invariant violated: {field} type_is {tname!r} (got {type(val).__name__})"
+            )
+    elif op == "sha256_hex":
+        if not _is_hex64(val):
+            raise CapabilityProtocolError(f"runtime invariant violated: {field} sha256_hex")
+    elif op == "non_empty":
+        if not val:
+            raise CapabilityProtocolError(f"runtime invariant violated: {field} non_empty")
     elif op.startswith("field_"):
-        other_found, other_val = _resolve_dotted_field(output, str(inv["other_field"]))
+        other_name = inv.get("other_field")
+        if not isinstance(other_name, str) or not other_name.strip():
+            raise CapabilityProtocolError(f"runtime structured invariant {op!r} missing 'other_field'")
+        other_found, other_val = _resolve_dotted_field(output, other_name)
         if not other_found:
-            raise CapabilityProtocolError(f"runtime structured invariant missing field {inv['other_field']!r}")
-        if op == "field_lt_field" and not (val < other_val):
-            raise CapabilityProtocolError(f"runtime invariant violated: {field} < {inv['other_field']}")
-        elif op == "field_le_field" and not (val <= other_val):
-            raise CapabilityProtocolError(f"runtime invariant violated: {field} <= {inv['other_field']}")
-        elif op == "field_eq_field" and not (val == other_val):
-            raise CapabilityProtocolError(f"runtime invariant violated: {field} == {inv['other_field']}")
-        elif op == "field_gt_field" and not (val > other_val):
-            raise CapabilityProtocolError(f"runtime invariant violated: {field} > {inv['other_field']}")
-        elif op == "field_ge_field" and not (val >= other_val):
-            raise CapabilityProtocolError(f"runtime invariant violated: {field} >= {inv['other_field']}")
+            raise CapabilityProtocolError(f"runtime structured invariant missing field {other_name!r}")
+        if op == "field_eq_field":
+            if not _strict_eq(val, other_val):
+                raise CapabilityProtocolError(f"runtime invariant violated: {field} == {other_name}")
+        else:
+            if type(val) is not int or type(other_val) is not int:
+                raise CapabilityProtocolError(
+                    f"runtime invariant violated: {field} {op} {other_name} requires exact int operands"
+                )
+            ok = (
+                (op == "field_lt_field" and val < other_val)
+                or (op == "field_le_field" and val <= other_val)
+                or (op == "field_gt_field" and val > other_val)
+                or (op == "field_ge_field" and val >= other_val)
+            )
+            if not ok:
+                raise CapabilityProtocolError(f"runtime invariant violated: {field} {op} {other_name}")
 
 
 def _check_runtime_invariants(envelope: Mapping[str, Any], output: Mapping[str, Any]) -> None:
@@ -2176,7 +2288,7 @@ def evaluate_challenge(
             prop_ver,
         )
 
-    # 2. Monotone invariant preservation (inherited invariants can NEVER be dropped).
+    # 2. Monotone invariant preservation (inherited invariants can NEVER be dropped or weakened).
     base_invs = _invariant_names(base_envelope["invariants"])
     prop_invs = _invariant_names(prop_env["invariants"])
     dropped_invs = sorted(base_invs - prop_invs)
@@ -2184,6 +2296,18 @@ def evaluate_challenge(
         return _reject(
             "INVARIANT_REGRESSION",
             f"candidate dropped inherited invariants: {dropped_invs}",
+            prop_ver,
+        )
+    base_struct = _structured_invariant_map(base_envelope["invariants"])
+    prop_struct = _structured_invariant_map(prop_env["invariants"])
+    weakened_struct = [
+        iid for iid, rule in sorted(base_struct.items())
+        if iid not in prop_struct or not _strict_eq(prop_struct[iid], rule)
+    ]
+    if weakened_struct:
+        return _reject(
+            "INVARIANT_REGRESSION",
+            f"candidate stripped or altered structured machine-checkable invariants: {weakened_struct}",
             prop_ver,
         )
     base_guar = set(base_envelope["output_contract"]["guaranteed_invariants"])
