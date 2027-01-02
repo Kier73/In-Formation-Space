@@ -199,6 +199,117 @@ def _structured_invariant_map(invariants: Sequence[Any]) -> dict[str, dict[str, 
     return out
 
 
+def _matches_field_type(val: Any, type_name: str) -> bool:
+    if type_name == "int":
+        return type(val) is int
+    if type_name == "bool":
+        return type(val) is bool
+    if type_name == "any":
+        return True
+    expected = _FIELD_TYPE_MAP.get(type_name)
+    return expected is not None and isinstance(val, expected)
+
+
+def _int_interval_of_rule(rule: Mapping[str, Any]) -> tuple[int | None, int | None] | None:
+    """Return closed integer interval [lo, hi] (None = unbounded) for exact-int rules, else None."""
+    op = rule.get("op")
+    val = rule.get("value")
+    if op == "eq" and type(val) is int:
+        return (val, val)
+    if op == "le" and type(val) is int:
+        return (None, val)
+    if op == "lt" and type(val) is int:
+        return (None, val - 1)
+    if op == "ge" and type(val) is int:
+        return (val, None)
+    if op == "gt" and type(val) is int:
+        return (val + 1, None)
+    return None
+
+
+def _structured_invariant_entails(cand: Mapping[str, Any], base: Mapping[str, Any]) -> bool:
+    """Return True iff every output satisfying `cand` is mathematically guaranteed to satisfy `base`.
+
+    Fail-closed: returns False unless soundness is proven for the exact `(cand, base)` pair.
+    Supports exact equality, closed integer-interval tightening (`lt`/`le`/`gt`/`ge`/`eq`),
+    finite set-membership tightening (`in`/`eq`/`ne`), `sha256_hex` -> `non_empty`/`type_is(str)`,
+    and strict integer field-comparison tightening (`field_lt_field` -> `field_le_field`, etc.).
+    """
+    if cand.get("field") != base.get("field"):
+        return False
+    if _strict_eq(cand, base):
+        return True
+
+    cop = cand.get("op")
+    bop = base.get("op")
+    cval = cand.get("value")
+    bval = base.get("value")
+
+    # 1. Exact integer interval inclusion: [Lc, Uc] <= [Lb, Ub] (and interval => ne / type_is(int|any))
+    c_int = _int_interval_of_rule(cand)
+    if c_int is not None:
+        lc, uc = c_int
+        b_int = _int_interval_of_rule(base)
+        if b_int is not None:
+            lb, ub = b_int
+            lo_ok = lb is None or (lc is not None and lc >= lb)
+            hi_ok = ub is None or (uc is not None and uc <= ub)
+            return lo_ok and hi_ok
+        if bop == "ne" and type(bval) is int:
+            return (lc is not None and bval < lc) or (uc is not None and bval > uc)
+        if bop == "type_is" and bval in ("int", "any"):
+            return True
+
+    # 2. Exact equality tightening
+    if cop == "eq":
+        if bop == "ne":
+            return not _strict_eq(cval, bval)
+        if bop == "in" and isinstance(bval, list):
+            return any(_strict_eq(cval, opt) for opt in bval)
+        if bop == "type_is" and isinstance(bval, str):
+            return _matches_field_type(cval, bval)
+        if bop == "non_empty":
+            return bool(cval)
+        if bop == "sha256_hex":
+            return _is_hex64(cval)
+
+    # 3. Finite membership set tightening
+    if cop == "in" and isinstance(cval, list) and cval:
+        if bop == "in" and isinstance(bval, list):
+            return all(any(_strict_eq(item, opt) for opt in bval) for item in cval)
+        if bop == "ne":
+            return not any(_strict_eq(item, bval) for item in cval)
+        if bop == "type_is" and isinstance(bval, str):
+            return all(_matches_field_type(item, bval) for item in cval)
+        if bop == "non_empty":
+            return all(bool(item) for item in cval)
+        if bop == "sha256_hex":
+            return all(_is_hex64(item) for item in cval)
+        b_int = _int_interval_of_rule(base)
+        if b_int is not None and all(type(item) is int for item in cval):
+            lb, ub = b_int
+            return all(
+                (lb is None or item >= lb) and (ub is None or item <= ub)
+                for item in cval
+            )
+
+    # 4. Format / type tightening
+    if cop == "sha256_hex" and bop in ("non_empty", "type_is"):
+        return bop == "non_empty" or bval in ("str", "any")
+    if cop == "type_is" and bop == "type_is" and bval == "any":
+        return True
+
+    # 5. Strict integer field-to-field comparison tightening
+    return bool(
+        cand.get("other_field") == base.get("other_field")
+        and cand.get("other_field") is not None
+        and (
+            (cop == "field_lt_field" and bop == "field_le_field")
+            or (cop == "field_gt_field" and bop == "field_ge_field")
+        )
+    )
+
+
 class CapabilityProtocolError(ValueError):
     """Fail-closed validation, composition, or inheritance protocol error."""
 
@@ -719,6 +830,8 @@ def validate_dependency_dag(
         for dep in env["dependencies"]:
             dep_id = dep["identity"]
             if dep_id not in envelopes:
+                if dep.get("optional", False):
+                    continue
                 if allow_missing_dependencies:
                     if unresolved_dependencies is not None:
                         unresolved_dependencies.append({"capability": cid, "dependency": dep_id})
@@ -2302,7 +2415,7 @@ def evaluate_challenge(
     prop_struct = _structured_invariant_map(prop_env["invariants"])
     weakened_struct = [
         iid for iid, rule in sorted(base_struct.items())
-        if iid not in prop_struct or not _strict_eq(prop_struct[iid], rule)
+        if iid not in prop_struct or not _structured_invariant_entails(prop_struct[iid], rule)
     ]
     if weakened_struct:
         return _reject(
@@ -2843,7 +2956,13 @@ def build_ifs_peer_envelopes(
             "independent_vl64_verified",
             "zero_float",
         ],
-        "dependencies": [],
+        "dependencies": [
+            {
+                "identity": "vl64.micro-proof-verifier",
+                "optional": True,
+                "version_constraint": ">=1.0.0,<2.0.0",
+            }
+        ],
         "executable_artifacts": [
             {
                 "id": "vl64-independent-verifier-bridge",

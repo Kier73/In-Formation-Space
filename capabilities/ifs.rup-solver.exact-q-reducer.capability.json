@@ -130,7 +130,7 @@
   },
   "provenance": {
     "created_by": "ifs_verify.capability_inheritance",
-    "envelope_sha256": "db984cd51be458804b15cd8c87c94985d2bf111ad28ef1c70913c01e1cab79c3",
+    "envelope_sha256": "1aed37b7cf61388e6951cb6a73a998da22ad84f0b27f53c867af75b707fb6689",
     "lineage_kind": "atomic_peer",
     "parent_capabilities": [],
     "producer": "Kier73/In-Formation-Space",
@@ -144,7 +144,7 @@
   },
   "schema": "vl.capability-envelope.v1",
   "source_repository": "Kier73/In-Formation-Space",
-  "source_revision": "dfc5ddffcaad52d2709b7d38b3e44cec801d6a62",
+  "source_revision": "a09e5ddd4b3e7c375a277b73d402b21e6323a7e8",
   "verification_evidence": {
     "checks_passed": 1,
     "evidence_digest": "e6087b2b583bd25d4712577affe4c438dcdc21e0a2e5711bb9c7f2cfc4251d53",

@@ -7,6 +7,7 @@ import sys
 import unittest
 from pathlib import Path
 
+
 def _resolve_peer_root(env_var: str, sibling_names: tuple[str, ...]) -> Path:
     raw = os.environ.get(env_var)
     if raw:
@@ -26,9 +27,9 @@ IE_ROOT = _resolve_peer_root("IE_SRC_DIR", ("Intelligent-Emulation-main", "Intel
 sys.path.insert(0, str(VLO_ROOT))
 sys.path.insert(0, str(IE_ROOT))
 
+from intelligent_emulation.experiment_b import capability_run_adaptive_synthesis
 from vl_observer.contracts import ObservationPacket, ObservationTrace
 from vl_observer.probe_adapter import build_probe_request
-from intelligent_emulation.experiment_b import capability_run_adaptive_synthesis
 
 
 class VLOToIntelligentEmulationHandoffTests(unittest.TestCase):

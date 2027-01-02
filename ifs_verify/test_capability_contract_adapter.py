@@ -1,18 +1,28 @@
 import copy
 import hashlib
 import json
+import tempfile
 import unittest
 from pathlib import Path
-import tempfile
 from unittest.mock import patch
+
 
 def digest(value):
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
 
+
 from ifs_verify.capability_contract_adapter import (
-    SCHEMA, ContractAdaptationRefused, adapt_contract, adapt_envelope, build_contract_compatibility_graph, scan_capability_manifest_roots, audit_artifact_bindings, build_declared_dependency_edges,
+    SCHEMA,
+    ContractAdaptationRefused,
+    adapt_contract,
+    adapt_envelope,
+    audit_artifact_bindings,
+    build_contract_compatibility_graph,
+    build_declared_dependency_edges,
+    scan_capability_manifest_roots,
 )
+
 
 def envelope():
     data = {

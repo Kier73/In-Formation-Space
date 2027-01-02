@@ -13,7 +13,6 @@ Proves across real cross-repository executions (`Navigable-Compute` -> `In-Forma
 """
 from __future__ import annotations
 
-import hashlib
 import sys
 import unittest
 from pathlib import Path
@@ -30,18 +29,20 @@ for extra in (
     if s not in sys.path:
         sys.path.insert(0, s)
 
-from ifs_verify.experiment_c import build_coupled_affine_problem
-from ifs_verify.layer_inductive_lrat import (
-    solve_cnf_wall1_inductive_or_er_lrat,
-    solve_layered_inductive_lrat,
-    solve_structured_cnf_v2_0,
-)
-from ifs_verify.peer_capabilities import verify_proof_candidate_via_vl64
 from navigable_compute.peer_capabilities import (
     encode_affine_reachability_to_cnf,
     verify_ambient_control_witness,
 )
 from vld64.micro_proof import verify_lrat, verify_unsat_proof
+
+from ifs_verify.experiment_c import build_coupled_affine_problem
+from ifs_verify.layer_inductive_lrat import (
+    solve_affine_hull_lrat,
+    solve_cnf_wall1_inductive_or_er_lrat,
+    solve_layered_inductive_lrat,
+    solve_structured_cnf_v2_0,
+)
+from ifs_verify.peer_capabilities import verify_proof_candidate_via_vl64
 
 
 class Wall1InductiveAndERLRATTests(unittest.TestCase):
@@ -121,7 +122,7 @@ class Wall1InductiveAndERLRATTests(unittest.TestCase):
     def test_unstructured_non_xor_fallback_and_fail_closed_tamper_rejection(self) -> None:
         # Minimal 2-var UNSAT CNF (non-layered, non-XOR) -> deterministic CDCL-LRAT fallback
         dimacs = "p cnf 2 4\n1 2 0\n1 -2 0\n-1 2 0\n-1 -2 0\n"
-        res, lane = solve_cnf_wall1_inductive_or_er_lrat(dimacs)
+        res, _lane = solve_cnf_wall1_inductive_or_er_lrat(dimacs)
         self.assertEqual(res.verdict, "UNSAT")
         self.assertEqual(res.proof_format, "lrat")
         vl64 = verify_unsat_proof(dimacs, res.proof_text or "", "lrat")
@@ -306,6 +307,273 @@ class Wall1InductiveAndERLRATTests(unittest.TestCase):
         smap = _structured_invariant_map([{"id": "k", "op": "lt", "field": "x", "value": 10}, "plain"])
         self.assertEqual(set(smap.keys()), {"k"})
         self.assertEqual(smap["k"]["value"], 10)
+
+    def test_affine_hull_basis_compressed_pullback_lifts_32_cap_verified_by_vl64(self) -> None:
+        # 3 non-commuting generators over d = 12 (shears + cyclic rotation on bits 0..10, bit 11 invariant)
+        dim = 12
+        shear0 = [1 << i for i in range(dim)]
+        shear0[0] ^= 1 << 1
+        shear1 = [1 << i for i in range(dim)]
+        shear1[1] ^= 1 << 2
+        shear1[2] ^= 1 << 3
+        shear2 = [1 << ((i + 1) % (dim - 1)) for i in range(dim - 1)] + [1 << (dim - 1)]
+        prob = {
+            "schema": "nc.affine-reachability-problem.v1",
+            "problem_id": "wall1-basis-compressed-pullback-d12-m3",
+            "width": dim,
+            "generators": [
+                {"rows": shear0, "bias": 0},
+                {"rows": shear1, "bias": 0b10},
+                {"rows": shear2, "bias": 0b100},
+            ],
+            "observer_rows": [1 << i for i in range(dim)],
+            "initial_state": 0,
+            "target_observation": 1 << (dim - 1),
+            "horizon": 10,
+            "max_quotient_dimension": dim,
+        }
+        # Confirm that raw pullback from a dense vector under 3 non-commuting generators grows > 32,
+        # and also test direct call to solve_affine_hull_lrat with max_pullback_invariants=None vs explicit cap.
+        enc = encode_affine_reachability_to_cnf(prob)
+        cand = solve_structured_cnf_v2_0(enc)
+        self.assertEqual(cand["verdict"], "UNSAT")
+        self.assertEqual(cand["prover_lane"], "affine_hull_er_lrat")
+        v = verify_lrat(cand["dimacs_cnf"], cand["proof_text"])
+        self.assertTrue(v["verified"], f"VL-64 rejected basis-compressed ER-LRAT: {v}")
+
+        # Now test a 12-bit system where the conflict annihilator pulls back to a multi-vector basis (>1 vector)
+        # under non-commuting invertible generators on bits 0..11 preserving a non-trivial subspace (dim 6).
+        # Bits 0..5 evolve arbitrarily; bits 6..11 evolve via 3 non-commuting shears from initial 0 -> always 0,
+        # and target asserts XOR(bits 6..11) == 1 (so w_H = 0b111111000000 pulls back to many distinct masks!).
+        sh_a = [1 << i for i in range(dim)]
+        sh_a[6] |= 1 << 7
+        sh_a[8] |= 1 << 9
+        sh_b = [1 << i for i in range(dim)]
+        sh_b[7] |= 1 << 8
+        sh_b[9] |= 1 << 10
+        sh_c = [1 << i for i in range(dim)]
+        sh_c[10] |= 1 << 11
+        sh_c[11] |= 1 << 6
+        prob_multi = {
+            "schema": "nc.affine-reachability-problem.v1",
+            "problem_id": "wall1-multivec-pullback-cone-d12",
+            "width": dim,
+            "generators": [
+                {"rows": sh_a, "bias": 0b000000_000001},
+                {"rows": sh_b, "bias": 0b000000_000010},
+                {"rows": sh_c, "bias": 0b000000_000100},
+            ],
+            "observer_rows": [1 << i for i in range(dim)],
+            "initial_state": 0,
+            "target_observation": 0b101010_000000,
+            "horizon": 8,
+            "max_quotient_dimension": dim,
+        }
+        enc_multi = encode_affine_reachability_to_cnf(prob_multi)
+        # With explicit max_pullback_invariants=1, multi-vector pullback basis is bounded and returns None.
+        capped = solve_affine_hull_lrat(
+            enc_multi["dimacs_cnf"],
+            state_vars=enc_multi["state_vars"],
+            selector_vars=enc_multi["selector_vars"],
+            max_pullback_invariants=1,
+        )
+        self.assertIsNone(capped)
+        # With unbounded default (None), basis-compressed ER-LRAT succeeds and VL-64 verifies it!
+        unbounded = solve_affine_hull_lrat(
+            enc_multi["dimacs_cnf"],
+            state_vars=enc_multi["state_vars"],
+            selector_vars=enc_multi["selector_vars"],
+            max_pullback_invariants=None,
+        )
+        self.assertIsNotNone(unbounded)
+        assert unbounded is not None
+        self.assertEqual(unbounded.verdict, "UNSAT")
+        v_multi = verify_lrat(enc_multi["dimacs_cnf"], unbounded.proof_text or "")
+        self.assertTrue(v_multi["verified"], f"VL-64 rejected multi-vector basis ER-LRAT: {v_multi}")
+
+        # Invalid max_pullback_invariants fail closed.
+        for bad_cap in (0, -5, True):
+            with self.assertRaises(ValueError):
+                solve_affine_hull_lrat(
+                    enc_multi["dimacs_cnf"],
+                    state_vars=enc_multi["state_vars"],
+                    selector_vars=enc_multi["selector_vars"],
+                    max_pullback_invariants=bad_cap,  # type: ignore[arg-type]
+                )
+
+    def test_structured_invariant_entailment_accepts_tighter_and_rejects_weaker(self) -> None:
+        from ifs_verify.capability_inheritance import (
+            _structured_invariant_entails,
+            _structured_invariant_map,
+        )
+
+        def _rule(inv: dict) -> dict:
+            return _structured_invariant_map([inv])[inv["id"]]
+
+        # Strictly tighter structured invariants MUST be accepted (cand |= base).
+        tighter_pairs = [
+            ({"id": "r", "field": "x", "op": "le", "value": 10}, {"id": "r", "field": "x", "op": "le", "value": 100}),
+            ({"id": "r", "field": "x", "op": "lt", "value": 10}, {"id": "r", "field": "x", "op": "le", "value": 10}),
+            ({"id": "r", "field": "x", "op": "le", "value": 9}, {"id": "r", "field": "x", "op": "lt", "value": 10}),
+            ({"id": "r", "field": "x", "op": "ge", "value": 50}, {"id": "r", "field": "x", "op": "ge", "value": 0}),
+            ({"id": "r", "field": "x", "op": "gt", "value": 0}, {"id": "r", "field": "x", "op": "ge", "value": 1}),
+            ({"id": "r", "field": "x", "op": "eq", "value": 5}, {"id": "r", "field": "x", "op": "le", "value": 10}),
+            ({"id": "r", "field": "x", "op": "eq", "value": 5}, {"id": "r", "field": "x", "op": "ne", "value": 6}),
+            ({"id": "r", "field": "x", "op": "ge", "value": 1}, {"id": "r", "field": "x", "op": "ne", "value": 0}),
+            ({"id": "r", "field": "s", "op": "in", "value": ["OK"]}, {"id": "r", "field": "s", "op": "in", "value": ["OK", "PASS"]}),
+            ({"id": "r", "field": "s", "op": "eq", "value": "OK"}, {"id": "r", "field": "s", "op": "in", "value": ["OK", "PASS"]}),
+            ({"id": "r", "field": "d", "op": "sha256_hex"}, {"id": "r", "field": "d", "op": "non_empty"}),
+            ({"id": "r", "field": "d", "op": "sha256_hex"}, {"id": "r", "field": "d", "op": "type_is", "value": "str"}),
+            ({"id": "r", "field": "a", "op": "field_lt_field", "other_field": "b"}, {"id": "r", "field": "a", "op": "field_le_field", "other_field": "b"}),
+            ({"id": "r", "field": "a", "op": "field_gt_field", "other_field": "b"}, {"id": "r", "field": "a", "op": "field_ge_field", "other_field": "b"}),
+        ]
+        for cand_inv, base_inv in tighter_pairs:
+            self.assertTrue(
+                _structured_invariant_entails(_rule(cand_inv), _rule(base_inv)),
+                f"Expected {cand_inv} to entail {base_inv}",
+            )
+
+        # Weakened or incompatible structured invariants MUST be rejected (fail-closed).
+        weaker_pairs = [
+            ({"id": "r", "field": "x", "op": "le", "value": 100}, {"id": "r", "field": "x", "op": "le", "value": 10}),
+            ({"id": "r", "field": "x", "op": "le", "value": 10}, {"id": "r", "field": "x", "op": "lt", "value": 10}),
+            ({"id": "r", "field": "x", "op": "ge", "value": 0}, {"id": "r", "field": "x", "op": "ge", "value": 50}),
+            ({"id": "r", "field": "x", "op": "eq", "value": True}, {"id": "r", "field": "x", "op": "eq", "value": 1}),
+            ({"id": "r", "field": "s", "op": "in", "value": ["OK", "BAD"]}, {"id": "r", "field": "s", "op": "in", "value": ["OK"]}),
+            ({"id": "r", "field": "a", "op": "field_eq_field", "other_field": "b"}, {"id": "r", "field": "a", "op": "field_le_field", "other_field": "b"}),
+            ({"id": "r", "field": "y", "op": "le", "value": 1}, {"id": "r", "field": "x", "op": "le", "value": 10}),
+        ]
+        for cand_inv, base_inv in weaker_pairs:
+            self.assertFalse(
+                _structured_invariant_entails(_rule(cand_inv), _rule(base_inv)),
+                f"Expected {cand_inv} NOT to entail {base_inv}",
+            )
+
+        # End-to-end `evaluate_challenge` test: tightening structured threshold is accepted
+        # (passes invariant gate), while weakening it is rejected with INVARIANT_REGRESSION!
+        import tempfile
+
+        from ifs_verify.capability_inheritance import (
+            CapabilityChallenge,
+            evaluate_challenge,
+            file_sha256,
+            seal_capability_envelope,
+        )
+
+        with tempfile.TemporaryDirectory(prefix="ifs_struct_thresh_") as td:
+            troot = Path(td)
+            (troot / "artifacts").mkdir()
+            base_py = troot / "artifacts" / "base_cap.py"
+            base_py.write_bytes(
+                b"def run(p):\n"
+                b"    return {'schema': 'demo.out.v1', 'verdict': 'UNSAT', 'verified': True, 'proof_steps': 20, 'proof_format': 'rup'}\n"
+            )
+            b_sha, b_sz = file_sha256(base_py)
+            cand_py = troot / "artifacts" / "cand_cap.py"
+            cand_py.write_bytes(
+                b"def run(p):\n"
+                b"    return {'schema': 'demo.out.v1', 'verdict': 'UNSAT', 'verified': True, 'proof_steps': 5, 'proof_format': 'lrat'}\n"
+            )
+            c_sha, c_sz = file_sha256(cand_py)
+
+            def _mk_env(ver: str, py_rel: str, sha: str, sz: int, bound: int) -> dict:
+                return seal_capability_envelope({
+                    "schema": "vl.capability-envelope.v1",
+                    "identity": "demo.threshold-cap",
+                    "version": ver,
+                    "source_repository": "Kier73/demo",
+                    "source_revision": "a" * 40,
+                    "intention": "demo_threshold",
+                    "input_contract": {
+                        "schema": "demo.in.v1",
+                        "media_type": "application/json",
+                        "required_fields": ["schema"],
+                        "field_types": {"schema": "str"},
+                        "required_invariants": ["zero_float"],
+                    },
+                    "output_contract": {
+                        "schema": "demo.out.v1",
+                        "media_type": "application/json",
+                        "provided_fields": ["proof_format", "proof_steps", "schema", "verdict", "verified"],
+                        "field_types": {
+                            "proof_format": "str",
+                            "proof_steps": "int",
+                            "schema": "str",
+                            "verdict": "str",
+                            "verified": "bool",
+                        },
+                        "guaranteed_invariants": ["deterministic", "fail_closed", "zero_float"],
+                    },
+                    "invariants": [
+                        "deterministic",
+                        "fail_closed",
+                        "zero_float",
+                        {"id": "inv.max_steps", "field": "proof_steps", "op": "le", "value": bound},
+                    ],
+                    "dependencies": [],
+                    "executable_artifacts": [
+                        {
+                            "id": "cap-py",
+                            "kind": "python_module",
+                            "path": py_rel,
+                            "entrypoint": "run",
+                            "sha256": sha,
+                            "size_bytes": sz,
+                        }
+                    ],
+                    "verification_evidence": {
+                        "status": "VERIFIED",
+                        "verifier": "demo",
+                        "evidence_digest": "b" * 64,
+                        "checks_passed": 1,
+                        "test_vectors": [{"name": "v1"}],
+                    },
+                    "resource_requirements": {
+                        "max_memory_mb": 16,
+                        "max_time_ms": 1000,
+                        "network_required": False,
+                        "external_packages": [],
+                    },
+                    "compatibility": {
+                        "python_min": "3.10",
+                        "platforms": ["linux", "macos", "windows"],
+                        "zero_float_wire": True,
+                        "protocol_version": "vl.capability-envelope.v1",
+                    },
+                    "provenance": {
+                        "producer": "Kier73/demo",
+                        "created_by": "test",
+                        "parent_capabilities": [],
+                        "lineage_kind": "atomic_peer",
+                        "supersedes": None,
+                    },
+                })
+
+            base_env = _mk_env("1.0.0", "artifacts/base_cap.py", b_sha, b_sz, bound=100)
+            tighter_env = _mk_env("1.1.0", "artifacts/cand_cap.py", c_sha, c_sz, bound=10)
+            weaker_env = _mk_env("1.1.0", "artifacts/cand_cap.py", c_sha, c_sz, bound=500)
+            ref_in = [{"schema": "demo.in.v1"}]
+
+            out_tighter = evaluate_challenge(
+                base_envelope=base_env,
+                base_artifact_root=troot,
+                challenge=CapabilityChallenge(
+                    "Kier73/PeerX", "1" * 40, "demo.threshold-cap", "1.0.0", tighter_env, troot, (), ()
+                ),
+                reference_inputs=ref_in,
+            )
+            self.assertTrue(out_tighter.accepted, out_tighter.rejection_reason)
+
+            out_weaker = evaluate_challenge(
+                base_envelope=base_env,
+                base_artifact_root=troot,
+                challenge=CapabilityChallenge(
+                    "Kier73/PeerX", "2" * 40, "demo.threshold-cap", "1.0.0", weaker_env, troot, (), ()
+                ),
+                reference_inputs=ref_in,
+            )
+            self.assertFalse(out_weaker.accepted)
+            self.assertEqual(out_weaker.rejection_reason, "INVARIANT_REGRESSION")
 
 
 if __name__ == "__main__":

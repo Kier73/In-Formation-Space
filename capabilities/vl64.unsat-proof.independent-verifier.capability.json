@@ -9,7 +9,13 @@
     "python_min": "3.10",
     "zero_float_wire": true
   },
-  "dependencies": [],
+  "dependencies": [
+    {
+      "identity": "vl64.micro-proof-verifier",
+      "optional": true,
+      "version_constraint": ">=1.0.0,<2.0.0"
+    }
+  ],
   "executable_artifacts": [
     {
       "artifact_id": "vl64-independent-verifier-bridge",
@@ -144,7 +150,7 @@
   },
   "provenance": {
     "created_by": "ifs_verify.capability_inheritance",
-    "envelope_sha256": "a34f4da0cda2b21de2834400dbd9f3156775ccaba9da94a881fbc94835f22af4",
+    "envelope_sha256": "98cedf9115f494006279bb20599cfe074ec5cca587475432e17889d59176317a",
     "lineage_kind": "atomic_peer",
     "parent_capabilities": [],
     "producer": "Kier73/In-Formation-Space",

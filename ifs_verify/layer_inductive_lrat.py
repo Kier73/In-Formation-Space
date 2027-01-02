@@ -42,7 +42,6 @@ import os
 import sys
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -883,7 +882,7 @@ def _try_pnp_extended_resolution(dimacs_cnf: str, *, max_xor_k: int = 5) -> CDCL
             extract_semantic_xors_with_cids,
             find_gf2_conflict_subset,
         )
-    except Exception:
+    except ImportError:
         return None
 
     num_vars, clauses = parse_dimacs_cnf(dimacs_cnf)
@@ -1121,9 +1120,8 @@ def _derive_xor_target_via_er(
     seed_indices: list[int] = [0]
     tset = set(target_vars)
     for idx_s, (ev, _, _) in enumerate(selected):
-        if len(ev) == 1 or (tset and (tset & set(ev))):
-            if idx_s not in seed_indices:
-                seed_indices.append(idx_s)
+        if (len(ev) == 1 or (tset and (tset & set(ev)))) and idx_s not in seed_indices:
+            seed_indices.append(idx_s)
         if len(seed_indices) >= 4:
             break
     _, ordered_eqs = min((_build_order(si) for si in seed_indices), key=lambda pair: pair[0])
@@ -1239,14 +1237,19 @@ def solve_affine_hull_lrat(
     *,
     state_vars: Sequence[Sequence[int]],
     selector_vars: Sequence[Sequence[int]],
-    max_pullback_invariants: int = 32,
+    max_pullback_invariants: int | None = None,
 ) -> CDCLSolveResult | None:
     """Polynomial O(H * m * d^3) GF(2) affine-hull + Tseitin-XOR ER-LRAT prover (works for d > 10!).
 
     Computes the exact forward affine hull Aff(R_t) = p_t + span(B_t) over F_2^d without
     enumerating 2^d states, finds a target-refuting annihilator w_H in Null(B_H), pulls back
-    the minimal invariant cone W_t = {M_{t,g}^T w}, and emits a VL-64-verifiable RAT+RUP LRAT proof.
+    the GF(2)-basis-compressed invariant cone B*_t (|B*_t| <= d at every layer t, preventing
+    O(m^H) pullback blowup), and emits a VL-64-verifiable RAT+RUP LRAT proof.
     """
+    if max_pullback_invariants is not None and (
+        type(max_pullback_invariants) is not int or max_pullback_invariants < 1
+    ):
+        raise ValueError("max_pullback_invariants must be a positive int or None")
     if not state_vars or not selector_vars or len(state_vars) != len(selector_vars) + 1:
         return None
     d = len(state_vars[0])
@@ -1258,7 +1261,7 @@ def solve_affine_hull_lrat(
     (
         init_cids,
         target_cids,
-        target_aux_vars,
+        _target_aux_vars,
         selector_disj_cids,
         step_cids,
         _step_aux_vars,
@@ -1360,7 +1363,6 @@ def solve_affine_hull_lrat(
         return None
     # Eliminate target auxiliary variables to obtain exact linear constraints D x_H = y*.
     h_var_to_bit = {int(v): j for j, v in enumerate(state_vars[horizon])}
-    t_aux_set = set(target_aux_vars)
     # Build GF(2) elimination eliminating auxiliary variables first.
     all_t_vars = sorted({v for vs, _, _ in target_eqs for v in vs})
     # Order aux vars as highest bits so elimination cancels aux vars before state vars!
@@ -1398,9 +1400,8 @@ def solve_affine_hull_lrat(
     # Solve (D B_H) alpha = y* ^ D p_H over GF(2) to find a conflict annihilator w_H in Null(B_H)!
     pH = anchors[horizon]
     bH_vecs = [vec for _piv, vec in bases[horizon]]
-    k_bh = len(bH_vecs)
     conflict_wH: int | None = None
-    # Row = (alpha_mask over 0..k_bh-1, state_w_mask over 0..d-1, residual_rhs_bit)
+    # Row = (alpha_mask over 0..len(bH_vecs)-1, state_w_mask over 0..d-1, residual_rhs_bit)
     sys_basis: dict[int, tuple[int, int, int]] = {}
     for d_mask, y_bit in pure_state_eqs:
         a_mask = 0
@@ -1427,21 +1428,47 @@ def solve_affine_hull_lrat(
     if conflict_wH is None:
         return None  # Target intersects Aff(R_H); let exact solver decide SAT/UNSAT.
 
-    # 5. Pull back minimal invariant cone W_H -> W_{H-1} -> ... -> W_0.
-    cone: list[set[int]] = [set() for _ in range(horizon + 1)]
+    # 5. Pull back GF(2)-basis-compressed invariant cone B*_H -> B*_{H-1} -> ... -> B*_0.
+    # Because every layer stores an echelon basis of span(W_t), |B*_t| <= d strictly!
+    cone_basis: list[dict[int, int]] = [{} for _ in range(horizon + 1)]
+
+    def _insert_cone_basis(layer_t: int, vec: int) -> None:
+        basis_t = cone_basis[layer_t]
+        rem = vec
+        while rem:
+            piv = rem.bit_length() - 1
+            if piv in basis_t:
+                rem ^= basis_t[piv]
+            else:
+                basis_t[piv] = rem
+                break
+
+    def _decompose_in_basis(layer_t: int, vec: int) -> list[int]:
+        basis_t = cone_basis[layer_t]
+        rem = vec
+        used: list[int] = []
+        while rem:
+            piv = rem.bit_length() - 1
+            bvec = basis_t.get(piv)
+            if bvec is None:
+                raise RuntimeError("pullback vector outside invariant cone basis")
+            rem ^= bvec
+            used.append(bvec)
+        return used
+
     if conflict_wH != 0:
-        cone[horizon].add(conflict_wH)
+        _insert_cone_basis(horizon, conflict_wH)
     for t in range(horizon - 1, -1, -1):
-        for w in cone[t + 1]:
+        for w in list(cone_basis[t + 1].values()):
             for cols, _c_mask in step_maps[t]:
                 u = _gf2_mat_t_vec(cols, w)
                 if u != 0:
-                    cone[t].add(u)
-        if len(cone[t]) > max_pullback_invariants:
+                    _insert_cone_basis(t, u)
+        if max_pullback_invariants is not None and len(cone_basis[t]) > max_pullback_invariants:
             return None
 
-    # 6. Emit O(H * m * d) Tseitin-XOR RAT+RUP LRAT proof!
-    # For each layer t and each w in cone[t], define Tseitin XOR chain variable z_{t,w} <-> w^T x_t
+    # 6. Emit O(H * m * d^2) Tseitin-XOR RAT+RUP LRAT proof!
+    # For each layer t and each w in B*_t, define Tseitin XOR chain variable z_{t,w} <-> w^T x_t
     # (or reuse x_{t,j} directly when wt(w) == 1) and prove unit clause (z_{t,w} == parity(w & p_t)).
     def _define_mask_var(layer_t: int, mask: int) -> tuple[int, list[int]]:
         bits = [state_vars[layer_t][j] for j in range(d) if (mask >> j) & 1]
@@ -1459,17 +1486,31 @@ def solve_affine_hull_lrat(
     # inv_info[t][w] = (z_var, expected_bit, unit_cid, def_cids)
 
     # Base layer t = 0
-    for w in sorted(cone[0]):
+    for w in sorted(cone_basis[0].values()):
         z_var, def_cids = _define_mask_var(0, w)
         b_val = (w & anchors[0]).bit_count() & 1
         unit_lit = z_var if b_val else -z_var
-        unit_cid = builder.emit_rup((unit_lit,), [*init_cids, *def_cids])
+        base_cids = [*init_cids, *def_cids]
+        direct_base = builder.find_rup_hints((unit_lit,), base_cids)
+        if direct_base is not None:
+            unit_cid = builder.emit_rup_with_hints((unit_lit,), direct_base)
+        else:
+            base_eqs = _extract_local_xor_eqs(base_cids, builder.db, guard_lit=None)
+            comb0 = _find_xor_combination(base_eqs, frozenset({z_var}))
+            if comb0 is None or comb0[1] != b_val:
+                return None
+            derived0 = _derive_xor_target_via_er(
+                builder, base_eqs, comb0[0], (z_var,), b_val, ()
+            )
+            if len(derived0) != 1:
+                return None
+            unit_cid = derived0[0]
         inv_info[0][w] = (z_var, b_val, unit_cid, def_cids)
 
     # Inductive step t -> t + 1
     for t in range(horizon):
         sel_disj_cid = selector_disj_cids[t]
-        for w in sorted(cone[t + 1]):
+        for w in sorted(cone_basis[t + 1].values()):
             z_next, def_next = _define_mask_var(t + 1, w)
             b_next = (w & anchors[t + 1]).bit_count() & 1
             unit_next_lit = z_next if b_next else -z_next
@@ -1479,9 +1520,10 @@ def solve_affine_hull_lrat(
                 u = _gf2_mat_t_vec(cols, w)
                 local_cids = list(step_gen_cids[t][gi]) + list(def_next)
                 if u != 0:
-                    _zu, _bu, u_unit_cid, u_def_cids = inv_info[t][u]
-                    local_cids.extend(u_def_cids)
-                    local_cids.append(u_unit_cid)
+                    for bu_vec in _decompose_in_basis(t, u):
+                        _zu, _bu, u_unit_cid, u_def_cids = inv_info[t][bu_vec]
+                        local_cids.extend(u_def_cids)
+                        local_cids.append(u_unit_cid)
                 # Fast path: check direct RUP before running ER-XOR elimination.
                 direct_hints = builder.find_rup_hints((-sv, unit_next_lit), local_cids)
                 if direct_hints is not None:
@@ -1541,6 +1583,7 @@ def solve_cnf_wall1_inductive_or_er_lrat(
     selector_vars: Sequence[Sequence[int]] | None = None,
     max_xor_k: int = 5,
     max_enum_dim: int = 10,
+    max_pullback_invariants: int | None = None,
 ) -> tuple[CDCLSolveResult, str]:
     """Unified Wall-1 polynomial LRAT prover returning `(CDCLSolveResult, lane_used)`.
 
@@ -1568,6 +1611,7 @@ def solve_cnf_wall1_inductive_or_er_lrat(
                 dimacs_cnf,
                 state_vars=state_vars,
                 selector_vars=selector_vars,
+                max_pullback_invariants=max_pullback_invariants,
             )
             if affine_er is not None:
                 return affine_er, "affine_hull_er_lrat"

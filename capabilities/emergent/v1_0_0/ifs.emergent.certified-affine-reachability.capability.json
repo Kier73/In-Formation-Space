@@ -11,19 +11,24 @@
   },
   "dependencies": [
     {
-      "envelope_sha256": "db984cd51be458804b15cd8c87c94985d2bf111ad28ef1c70913c01e1cab79c3",
+      "envelope_sha256": "1aed37b7cf61388e6951cb6a73a998da22ad84f0b27f53c867af75b707fb6689",
       "identity": "ifs.rup-solver.exact-q-reducer",
       "source_repository": "Kier73/In-Formation-Space",
       "version_constraint": ">=1.0.0,<2.0.0"
     },
     {
-      "envelope_sha256": "705a8337c37e0ae516cda673175e9a8b64bfae72e2e925cdc01cdb9198cf9979",
+      "envelope_sha256": "00fd979463539fccf2fae0aeef8a5309022fb915c7d65385d5265f5e0645f8a2",
       "identity": "nc.quotient-obstruction.cnf-encoder",
       "source_repository": "Kier73/Navigable-Compute",
       "version_constraint": ">=1.0.0,<2.0.0"
     },
     {
-      "envelope_sha256": "a34f4da0cda2b21de2834400dbd9f3156775ccaba9da94a881fbc94835f22af4",
+      "identity": "vl64.micro-proof-verifier",
+      "optional": true,
+      "version_constraint": ">=1.0.0,<2.0.0"
+    },
+    {
+      "envelope_sha256": "98cedf9115f494006279bb20599cfe074ec5cca587475432e17889d59176317a",
       "identity": "vl64.unsat-proof.independent-verifier",
       "source_repository": "Kier73/VL-64",
       "version_constraint": ">=1.0.0,<2.0.0"
@@ -36,7 +41,7 @@
       "id": "ifs.emergent.certified-affine-reachability-v1.0.0",
       "kind": "python_module",
       "path": "artifacts/ifs_emergent_certified_affine_reachability_v1_0_0.py",
-      "sha256": "3f3474d9c7e39643ada84093e8cbb631b4f38be0377d01d860a9de4ea72a5ab1",
+      "sha256": "5714cf1f921ded7c3077538d99a7db11c5d6391584620767ac682a0c90dc0261",
       "size_bytes": 8695
     },
     {
@@ -45,8 +50,8 @@
       "id": "stage-0-nc.quotient-obstruction.cnf-encoder",
       "kind": "python_module",
       "path": "artifacts/stages/stage_0_peer_capabilities.py",
-      "sha256": "608125141e8260b900dfc032b59445fc67ac50a48ea48a116e6c35b57dc90d20",
-      "size_bytes": 28094
+      "sha256": "8266cb475a44cd88f0b3eece0135754304f7e5452bf03bc8fc91050aa2d0a632",
+      "size_bytes": 29000
     },
     {
       "artifact_id": "support-cdcl_rup_solver-e9279c80",
@@ -175,25 +180,25 @@
   },
   "provenance": {
     "created_by": "ifs_verify.capability_inheritance.CapabilityExchangeHub",
-    "envelope_sha256": "6002c6032742202a0f505656a9a457bf5a46c913528a2f470fa0c119da399e88",
+    "envelope_sha256": "2c0f4c3f2e4e0e06c6f340a5cac113e84449bbb9d942533d4707b8fe3434cefe",
     "lineage_kind": "composed_emergent",
     "parent_capabilities": [
       {
-        "envelope_sha256": "705a8337c37e0ae516cda673175e9a8b64bfae72e2e925cdc01cdb9198cf9979",
+        "envelope_sha256": "00fd979463539fccf2fae0aeef8a5309022fb915c7d65385d5265f5e0645f8a2",
         "identity": "nc.quotient-obstruction.cnf-encoder",
         "source_repository": "Kier73/Navigable-Compute",
-        "source_revision": "f853b3bbea3d14b83fd8cbd73448e48a9b547098",
+        "source_revision": "1777b3be3e424fd8bdd716fc5480d4dc19c90f06",
         "version": "1.0.0"
       },
       {
-        "envelope_sha256": "db984cd51be458804b15cd8c87c94985d2bf111ad28ef1c70913c01e1cab79c3",
+        "envelope_sha256": "1aed37b7cf61388e6951cb6a73a998da22ad84f0b27f53c867af75b707fb6689",
         "identity": "ifs.rup-solver.exact-q-reducer",
         "source_repository": "Kier73/In-Formation-Space",
-        "source_revision": "dfc5ddffcaad52d2709b7d38b3e44cec801d6a62",
+        "source_revision": "a09e5ddd4b3e7c375a277b73d402b21e6323a7e8",
         "version": "1.0.0"
       },
       {
-        "envelope_sha256": "a34f4da0cda2b21de2834400dbd9f3156775ccaba9da94a881fbc94835f22af4",
+        "envelope_sha256": "98cedf9115f494006279bb20599cfe074ec5cca587475432e17889d59176317a",
         "identity": "vl64.unsat-proof.independent-verifier",
         "source_repository": "Kier73/VL-64",
         "source_revision": "083fb608452c828aad0467874ec26c8413f02806",
@@ -212,10 +217,10 @@
   },
   "schema": "vl.capability-envelope.v1",
   "source_repository": "Kier73/In-Formation-Space",
-  "source_revision": "dfc5ddffcaad52d2709b7d38b3e44cec801d6a62",
+  "source_revision": "a09e5ddd4b3e7c375a277b73d402b21e6323a7e8",
   "verification_evidence": {
     "checks_passed": 2,
-    "evidence_digest": "e9d2f506b7e215864b09408667b723482b44e18f62b8a30bb56fcd95e77a79c1",
+    "evidence_digest": "1c8a179c74debc6dea1289dad40668ddbe6fa8734185ff87269f2e4a1d87d3ee",
     "status": "VERIFIED",
     "test_vectors": [
       {

@@ -3,22 +3,21 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import traceback
-import sys
-from typing import Any, Iterable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 try:
-    from .capability_inheritance import CapabilityExchangeHub
     from .capability_contract_adapter import scan_capability_manifest_roots
+    from .capability_inheritance import CapabilityExchangeHub
 except ImportError:
-    from capability_inheritance import CapabilityExchangeHub
     from capability_contract_adapter import scan_capability_manifest_roots
+    from capability_inheritance import CapabilityExchangeHub
 
 REPOSITORIES = [
     "Kier73/The-Virtual-Layer",
@@ -342,7 +341,7 @@ def build_snapshot(
     }
     snapshot: dict[str, Any] = {
         "schema": "kier73.ecosystem-capability-graph.v1",
-        "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "generated_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         "trigger": trigger,
         "source_repositories": REPOSITORIES,
         "strict_discovery": {
@@ -469,19 +468,20 @@ def main() -> int:
     hub = CapabilityExchangeHub()
     strict_error: str | None = None
     dependency_error: str | None = None
+    _DISCOVERY_ERRORS = (ValueError, TypeError, KeyError, LookupError, OSError, RuntimeError, ImportError)
     try:
         hub.discover_from_repositories(roots, strict=True)
-    except Exception as exc:  # strict failure is recorded; lenient pass gathers every wall.
+    except _DISCOVERY_ERRORS as exc:  # strict failure is recorded; lenient pass gathers every wall.
         strict_error = f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}"
         hub = CapabilityExchangeHub()
         try:
             hub.discover_from_repositories(roots, strict=False)
-        except Exception as lenient_exc:
+        except _DISCOVERY_ERRORS as lenient_exc:
             dependency_error = f"{type(lenient_exc).__name__}: {lenient_exc}\n{traceback.format_exc()}"
 
     try:
         graph = hub.compute_capability_graph()
-    except Exception as exc:
+    except _DISCOVERY_ERRORS as exc:
         dependency_error = dependency_error or f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}"
         graph = {"schema": "ifs.capability-compatibility-graph.v1", "node_count": 0, "edge_count": 0, "nodes": [], "edges": [], "graph_digest": ""}
     contract_graph: dict[str, Any]
@@ -489,7 +489,7 @@ def main() -> int:
         contract_graph = scan_capability_manifest_roots(
             _contract_scan_roots(roots, args.peer_root)
         )
-    except Exception as exc:
+    except _DISCOVERY_ERRORS as exc:
         contract_graph = {
             "schema": "vl.capability-contract-compatibility-graph.v1",
             "manifest_count": 0,

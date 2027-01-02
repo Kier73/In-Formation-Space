@@ -386,6 +386,23 @@ def emit_symbolic_orbit_proof(payload: Mapping[str, Any]) -> dict[str, Any]:
         "proof_digest": vl_proof.proof_digest,
         "navigable_proof": vl_proof.to_dict(),
     }
+    if payload.get("emit_step_cnf") is True:
+        step_cnf = encode_affine_reachability_to_cnf(
+            {
+                "schema": AFFINE_REACHABILITY_INPUT_SCHEMA,
+                "problem_id": str(payload.get("problem_id", "nc-orbit-step-cnf")),
+                "width": source.width,
+                "generators": [
+                    {"rows": list(g.rows), "bias": g.bias} for g in source.generators
+                ],
+                "observer_rows": list(source.observer_rows),
+                "initial_state": initial,
+                "target_observation": int(res_obj.observed_decimal),
+                "horizon": len(word),
+                "word": list(word),
+            }
+        )
+        out["step_cnf_encoding"] = step_cnf
     out["package_digest"] = canonical_sha256(out)
     return out
 
@@ -660,7 +677,12 @@ def build_nc_peer_envelopes(
             "fail_closed",
             "zero_float",
         ],
-        "dependencies": [],
+        "dependencies": [
+            {
+                "identity": "nc.quotient-obstruction.cnf-encoder",
+                "version_constraint": ">=1.0.0,<2.0.0",
+            }
+        ],
         "executable_artifacts": [orbit_artifact],
         "verification_evidence": {
             "status": "VERIFIED",
