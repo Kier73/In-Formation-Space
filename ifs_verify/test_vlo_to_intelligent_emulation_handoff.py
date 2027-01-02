@@ -7,8 +7,22 @@ import sys
 import unittest
 from pathlib import Path
 
-VLO_ROOT = Path(os.environ["VLO_SRC_DIR"]).resolve()
-IE_ROOT = Path(os.environ["IE_SRC_DIR"]).resolve()
+def _resolve_peer_root(env_var: str, sibling_names: tuple[str, ...]) -> Path:
+    raw = os.environ.get(env_var)
+    if raw:
+        return Path(raw).resolve()
+    workspace_root = Path(__file__).resolve().parents[2]
+    for name in sibling_names:
+        cand = (workspace_root / name).resolve()
+        if cand.is_dir():
+            return cand
+    raise FileNotFoundError(
+        f"Set {env_var} or place sibling checkout {sibling_names} under {workspace_root}"
+    )
+
+
+VLO_ROOT = _resolve_peer_root("VLO_SRC_DIR", ("Virtual Layer Observer", "Virtual-Layer-Observer"))
+IE_ROOT = _resolve_peer_root("IE_SRC_DIR", ("Intelligent-Emulation-main", "Intelligent-Emulation"))
 sys.path.insert(0, str(VLO_ROOT))
 sys.path.insert(0, str(IE_ROOT))
 

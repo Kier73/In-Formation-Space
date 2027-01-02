@@ -11,13 +11,13 @@
   },
   "dependencies": [
     {
-      "envelope_sha256": "1913f24be1ad7473d9530b1cb92fb98c0fd0df42b931491b0deff130d2313bac",
+      "envelope_sha256": "e5ee735aa843133f40ab8a530c14f062b05b94a409e8d50363f1f1cb21f6172f",
       "identity": "ifs.rup-solver.exact-q-reducer",
       "source_repository": "Kier73/In-Formation-Space",
       "version_constraint": ">=1.1.0,<2.0.0"
     },
     {
-      "envelope_sha256": "51711a07e932eeba34344fb1af32bd3dc31fbe78eaf9c12c2c887a062cf6d3a9",
+      "envelope_sha256": "705a8337c37e0ae516cda673175e9a8b64bfae72e2e925cdc01cdb9198cf9979",
       "identity": "nc.quotient-obstruction.cnf-encoder",
       "source_repository": "Kier73/Navigable-Compute",
       "version_constraint": ">=1.0.0,<2.0.0"
@@ -36,8 +36,8 @@
       "id": "ifs.emergent.certified-affine-reachability-v1.1.0",
       "kind": "python_module",
       "path": "artifacts/ifs_emergent_certified_affine_reachability_v1_1_0.py",
-      "sha256": "84f6a7ff3dd6eece2996b00a2c5858bae29e51008d2ca87854bcd0a28d1c0025",
-      "size_bytes": 6987
+      "sha256": "89c068c7aced09fa051d868e125af3df201f1300a4033394c9d4b8fdf40a1cd4",
+      "size_bytes": 8695
     },
     {
       "artifact_id": "stage-0-nc.quotient-obstruction.cnf-encoder",
@@ -45,8 +45,8 @@
       "id": "stage-0-nc.quotient-obstruction.cnf-encoder",
       "kind": "python_module",
       "path": "artifacts/stages/stage_0_peer_capabilities.py",
-      "sha256": "319a675be7558c4649870036b6c7c5357d90845ed6a97f71083d856cc2d7088c",
-      "size_bytes": 28191
+      "sha256": "608125141e8260b900dfc032b59445fc67ac50a48ea48a116e6c35b57dc90d20",
+      "size_bytes": 28094
     },
     {
       "artifact_id": "support-cdcl_rup_solver-e9279c80",
@@ -177,21 +177,21 @@
   },
   "provenance": {
     "created_by": "ifs_verify.capability_inheritance.CapabilityExchangeHub",
-    "envelope_sha256": "3c1bf6bfc6f97180a4dc1fd7fe2c52f4d5e11760334853ce41fb5ce0e5277158",
+    "envelope_sha256": "33e0cf026ed2fc0df11ea227cde7abebe8d5d8909a7fc9269d4a2c58646e736a",
     "lineage_kind": "refined_challenge_upgrade",
     "parent_capabilities": [
       {
-        "envelope_sha256": "51711a07e932eeba34344fb1af32bd3dc31fbe78eaf9c12c2c887a062cf6d3a9",
+        "envelope_sha256": "705a8337c37e0ae516cda673175e9a8b64bfae72e2e925cdc01cdb9198cf9979",
         "identity": "nc.quotient-obstruction.cnf-encoder",
         "source_repository": "Kier73/Navigable-Compute",
-        "source_revision": "62860d60dbf610c402db6e4e52c8492445cf6254",
+        "source_revision": "f853b3bbea3d14b83fd8cbd73448e48a9b547098",
         "version": "1.0.0"
       },
       {
-        "envelope_sha256": "1913f24be1ad7473d9530b1cb92fb98c0fd0df42b931491b0deff130d2313bac",
+        "envelope_sha256": "e5ee735aa843133f40ab8a530c14f062b05b94a409e8d50363f1f1cb21f6172f",
         "identity": "ifs.rup-solver.exact-q-reducer",
         "source_repository": "Kier73/In-Formation-Space",
-        "source_revision": "88c6310f4de4446794b54059686efa3245c6777f",
+        "source_revision": "dfc5ddffcaad52d2709b7d38b3e44cec801d6a62",
         "version": "1.1.0"
       },
       {
@@ -203,20 +203,21 @@
       }
     ],
     "producer": "Kier73/In-Formation-Space",
-    "supersedes": "b65cdf9ffdbe4d9576e0a468df6eff3c448afbc537af346fd44f7a2b1cbe66d4"
+    "supersedes": "6002c6032742202a0f505656a9a457bf5a46c913528a2f470fa0c119da399e88"
   },
   "resource_requirements": {
     "external_packages": [],
+    "max_memory_bytes": 167772160,
     "max_memory_mb": 160,
     "max_time_ms": 6000,
     "network_required": false
   },
   "schema": "vl.capability-envelope.v1",
   "source_repository": "Kier73/In-Formation-Space",
-  "source_revision": "88c6310f4de4446794b54059686efa3245c6777f",
+  "source_revision": "dfc5ddffcaad52d2709b7d38b3e44cec801d6a62",
   "verification_evidence": {
     "checks_passed": 2,
-    "evidence_digest": "25e2a3fb26c0536967703cc1642088cb744b232f2617be56d98ddd7e97956c50",
+    "evidence_digest": "2a83ba481130f020d21090d646622316e85d230fef078418be1eb25867520eb2",
     "status": "VERIFIED",
     "test_vectors": [
       {

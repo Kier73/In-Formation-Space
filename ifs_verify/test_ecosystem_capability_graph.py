@@ -95,6 +95,22 @@ class EcosystemGraphAdmissionTests(unittest.TestCase):
         self.assertTrue(snapshot["metrics"]["exit_gate_passed"])
         self.assertTrue(snapshot["commit_eligible"])
 
+    def test_lifted_max_hops_enumerates_deep_acyclic_pipelines(self) -> None:
+        from ifs_verify.ecosystem_capability_graph import enumerate_multi_hop_pipelines
+
+        # 7-node chain (6 hops): exceeds default MAX_PIPELINE_HOPS = 4
+        nodes = [{"node_id": f"cap.n{i}@1.0.0"} for i in range(7)]
+        edges = [
+            {"src": f"cap.n{i}@1.0.0", "dst": f"cap.n{i+1}@1.0.0", "edge_kind": "contract_compatible", "schema": "s"}
+            for i in range(6)
+        ]
+        graph = {"nodes": nodes, "edges": edges}
+        bounded = enumerate_multi_hop_pipelines(graph)
+        unbounded = enumerate_multi_hop_pipelines(graph, max_hops=None, max_pipelines=None)
+        self.assertEqual(max(len(p) - 1 for p in bounded), 4)
+        self.assertEqual(max(len(p) - 1 for p in unbounded), 6)
+        self.assertGreater(len(unbounded), len(bounded))
+
 
 if __name__ == "__main__":
     unittest.main()

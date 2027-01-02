@@ -11,13 +11,13 @@
   },
   "dependencies": [
     {
-      "envelope_sha256": "2c941f1ee615ed3bd0534a989648d95530dc775e662e895655df046a9a8ce58e",
+      "envelope_sha256": "db984cd51be458804b15cd8c87c94985d2bf111ad28ef1c70913c01e1cab79c3",
       "identity": "ifs.rup-solver.exact-q-reducer",
       "source_repository": "Kier73/In-Formation-Space",
       "version_constraint": ">=1.0.0,<2.0.0"
     },
     {
-      "envelope_sha256": "51711a07e932eeba34344fb1af32bd3dc31fbe78eaf9c12c2c887a062cf6d3a9",
+      "envelope_sha256": "705a8337c37e0ae516cda673175e9a8b64bfae72e2e925cdc01cdb9198cf9979",
       "identity": "nc.quotient-obstruction.cnf-encoder",
       "source_repository": "Kier73/Navigable-Compute",
       "version_constraint": ">=1.0.0,<2.0.0"
@@ -36,8 +36,8 @@
       "id": "ifs.emergent.certified-affine-reachability-v1.0.0",
       "kind": "python_module",
       "path": "artifacts/ifs_emergent_certified_affine_reachability_v1_0_0.py",
-      "sha256": "86f4a28c75c402204c2e8cde3784f980040f0e2b1b8b004e51ffd03ef02e8fa9",
-      "size_bytes": 6987
+      "sha256": "3f3474d9c7e39643ada84093e8cbb631b4f38be0377d01d860a9de4ea72a5ab1",
+      "size_bytes": 8695
     },
     {
       "artifact_id": "stage-0-nc.quotient-obstruction.cnf-encoder",
@@ -45,8 +45,8 @@
       "id": "stage-0-nc.quotient-obstruction.cnf-encoder",
       "kind": "python_module",
       "path": "artifacts/stages/stage_0_peer_capabilities.py",
-      "sha256": "319a675be7558c4649870036b6c7c5357d90845ed6a97f71083d856cc2d7088c",
-      "size_bytes": 28191
+      "sha256": "608125141e8260b900dfc032b59445fc67ac50a48ea48a116e6c35b57dc90d20",
+      "size_bytes": 28094
     },
     {
       "artifact_id": "support-cdcl_rup_solver-e9279c80",
@@ -175,21 +175,21 @@
   },
   "provenance": {
     "created_by": "ifs_verify.capability_inheritance.CapabilityExchangeHub",
-    "envelope_sha256": "b65cdf9ffdbe4d9576e0a468df6eff3c448afbc537af346fd44f7a2b1cbe66d4",
+    "envelope_sha256": "6002c6032742202a0f505656a9a457bf5a46c913528a2f470fa0c119da399e88",
     "lineage_kind": "composed_emergent",
     "parent_capabilities": [
       {
-        "envelope_sha256": "51711a07e932eeba34344fb1af32bd3dc31fbe78eaf9c12c2c887a062cf6d3a9",
+        "envelope_sha256": "705a8337c37e0ae516cda673175e9a8b64bfae72e2e925cdc01cdb9198cf9979",
         "identity": "nc.quotient-obstruction.cnf-encoder",
         "source_repository": "Kier73/Navigable-Compute",
-        "source_revision": "62860d60dbf610c402db6e4e52c8492445cf6254",
+        "source_revision": "f853b3bbea3d14b83fd8cbd73448e48a9b547098",
         "version": "1.0.0"
       },
       {
-        "envelope_sha256": "2c941f1ee615ed3bd0534a989648d95530dc775e662e895655df046a9a8ce58e",
+        "envelope_sha256": "db984cd51be458804b15cd8c87c94985d2bf111ad28ef1c70913c01e1cab79c3",
         "identity": "ifs.rup-solver.exact-q-reducer",
         "source_repository": "Kier73/In-Formation-Space",
-        "source_revision": "88c6310f4de4446794b54059686efa3245c6777f",
+        "source_revision": "dfc5ddffcaad52d2709b7d38b3e44cec801d6a62",
         "version": "1.0.0"
       },
       {
@@ -205,16 +205,17 @@
   },
   "resource_requirements": {
     "external_packages": [],
+    "max_memory_bytes": 167772160,
     "max_memory_mb": 160,
     "max_time_ms": 6000,
     "network_required": false
   },
   "schema": "vl.capability-envelope.v1",
   "source_repository": "Kier73/In-Formation-Space",
-  "source_revision": "88c6310f4de4446794b54059686efa3245c6777f",
+  "source_revision": "dfc5ddffcaad52d2709b7d38b3e44cec801d6a62",
   "verification_evidence": {
     "checks_passed": 2,
-    "evidence_digest": "f1126a2f60f530aa350314d0c9c2b3ccd4bd09d6dfd8dba23869937a017834f4",
+    "evidence_digest": "e9d2f506b7e215864b09408667b723482b44e18f62b8a30bb56fcd95e77a79c1",
     "status": "VERIFIED",
     "test_vectors": [
       {

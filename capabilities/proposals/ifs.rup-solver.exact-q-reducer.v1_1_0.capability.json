@@ -132,11 +132,11 @@
   },
   "provenance": {
     "created_by": "ifs_verify.capability_inheritance",
-    "envelope_sha256": "1913f24be1ad7473d9530b1cb92fb98c0fd0df42b931491b0deff130d2313bac",
+    "envelope_sha256": "e5ee735aa843133f40ab8a530c14f062b05b94a409e8d50363f1f1cb21f6172f",
     "lineage_kind": "refined_challenge_upgrade",
     "parent_capabilities": [],
     "producer": "Kier73/In-Formation-Space",
-    "supersedes": "2c941f1ee615ed3bd0534a989648d95530dc775e662e895655df046a9a8ce58e"
+    "supersedes": "db984cd51be458804b15cd8c87c94985d2bf111ad28ef1c70913c01e1cab79c3"
   },
   "resource_requirements": {
     "external_packages": [],
@@ -146,7 +146,7 @@
   },
   "schema": "vl.capability-envelope.v1",
   "source_repository": "Kier73/In-Formation-Space",
-  "source_revision": "88c6310f4de4446794b54059686efa3245c6777f",
+  "source_revision": "dfc5ddffcaad52d2709b7d38b3e44cec801d6a62",
   "verification_evidence": {
     "checks_passed": 1,
     "evidence_digest": "1e90176aef2456fdbe95bf12627cfee8e647e13aaccbc5f579d5ca447dd13457",

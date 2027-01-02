@@ -96,6 +96,63 @@ _FIELD_TYPE_MAP: dict[str, tuple[type, ...]] = {
     "dict": (dict,),
     "any": (object,),
 }
+VALID_STRUCTURED_INVARIANT_OPS: frozenset[str] = frozenset({
+    "eq",
+    "ne",
+    "lt",
+    "le",
+    "gt",
+    "ge",
+    "in",
+    "contains",
+    "non_empty",
+    "type_is",
+    "sha256_hex",
+    "field_lt_field",
+    "field_le_field",
+    "field_eq_field",
+    "field_gt_field",
+    "field_ge_field",
+})
+
+
+def _extract_invariant_id(item: Any, index: int) -> str:
+    """Validate a string or structured machine-checkable invariant and return its canonical ID."""
+    if isinstance(item, str):
+        if not item.strip():
+            raise CapabilityProtocolError(f"invariants[{index}] must be a non-empty string")
+        return item
+    if isinstance(item, Mapping):
+        if contains_float(item):
+            raise CapabilityProtocolError(f"invariants[{index}] must not contain floats")
+        inv_id: str | None = None
+        for key in ("id", "name", "description", "expression"):
+            val = item.get(key)
+            if isinstance(val, str) and val.strip():
+                inv_id = val.strip()
+                break
+        if inv_id is None:
+            raise CapabilityProtocolError(
+                f"invariants[{index}] object must include a non-empty 'id', 'name', 'description', or 'expression'"
+            )
+        if "op" in item:
+            op = item["op"]
+            if not isinstance(op, str) or op not in VALID_STRUCTURED_INVARIANT_OPS:
+                raise CapabilityProtocolError(f"invariants[{index}].op {op!r} is unsupported")
+            field = item.get("field")
+            if not isinstance(field, str) or not field.strip():
+                raise CapabilityProtocolError(f"invariants[{index}] with 'op' requires non-empty 'field'")
+            if op.startswith("field_"):
+                other_field = item.get("other_field")
+                if not isinstance(other_field, str) or not other_field.strip():
+                    raise CapabilityProtocolError(f"invariants[{index}] with {op!r} requires non-empty 'other_field'")
+        return inv_id
+    raise CapabilityProtocolError(f"invariants[{index}] must be a non-empty string or structured invariant object")
+
+
+def _invariant_names(invariants: Sequence[Any]) -> set[str]:
+    """Return canonical string identifiers for string and structured invariant entries."""
+    return {_extract_invariant_id(item, idx) for idx, item in enumerate(invariants)}
 
 
 class CapabilityProtocolError(ValueError):
@@ -416,9 +473,10 @@ def validate_capability_envelope(
     _validate_contract(envelope["output_contract"], field_key="provided_fields", label="output_contract")
 
     invariants = envelope["invariants"]
-    if not isinstance(invariants, list) or not invariants or any(not isinstance(i, str) or not i for i in invariants):
-        raise CapabilityProtocolError("invariants must be a non-empty list of strings")
-    if len(set(invariants)) != len(invariants):
+    if not isinstance(invariants, list) or not invariants:
+        raise CapabilityProtocolError("invariants must be a non-empty list of strings or structured invariant objects")
+    inv_ids = [_extract_invariant_id(item, idx) for idx, item in enumerate(invariants)]
+    if len(set(inv_ids)) != len(inv_ids):
         raise CapabilityProtocolError("invariants must not contain duplicates")
 
     dependencies = envelope["dependencies"]
@@ -844,7 +902,7 @@ def _execute_envelope_directly(
     payload: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Validate artifact SHA-256, invoke primary entrypoint, and check contracts/invariants."""
-    zero_float = "zero_float" in envelope["invariants"] or bool(envelope["compatibility"].get("zero_float_wire"))
+    zero_float = "zero_float" in _invariant_names(envelope["invariants"]) or bool(envelope["compatibility"].get("zero_float_wire"))
     verify_payload_against_contract(payload, envelope["input_contract"], is_output=False, enforce_zero_float=zero_float)
     primary = envelope["executable_artifacts"][0]
     art_path = _require_safe_relative_path(primary["path"], artifact_root, "artifact.path")
@@ -877,8 +935,61 @@ def _execute_envelope_directly(
     return dict(out)
 
 
+def _resolve_dotted_field(payload: Mapping[str, Any], field_path: str) -> tuple[bool, Any]:
+    cur: Any = payload
+    for part in field_path.split("."):
+        if isinstance(cur, Mapping) and part in cur:
+            cur = cur[part]
+        else:
+            return False, None
+    return True, cur
+
+
+def _check_structured_invariant(inv: Mapping[str, Any], output: Mapping[str, Any]) -> None:
+    op = inv.get("op")
+    if not isinstance(op, str):
+        return
+    field = str(inv["field"])
+    found, val = _resolve_dotted_field(output, field)
+    if not found:
+        raise CapabilityProtocolError(f"runtime structured invariant missing field {field!r}")
+    if op == "eq" and val != inv.get("value"):
+        raise CapabilityProtocolError(f"runtime invariant violated: {field} == {inv.get('value')!r}")
+    elif op == "ne" and val == inv.get("value"):
+        raise CapabilityProtocolError(f"runtime invariant violated: {field} != {inv.get('value')!r}")
+    elif op == "lt" and not (type(val) is int and val < inv["value"]):
+        raise CapabilityProtocolError(f"runtime invariant violated: {field} < {inv['value']!r}")
+    elif op == "le" and not (type(val) is int and val <= inv["value"]):
+        raise CapabilityProtocolError(f"runtime invariant violated: {field} <= {inv['value']!r}")
+    elif op == "gt" and not (type(val) is int and val > inv["value"]):
+        raise CapabilityProtocolError(f"runtime invariant violated: {field} > {inv['value']!r}")
+    elif op == "ge" and not (type(val) is int and val >= inv["value"]):
+        raise CapabilityProtocolError(f"runtime invariant violated: {field} >= {inv['value']!r}")
+    elif op == "sha256_hex" and not _is_hex64(val):
+        raise CapabilityProtocolError(f"runtime invariant violated: {field} sha256_hex")
+    elif op == "non_empty" and not val:
+        raise CapabilityProtocolError(f"runtime invariant violated: {field} non_empty")
+    elif op.startswith("field_"):
+        other_found, other_val = _resolve_dotted_field(output, str(inv["other_field"]))
+        if not other_found:
+            raise CapabilityProtocolError(f"runtime structured invariant missing field {inv['other_field']!r}")
+        if op == "field_lt_field" and not (val < other_val):
+            raise CapabilityProtocolError(f"runtime invariant violated: {field} < {inv['other_field']}")
+        elif op == "field_le_field" and not (val <= other_val):
+            raise CapabilityProtocolError(f"runtime invariant violated: {field} <= {inv['other_field']}")
+        elif op == "field_eq_field" and not (val == other_val):
+            raise CapabilityProtocolError(f"runtime invariant violated: {field} == {inv['other_field']}")
+        elif op == "field_gt_field" and not (val > other_val):
+            raise CapabilityProtocolError(f"runtime invariant violated: {field} > {inv['other_field']}")
+        elif op == "field_ge_field" and not (val >= other_val):
+            raise CapabilityProtocolError(f"runtime invariant violated: {field} >= {inv['other_field']}")
+
+
 def _check_runtime_invariants(envelope: Mapping[str, Any], output: Mapping[str, Any]) -> None:
-    invariants = set(envelope["invariants"]) | set(envelope["output_contract"]["guaranteed_invariants"])
+    invariants = _invariant_names(envelope["invariants"]) | set(envelope["output_contract"]["guaranteed_invariants"])
+    for item in envelope["invariants"]:
+        if isinstance(item, Mapping):
+            _check_structured_invariant(item, output)
     if "zero_float" in invariants and contains_float(output):
         raise CapabilityProtocolError("runtime invariant violated: zero_float")
     if "independent_vl64_verified" in invariants and (
@@ -1207,7 +1318,7 @@ class CapabilityExchangeHub:
 
         edges: list[dict[str, Any]] = []
         for src in pool:
-            src_invs = set(src.envelope["invariants"]) | set(
+            src_invs = _invariant_names(src.envelope["invariants"]) | set(
                 src.envelope["output_contract"]["guaranteed_invariants"]
             )
             for dst in pool:
@@ -1278,7 +1389,7 @@ class CapabilityExchangeHub:
                 continue
             if env["output_contract"]["schema"] != output_schema:
                 continue
-            guar = set(env["invariants"]) | set(env["output_contract"]["guaranteed_invariants"])
+            guar = _invariant_names(env["invariants"]) | set(env["output_contract"]["guaranteed_invariants"])
             if req_inv_set <= guar:
                 return True
         return False
@@ -1291,11 +1402,11 @@ class CapabilityExchangeHub:
         output_schema: str,
         required_invariants: Sequence[str] = ("zero_float", "deterministic", "fail_closed"),
         candidate_records: Sequence[PeerCapabilityRecord] | None = None,
-        max_depth: int = 6,
+        max_depth: int | None = 6,
         include_all_versions: bool = True,
-        max_plans: int = 32,
+        max_plans: int | None = 32,
     ) -> list[CompositionPlan]:
-        """Enumerate ALL distinct acyclic contract-compatible pipelines up to `max_depth`."""
+        """Enumerate ALL distinct acyclic contract-compatible pipelines up to `max_depth` (`None` = unbounded)."""
         if candidate_records is not None:
             pool = list(candidate_records)
         else:
@@ -1312,7 +1423,7 @@ class CapabilityExchangeHub:
         queue: deque[tuple[tuple[PeerCapabilityRecord, ...], frozenset[str]]] = deque()
         for rec in sorted_pool:
             if rec.envelope["input_contract"]["schema"] == input_schema:
-                invs = frozenset(rec.envelope["invariants"]) | frozenset(
+                invs = frozenset(_invariant_names(rec.envelope["invariants"])) | frozenset(
                     rec.envelope["output_contract"]["guaranteed_invariants"]
                 )
                 queue.append(((rec,), invs))
@@ -1321,14 +1432,14 @@ class CapabilityExchangeHub:
         plans: list[CompositionPlan] = []
         seen_signatures: set[tuple[tuple[str, str], ...]] = set()
 
-        while queue and len(plans) < max_plans:
+        while queue and (max_plans is None or len(plans) < max_plans):
             chain, acc_invs = queue.popleft()
             last = chain[-1]
             if last.envelope["output_contract"]["schema"] == output_schema:
                 global_kept = set(end_to_end_invs)
                 domain_acc: set[str] = set()
                 for st in chain:
-                    st_all = set(st.envelope["invariants"]) | set(
+                    st_all = _invariant_names(st.envelope["invariants"]) | set(
                         st.envelope["output_contract"]["guaranteed_invariants"]
                     )
                     global_kept &= st_all
@@ -1349,7 +1460,7 @@ class CapabilityExchangeHub:
                                 preserved_invariants=tuple(sorted(final_guar)),
                             )
                         )
-            if len(chain) >= max_depth:
+            if max_depth is not None and len(chain) >= max_depth:
                 continue
             used_ids = {r.identity for r in chain}
             for nxt in sorted_pool:
@@ -1362,7 +1473,7 @@ class CapabilityExchangeHub:
                 )
                 if not ok:
                     continue
-                nxt_invs = acc_invs | frozenset(nxt.envelope["invariants"]) | frozenset(
+                nxt_invs = acc_invs | frozenset(_invariant_names(nxt.envelope["invariants"])) | frozenset(
                     nxt.envelope["output_contract"]["guaranteed_invariants"]
                 )
                 queue.append(((*chain, nxt), nxt_invs))
@@ -1381,7 +1492,7 @@ class CapabilityExchangeHub:
         input_schema: str,
         output_schema: str,
         required_invariants: Sequence[str] = ("zero_float", "deterministic", "fail_closed"),
-        max_depth: int = 3,
+        max_depth: int | None = 3,
         candidates: Sequence[PeerCapabilityRecord] | None = None,
         include_all_versions: bool = True,
     ) -> bool:
@@ -1406,7 +1517,7 @@ class CapabilityExchangeHub:
         output_schema: str,
         required_invariants: Sequence[str] = ("zero_float", "deterministic", "fail_closed"),
         candidate_records: Sequence[PeerCapabilityRecord] | None = None,
-        max_depth: int = 6,
+        max_depth: int | None = 6,
     ) -> CompositionPlan:
         """Contract-guided shortest-path composition search over verified peer capabilities."""
         plans = self.plan_all_compositions(
@@ -1443,7 +1554,7 @@ class CapabilityExchangeHub:
         proof_bytes_total = 0
         for idx, rec in enumerate(plan.stages):
             env = rec.envelope
-            zero_float = "zero_float" in env["invariants"] or bool(env["compatibility"].get("zero_float_wire"))
+            zero_float = "zero_float" in _invariant_names(env["invariants"]) or bool(env["compatibility"].get("zero_float_wire"))
             verify_payload_against_contract(
                 current,
                 env["input_contract"],
@@ -1821,7 +1932,7 @@ class CapabilityExchangeHub:
         invariants_set = set(plan.preserved_invariants) | {"monotone_lineage"}
         # Propagate stage-specific verified invariants (e.g. lrat_hint_indexed_proof from Peer 2 v1.1.0).
         for st in plan.stages:
-            if "lrat_hint_indexed_proof" in st.envelope["invariants"]:
+            if "lrat_hint_indexed_proof" in _invariant_names(st.envelope["invariants"]):
                 invariants_set.add("lrat_hint_indexed_proof")
 
         output_contract = json.loads(
@@ -2066,8 +2177,8 @@ def evaluate_challenge(
         )
 
     # 2. Monotone invariant preservation (inherited invariants can NEVER be dropped).
-    base_invs = set(base_envelope["invariants"])
-    prop_invs = set(prop_env["invariants"])
+    base_invs = _invariant_names(base_envelope["invariants"])
+    prop_invs = _invariant_names(prop_env["invariants"])
     dropped_invs = sorted(base_invs - prop_invs)
     if dropped_invs:
         return _reject(

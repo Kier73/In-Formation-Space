@@ -1,0 +1,194 @@
+{
+  "compatibility": {
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "protocol_version": "vl.capability-envelope.v1",
+    "python_min": "3.10",
+    "zero_float_wire": true
+  },
+  "dependencies": [
+    {
+      "identity": "pnp.proof-emitting-cascade",
+      "optional": true,
+      "version_constraint": ">=1.0.0,<2.0.0"
+    }
+  ],
+  "executable_artifacts": [
+    {
+      "artifact_id": "ifs_inductive_er_lrat_callable",
+      "entrypoint": "ifs_verify.layer_inductive_lrat:solve_structured_cnf_v2_0",
+      "id": "ifs_inductive_er_lrat_callable",
+      "kind": "python_callable",
+      "path": "ifs_verify/layer_inductive_lrat.py",
+      "pythonpath": [
+        "."
+      ],
+      "sha256": "68f47b4a2e35ef020a33bccd3397f899c42740943ae2e5df18c209631f63b602",
+      "size_bytes": 37769
+    },
+    {
+      "artifact_id": "ifs_cdcl_lrat_fallback",
+      "entrypoint": "ifs_verify.cdcl_rup_solver",
+      "id": "ifs_cdcl_lrat_fallback",
+      "kind": "python_module",
+      "path": "ifs_verify/cdcl_rup_solver.py",
+      "pythonpath": [
+        "."
+      ],
+      "sha256": "e9279c8017fbc990e0990410f64dd3bd792754e11625fb84c2bb79e1dff11d5e",
+      "size_bytes": 21187
+    }
+  ],
+  "identity": "ifs.rup-solver.exact-q-reducer",
+  "input_contract": {
+    "field_types": {
+      "ambient_width": "int",
+      "cnf_sha256": "str",
+      "dimacs_cnf": "str",
+      "encoding_digest": "str",
+      "problem_id": "str",
+      "problem_spec": "dict",
+      "quotient_digest": "str",
+      "quotient_dimension": "int",
+      "schema": "str",
+      "source_digest": "str"
+    },
+    "media_type": "application/json",
+    "required_fields": [
+      "ambient_width",
+      "cnf_sha256",
+      "dimacs_cnf",
+      "encoding_digest",
+      "problem_id",
+      "problem_spec",
+      "quotient_digest",
+      "quotient_dimension",
+      "schema",
+      "source_digest"
+    ],
+    "required_invariants": [
+      "content_addressed",
+      "zero_float"
+    ],
+    "schema": "vl.structured-cnf-encoding.v1"
+  },
+  "intention": {
+    "domain": "polynomial-lrat-proof-synthesis",
+    "goal": "Peer 2 v2.0.0 Wall-1 challenger: shatter exponential pure-resolution XOR horizons via O(H) layer-inductive invariant LRAT proof emission, P-NP Tseitin-XOR Extended-Resolution LRAT delegation, and trimmed 1-UIP CDCL-LRAT fallback with exact-Q rational evidence.",
+    "operations": [
+      "solve_layered_inductive_lrat",
+      "solve_cnf_wall1_inductive_or_er_lrat",
+      "solve_structured_cnf_v2_0"
+    ],
+    "tags": [
+      "lrat",
+      "extended-resolution",
+      "layer-inductive",
+      "wall-1",
+      "exact-q",
+      "zero-float",
+      "linear-horizon"
+    ]
+  },
+  "invariants": [
+    "content_addressed",
+    "deterministic",
+    "exact_q_rational_evidence",
+    "fail_closed",
+    "linear_horizon_inductive_lrat",
+    "lrat_hint_indexed_proof",
+    "zero_float"
+  ],
+  "output_contract": {
+    "field_types": {
+      "ambient_width": "int",
+      "candidate_digest": "str",
+      "cnf_sha256": "str",
+      "decoded_control_word": "list",
+      "dimacs_cnf": "str",
+      "encoding_digest": "str",
+      "epistemic_status": "str",
+      "exact_q_evidence": "dict",
+      "problem_id": "str",
+      "problem_spec": "dict",
+      "proof_format": "str",
+      "proof_sha256": "str",
+      "proof_steps": "int",
+      "proof_text": "str",
+      "prover_lane": "str",
+      "prover_version": "str",
+      "quotient_digest": "str",
+      "quotient_dimension": "int",
+      "satisfying_assignment": "dict",
+      "schema": "str",
+      "source_digest": "str",
+      "verdict": "str"
+    },
+    "guaranteed_invariants": [
+      "content_addressed",
+      "deterministic",
+      "exact_q_rational_evidence",
+      "fail_closed",
+      "linear_horizon_inductive_lrat",
+      "lrat_hint_indexed_proof",
+      "zero_float"
+    ],
+    "media_type": "application/json",
+    "provided_fields": [
+      "ambient_width",
+      "candidate_digest",
+      "cnf_sha256",
+      "decoded_control_word",
+      "dimacs_cnf",
+      "encoding_digest",
+      "epistemic_status",
+      "exact_q_evidence",
+      "problem_id",
+      "problem_spec",
+      "proof_format",
+      "proof_sha256",
+      "proof_steps",
+      "proof_text",
+      "prover_version",
+      "quotient_digest",
+      "quotient_dimension",
+      "satisfying_assignment",
+      "schema",
+      "source_digest",
+      "verdict",
+      "prover_lane"
+    ],
+    "schema": "ifs.proof-candidate.v1"
+  },
+  "provenance": {
+    "created_at": "2027-01-02T05:38:00Z",
+    "created_by": "ifs_verify.capability_inheritance",
+    "envelope_sha256": "b0569e7284f84f9e67881be6ddb5d1c60c65cabbfe97f0f29e01afe6e895d4a1",
+    "lineage_kind": "refined_challenge_upgrade",
+    "parent_capabilities": [],
+    "producer": "Kier73/In-Formation-Space",
+    "supersedes": "e5ee735aa843133f40ab8a530c14f062b05b94a409e8d50363f1f1cb21f6172f"
+  },
+  "resource_requirements": {
+    "external_packages": [],
+    "max_memory_mb": 64,
+    "max_time_ms": 3000,
+    "network_required": false
+  },
+  "schema": "vl.capability-envelope.v1",
+  "source_repository": "Kier73/In-Formation-Space",
+  "source_revision": "dfc5ddffcaad52d2709b7d38b3e44cec801d6a62",
+  "verification_evidence": {
+    "checks_passed": 4,
+    "evidence_digest": "e26f6e60c0e3fad25be2854d8d7ec1fe5b4f5a0977531af8e3af0db473f048ec",
+    "status": "VERIFIED",
+    "test_vectors": [
+      "ifs_verify/test_wall1_er_inductive_lrat.py"
+    ],
+    "verifier": "ifs_verify/test_wall1_er_inductive_lrat.py + VL-64 vld64.micro_proof"
+  },
+  "version": "2.0.0"
+}

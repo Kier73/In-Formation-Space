@@ -146,11 +146,11 @@ class _CNFBuilder:
 
 def _parse_symbolic_source(payload: Mapping[str, Any]) -> SymbolicSource:
     width = payload.get("width")
-    if type(width) is not int or not (2 <= width <= 256):
-        raise ValueError("width must be an integer in [2, 256]")
+    if type(width) is not int or width < 2:
+        raise ValueError("width must be an integer >= 2")
     raw_gens = payload.get("generators")
-    if not isinstance(raw_gens, list) or not (1 <= len(raw_gens) <= 16):
-        raise ValueError("generators must be a non-empty list of 1..16 affine maps")
+    if not isinstance(raw_gens, list) or len(raw_gens) < 1:
+        raise ValueError("generators must be a non-empty list of affine maps")
     generators: list[AffineMap] = []
     for idx, g in enumerate(raw_gens):
         if not isinstance(g, Mapping):
@@ -163,8 +163,8 @@ def _parse_symbolic_source(payload: Mapping[str, Any]) -> SymbolicSource:
             raise ValueError(f"generators[{idx}].bias must be an int")
         generators.append(AffineMap(tuple(rows), bias))
     raw_obs = payload.get("observer_rows")
-    if not isinstance(raw_obs, list) or not (1 <= len(raw_obs) <= 32) or any(type(r) is not int for r in raw_obs):
-        raise ValueError("observer_rows must be a non-empty list of 1..32 ints")
+    if not isinstance(raw_obs, list) or len(raw_obs) < 1 or any(type(r) is not int for r in raw_obs):
+        raise ValueError("observer_rows must be a non-empty list of ints")
     origin = payload.get("origin", "nc-peer-affine-reachability")
     if not isinstance(origin, str) or not origin.isascii() or not origin:
         raise ValueError("origin must be a non-empty ASCII string")
@@ -198,11 +198,11 @@ def encode_affine_reachability_to_cnf(payload: Mapping[str, Any]) -> dict[str, A
     if type(target_obs) is not int or not (0 <= target_obs < (1 << num_obs)):
         raise ValueError("target_observation outside [0, 2^len(observer_rows))")
     horizon = payload.get("horizon")
-    if type(horizon) is not int or not (1 <= horizon <= 16):
-        raise ValueError("horizon must be an int in [1, 16]")
+    if type(horizon) is not int or horizon < 1:
+        raise ValueError("horizon must be an int >= 1")
     max_qdim = payload.get("max_quotient_dimension", 16)
-    if type(max_qdim) is not int or not (1 <= max_qdim <= 64):
-        raise ValueError("max_quotient_dimension must be an int in [1, 64]")
+    if type(max_qdim) is not int or max_qdim < 1:
+        raise ValueError("max_quotient_dimension must be an int >= 1")
 
     word = payload.get("word")
     fixed_word: list[int] | None = None

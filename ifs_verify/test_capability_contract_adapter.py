@@ -227,7 +227,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             root = Path(tmp)
             source_path = root / "module.py"
             source = "def execute():" + chr(10) + "    return 7" + chr(10)
-            source_path.write_text(source, encoding="utf-8")
+            source_path.write_text(source, encoding="utf-8", newline="\n")
             source_sha = hashlib.sha256(source.encode("utf-8")).hexdigest()
             sample = envelope()
             sample["executable_artifacts"] = [{
@@ -239,7 +239,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             reseal(sample)
             result = audit_artifact_bindings(root, sample)
             self.assertEqual(result[0]["status"], "BOUND")
-            source_path.write_text("def other():" + chr(10) + "    return 8" + chr(10), encoding="utf-8")
+            source_path.write_text("def other():" + chr(10) + "    return 8" + chr(10), encoding="utf-8", newline="\n")
             mismatch = audit_artifact_bindings(root, sample)
             self.assertEqual(mismatch[0]["status"], "DIGEST_MISMATCH")
 
@@ -249,7 +249,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = "def execute():" + chr(10) + "    return 7" + chr(10)
-            (root / "module.py").write_text(source, encoding="utf-8")
+            (root / "module.py").write_text(source, encoding="utf-8", newline="\n")
             sample = envelope()
             sample["source_repository"] = "Agent Improv"
             sample["source_revision"] = "a" * 40
@@ -275,7 +275,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             artifacts_dir = manifest_dir / "artifacts"
             artifacts_dir.mkdir(parents=True)
             source = "def execute():" + chr(10) + "    return 7" + chr(10)
-            (artifacts_dir / "module.py").write_text(source, encoding="utf-8")
+            (artifacts_dir / "module.py").write_text(source, encoding="utf-8", newline="\n")
             manifest_path = manifest_dir / "demo.capability.json"
             manifest_path.write_text("{}", encoding="utf-8")
             sample = envelope()
@@ -296,7 +296,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             nested = root / "The Virtual Layer" / "python" / "vl"
             nested.mkdir(parents=True)
             source = "def execute():" + chr(10) + "    return 7" + chr(10)
-            (nested / "module.py").write_text(source, encoding="utf-8")
+            (nested / "module.py").write_text(source, encoding="utf-8", newline="\n")
             sample = envelope()
             sample["executable_artifacts"] = [{
                 "kind": "python_callable",
@@ -313,7 +313,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = "def execute():" + chr(10) + "    return 7" + chr(10)
-            (root / "module.py").write_text(source, encoding="utf-8")
+            (root / "module.py").write_text(source, encoding="utf-8", newline="\n")
             sample = envelope()
             sample["executable_artifacts"] = [{
                 "kind": "python_module",
@@ -332,7 +332,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             nested = root / "pkg"
             nested.mkdir()
             source = "def execute():" + chr(10) + "    return 7" + chr(10)
-            (nested / "module.py").write_text(source, encoding="utf-8")
+            (nested / "module.py").write_text(source, encoding="utf-8", newline="\n")
             sample = envelope()
             sample["executable_artifacts"] = [{
                 "kind": "python_module",
@@ -354,8 +354,8 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             local.parent.mkdir(parents=True)
             upstream.parent.mkdir(parents=True)
             source = "def execute():" + chr(10) + "    return 7" + chr(10)
-            local.write_text(source, encoding="utf-8")
-            upstream.write_text(source, encoding="utf-8")
+            local.write_text(source, encoding="utf-8", newline="\n")
+            upstream.write_text(source, encoding="utf-8", newline="\n")
             sample = envelope()
             sample["dependencies"] = [{
                 "identity": "nc.quotient-obstruction.cnf-encoder",
@@ -385,8 +385,8 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             local.parent.mkdir(parents=True)
             upstream.parent.mkdir(parents=True)
             source = "def execute():" + chr(10) + "    return 7" + chr(10)
-            local.write_text(source, encoding="utf-8")
-            upstream.write_text(source, encoding="utf-8")
+            local.write_text(source, encoding="utf-8", newline="\n")
+            upstream.write_text(source, encoding="utf-8", newline="\n")
             sample = envelope()
             sample["executable_artifacts"] = [{
                 "kind": "python_module",
@@ -404,7 +404,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = "def other():" + chr(10) + "    return 8" + chr(10)
-            (root / "module.py").write_text(source, encoding="utf-8")
+            (root / "module.py").write_text(source, encoding="utf-8", newline="\n")
             sample = envelope()
             sample["executable_artifacts"] = [{
                 "kind": "python_callable",
@@ -575,7 +575,7 @@ class CapabilityContractAdapterTests(unittest.TestCase):
             for index, root in enumerate(roots):
                 cap_dir = root / "capabilities"
                 cap_dir.mkdir(parents=True)
-                (cap_dir / "demo.py").write_text(source, encoding="utf-8")
+                (cap_dir / "demo.py").write_text(source, encoding="utf-8", newline="\n")
                 manifest = envelope()
                 manifest["identity"] = f"demo.capability.{index}"
                 manifest["source_revision"] = "f" * 40

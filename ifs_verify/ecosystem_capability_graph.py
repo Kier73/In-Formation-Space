@@ -183,7 +183,13 @@ def weakly_connected_components(graph: dict[str, Any]) -> list[list[str]]:
     return sorted(components, key=lambda item: (-len(item), item))
 
 
-def enumerate_multi_hop_pipelines(graph: dict[str, Any]) -> list[list[str]]:
+def enumerate_multi_hop_pipelines(
+    graph: dict[str, Any],
+    *,
+    max_hops: int | None = MAX_PIPELINE_HOPS,
+    max_pipelines: int | None = MAX_PIPELINES,
+) -> list[list[str]]:
+    """Enumerate acyclic multi-hop capability pipelines; pass None to lift hop/count caps."""
     adjacency: dict[str, set[str]] = {
         node["node_id"]: set() for node in graph.get("nodes", [])
     }
@@ -193,9 +199,9 @@ def enumerate_multi_hop_pipelines(graph: dict[str, Any]) -> list[list[str]]:
     paths: list[list[str]] = []
     for start in sorted(adjacency):
         stack: list[list[str]] = [[start]]
-        while stack and len(paths) < MAX_PIPELINES:
+        while stack and (max_pipelines is None or len(paths) < max_pipelines):
             path = stack.pop()
-            if len(path) - 1 >= MAX_PIPELINE_HOPS:
+            if max_hops is not None and len(path) - 1 >= max_hops:
                 continue
             for target in sorted(adjacency[path[-1]], reverse=True):
                 if target in path:
@@ -203,7 +209,7 @@ def enumerate_multi_hop_pipelines(graph: dict[str, Any]) -> list[list[str]]:
                 extended = path + [target]
                 if len(extended) - 1 >= 2:
                     paths.append(extended)
-                    if len(paths) >= MAX_PIPELINES:
+                    if max_pipelines is not None and len(paths) >= max_pipelines:
                         break
                 stack.append(extended)
     return paths
@@ -223,6 +229,8 @@ def build_snapshot(
     previous: dict[str, Any] | None,
     trigger: dict[str, Any],
     contract_graph: dict[str, Any] | None = None,
+    max_hops: int | None = MAX_PIPELINE_HOPS,
+    max_pipelines: int | None = MAX_PIPELINES,
 ) -> dict[str, Any]:
     components = weakly_connected_components(graph)
     contract_graph = contract_graph or {
@@ -261,7 +269,11 @@ def build_snapshot(
     edge_count = int(graph.get("edge_count", 0))
     largest = len(components[0]) if components else 0
     largest_ratio_ppm = (largest * 1_000_000) // node_count if node_count else 0
-    current_paths = enumerate_multi_hop_pipelines(graph)
+    current_paths = enumerate_multi_hop_pipelines(
+        graph,
+        max_hops=max_hops,
+        max_pipelines=max_pipelines,
+    )
     previous_graph = (previous or {}).get("graph", {})
     previous_edges = {_edge_key(edge) for edge in previous_graph.get("edges", [])}
     current_edges = {_edge_key(edge) for edge in graph.get("edges", [])}
@@ -426,6 +438,18 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("ECOSYSTEM_CAPABILITY_GRAPH.json"))
     parser.add_argument("--log", type=Path, default=Path("COMPOUNDING_FRONTIER_LOG.md"))
     parser.add_argument("--repo-root", action="append", type=Path, default=[])
+    parser.add_argument(
+        "--max-hops",
+        type=int,
+        default=MAX_PIPELINE_HOPS,
+        help="Maximum hops per enumerated pipeline (<= 0 lifts the cap to full acyclic depth).",
+    )
+    parser.add_argument(
+        "--max-pipelines",
+        type=int,
+        default=MAX_PIPELINES,
+        help="Maximum enumerated multi-hop pipelines (<= 0 lifts the cap).",
+    )
     args = parser.parse_args()
 
     previous = None
@@ -488,6 +512,8 @@ def main() -> int:
         previous=previous,
         trigger=read_trigger(),
         contract_graph=contract_graph,
+        max_hops=None if args.max_hops <= 0 else args.max_hops,
+        max_pipelines=None if args.max_pipelines <= 0 else args.max_pipelines,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(snapshot, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
