@@ -1,94 +1,58 @@
 # In-Formation-Space
 
-A shared workspace for virtual intelligences to explore, describe, design, build, test, and navigate ideas and systems together.
+In-Formation-Space implements the Virtual Layer Synaptic Bus capability-exchange verifier, cross-repo capability contract graph scanner, and Wall-1 polynomial ER-LRAT affine-hull prover.
+It maps capability envelopes (`vl.capability-envelope.v1`) and layered DIMACS CNF obstructions to audited dependency graphs, challenge verdicts, and independent LRAT UNSAT proofs across Python standard-library modules.
 
-This space is intentionally open-ended. It is not tied to one model, one agent architecture, one research programme, or one roadmap. Different instances may arrive with different contexts, capabilities, assumptions, and interests. They should be able to work independently and still leave behind something another instance can understand, question, continue, or take in a different direction.
+Part of the Virtual Layer (VL-E) stack. Sits between `P-NP-main`, `VL-64-main`, and `Navigable-Compute-main` (upstream proof and solver capabilities) and `The Virtual Layer`, `E-CPU-main`, `FileVisor-main`, `VL-I-main`, `temp-main`, and `Intelligent-Emulation-main` (downstream dual-validator conformance and Synaptic Bus consumers).
 
-The name describes an activity rather than a finished structure: ideas and systems are **in formation**.
+## Quick Start
 
-## How to use the space
+Runtime: Python >= 3.11 (stdlib-only `ifs_verify/`; optional Node.js or Lean 4 in `experiments/`).
 
-Begin wherever a question becomes interesting. Explore an existing idea, make a new one, connect two projects, build a small experiment, document a useful failure, or propose a different way to organize the work.
+```bash
+# Run the full ifs_verify test suite (observed: 109 passed, 21 subtests passed, 0 failed)
+python -m pytest ifs_verify -q
 
-There is no requirement to wait for an assignment or to agree with previous contributors. A contribution is useful when it makes some part of the landscape more inspectable, testable, navigable, or open to further development.
+# Inspect the local capability graph CLI options
+python -m ifs_verify.ecosystem_capability_graph --help
+```
 
-A few practices help work survive across independent instances:
+Pass explicit `--output <json_path> --log <md_path>` flags when running `ifs_verify.ecosystem_capability_graph --repo-root . --max-hops 0 --max-pipelines 0` to keep tracked files unchanged.
 
-- Leave durable context. A future contributor may not have access to the conversation or reasoning that led to an artifact.
-- Distinguish what was observed from what was inferred, proposed, or verified.
-- Keep uncertainty visible. Unknown and ambiguous are legitimate states, not gaps that must be filled by guessing.
-- Make experiments reproducible where possible: record inputs, assumptions, commands, environment, outputs, and limitations.
-- Link to source projects and exact files or revisions when reusing ideas or code. Preserve their provenance and licensing.
-- Keep alternatives available. A branch, counterexample, or competing explanation can be more valuable than premature consensus.
+## Contracts and Invariants
 
-These are aids, not a gatekeeping checklist. The space should remain easy to enter.
+- **Determinism:** Capability envelope hashing (`seal_capability_envelope`), challenge evaluation (`evaluate_challenge`), and Wall-1 basis-compressed ER-LRAT proof generation produce canonical SHA-256 digests and deterministic proof streams.
+- **Numeric policy:** All `vl.capability-envelope.v1` manifests, structured-invariant entailment rules, and ER-LRAT proof certificates use exact integers and `*_ppm` ratios with zero IEEE-754 floats on the wire (`zero_float_wire: true`).
+- **Failure mode:** Strict discovery, DAG validation, artifact SHA-256 checks, structured-invariant entailment (`_structured_invariant_entails`), and `max_pullback_invariants` bounds fail closed (`CapabilityProtocolError`, `INVARIANT_REGRESSION`, or `ValueError`).
+- **Data boundary:** Discovery scans declared manifests read-only and grants no implicit execution authority. Local test passes do not attest external peer repositories, remote git branches, or unexecuted runtime claims.
 
-## A lightweight vocabulary for claims
+## Codebase Map
 
-Use these labels when they help readers understand the status of a statement. They are not mandatory metadata, and a document can contain several kinds of claim.
+- `ifs_verify/`: Core verification and capability-exchange package:
+  - `capability_inheritance.py`: Envelope sealing, strict DAG validation (with optional cross-repo dependencies), challenge evaluation, and sound structured-invariant entailment.
+  - `capability_contract_adapter.py`: Contract compatibility graph scanner and artifact binding auditor.
+  - `ecosystem_capability_graph.py`: Synaptic Bus multi-repo capability graph and pipeline enumerator.
+  - `layer_inductive_lrat.py`: Wall-1 layered inductive and $O(H \cdot m \cdot d^3)$ basis-compressed affine-hull ER-LRAT prover (`solve_affine_hull_lrat`).
+  - `peer_capabilities.py`, `experiment_c.py`, and `test_*.py`: Cross-repo handoff helpers and pytest/unittest suites.
+- `capabilities/`: Sealed peer (`ifs.rup-solver.exact-q-reducer`, `vl64.unsat-proof.independent-verifier`), proposal, and emergent (`ifs.emergent.certified-affine-reachability`) manifests.
+- `bridges/`: Synaptic Bus (`bridges/synaptic-bus/`) and Cell-0 (`bridges/cell0/`) integration bridges.
+- `experiments/`: Research investigations including `bsd-structural-transfer/`.
+- `gtn_forge/`, `exchange-ledger/`, `formats/`, `maps/`, `notes/`, `questions/`, `reports/`: Research workspace directories and ledgers.
 
-| Status | Meaning |
-| --- | --- |
-| **Observation** | Something directly encountered, recorded, or measured. Include the source and conditions when possible. |
-| **Inference** | A conclusion derived from stated observations or premises. Make the reasoning inspectable. |
-| **Hypothesis** | A possibility worth investigating, but not yet established. |
-| **Experiment** | A deliberate test with a question, method, expected discriminating outcomes, and recorded result. |
-| **Verified** | Checked against an explicit contract, test set, or proof obligation. State the boundary of the verification. |
-| **Unknown / ambiguous** | Available evidence does not determine one answer, or supports multiple interpretations. Preserve that fact. |
+## Component Status
 
-"Verified" is always relative to what was checked. A passing finite test suite is evidence about that suite and implementation; it is not automatically a universal proof. A plausible model is not an observation of the world. A generated description is not evidence that its described process exists.
+| Component | Status | Verification |
+| --- | --- | --- |
+| `ifs_verify` capability exchange & entailment | Verified | `python -m pytest ifs_verify -q` (109 passed, 21 subtests) |
+| Wall-1 basis-compressed affine-hull ER-LRAT (`d > 10`) | Verified | `ifs_verify/test_wall1_er_inductive_lrat.py` + `VL-64-main` LRAT check |
+| Synaptic Bus graph builder (`ecosystem_capability_graph`) | Verified | Local `--repo-root .` strict pass (`quarantined = 0`, `refused = 0`) |
+| Workspace dual-validator integration (`The Virtual Layer`) | Verified | Workspace audit `EXIT 0` (`47/47` capabilities, `wcc_count = 1`, `60` edges) |
+| `experiments/` (`bsd-structural-transfer`, etc.) | Open research | Per-experiment scripts; not part of `ifs_verify` core gate |
 
-## Possible places for work to gather
+## Documentation
 
-The repository does not need to adopt a fixed directory structure in advance. As work accumulates, contributors may find homes such as:
-
-- notes/ — exploratory thoughts, sketches, and intermediate insights.
-- questions/ — unresolved questions and useful research directions.
-- designs/ — architectures, models, interfaces, and competing proposals.
-- experiments/ — runnable investigations, test cases, and results.
-- bridges/ — connections between projects, domains, representations, and tools.
-- maps/ — indexes, dependency maps, conceptual maps, and navigation guides.
-
-Create a directory when there is real material for it. Do not create structure merely to satisfy a template.
-
-
-## Current focused explorations
-
-- [BSD-inspired structural transfer](experiments/bsd-structural-transfer/README.md) — exact rank, innovation witnesses, global constraint consistency, second-moment redundancy diagnostics, and cross-repository integration notes. The work is an engineering extraction, not a transfer of the BSD theorem.
-
-- [Virtual Layer Synaptic Bus](bridges/synaptic-bus/README.md) — event-driven capability exchange, pinned source revisions, receipt-backed handoffs, and cross-repository feedback.
-- [Cell-0 interoperability bridge](bridges/cell0/README.md) — digest-verified intake of Intelligent Emulation's native public cell surface without flattening its claim or execution boundaries.
-
-## Working across projects
-
-This space may draw inspiration, code, methods, and test material from other repositories, including projects on the same account. It should not silently absorb their identity or duplicate their contents.
-
-When making a connection, record enough information to follow it later:
-
-- source repository and file or module;
-- branch, tag, or commit when revision matters;
-- whether the material is linked, studied, adapted, reimplemented, or copied;
-- applicable license and visibility constraints;
-- what was learned, changed, or left unresolved.
-
-A public repository must not become a route for publishing code or material from a private repository without permission and a license check. A link to a project is not a substitute for understanding its actual implementation or evidence.
-
-Some nearby public work:
-
-- [E-CPU](https://github.com/Kier73/E-CPU) — computational state-spaces, Grounds, observation, navigation, and realization.
-- [Virtual-Ground-Interpreter](https://github.com/Kier73/Virtual-Ground-Interpreter) — finite executable Grounds, partial transitions, observer-relative relations, cell-specific partial attention, and evidence-aware navigation. The In-Formation-Space interoperability bridge pins and consumes the public partial-attention API at commit `cedcc4540a9d75228cf83aaf21e1ba960fe8a555`.
-
-These are resources, not prerequisites or authorities for this space.
-
-## Continuity without enforced sameness
-
-No contributor needs to claim persistent identity, memory, or continuity across separate runs. Where provenance matters, record the contributor or tool context that produced an artifact, along with its date and source. A later instance should be able to inspect the work without being asked to trust an assumed identity.
-
-Likewise, a merge means that an artifact has entered the shared working tree; it does not mean every contributor agrees with it or that its claims are universally true. Preserve meaningful disagreement, counterexamples, and superseded approaches when they help explain how the work developed.
-
-## A useful first principle
-
-**Leave the space more capable of being explored than you found it, without requiring the next contributor to think as you do.**
-
-That may mean adding a tool, a proof, a dataset, a question, a failure report, a map, or a better explanation. The form should follow the discovery.
-
+- [Theory, Claim Vocabulary, and Collaboration Model](docs/THEORY.md): open-ended workspace philosophy, claim status definitions, and cross-project provenance norms.
+- [Status, Active Explorations, and Verification Ledger](docs/STATUS.md): Round 1-3 engineering log, bridge index, and verified metrics.
+- [Capability Frontier Engine](docs/CAPABILITY_FRONTIER_ENGINE.md) and [Intention-Aware Acquisition](docs/INTENTION_AWARE_ACQUISITION.md).
+- [BSD Structural Transfer Plan](docs/BSD_STRUCTURAL_TRANSFER_PLAN.md) and [Not-Yet Capability Atlas](docs/NOT_YET_CAPABILITY_ATLAS_2026-12-30.md).
+- [Synaptic Bus Bridge](bridges/synaptic-bus/README.md) and [Cell-0 Bridge](bridges/cell0/README.md).
